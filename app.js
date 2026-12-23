@@ -233,10 +233,10 @@
         writer.close();
         const buf = await new Response(cs.readable).arrayBuffer();
         const token = bytesToBase64Url(new Uint8Array(buf));
-        return `${baseUrl}#vz=${token}`;
+        return `${baseUrl}?v=5#vz=${token}`;
       } catch (_) {}
     }
-    return `${baseUrl}#view=${bytesToBase64Url(jsonBytes)}`;
+    return `${baseUrl}?v=5#view=${bytesToBase64Url(jsonBytes)}`;
   }
 
   async function tryLoadSharedViewerHash() {
