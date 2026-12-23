@@ -4,13 +4,13 @@
 
   // Self-heal if CDN/browser served a stale cached index.html alongside the updated app.js
   if (!document.getElementById("sectionForm") || !document.getElementById("sidebarNav") || !document.getElementById("shareModal") || !document.getElementById("notifBtn")) {
-    if (window.location.protocol.startsWith("http") && !window.location.search.includes("v=7")) {
-      window.location.replace(window.location.pathname + "?v=7" + window.location.hash);
+    if (window.location.protocol.startsWith("http") && !window.location.search.includes("v=8")) {
+      window.location.replace(window.location.pathname + "?v=8" + window.location.hash);
     }
     return;
   }
 
-  const CURRENT_APP_VERSION  = "1.7.0";
+  const CURRENT_APP_VERSION  = "1.8.0";
   const STORAGE_KEY_RECORDS  = "zf_employee_accounting_v1";
   const STORAGE_KEY_SECTIONS = "zf_employee_accounting_sections_v2";
   const STORAGE_KEY_CONFIG   = "zf_employee_accounting_config_v2";
@@ -237,10 +237,10 @@
         writer.close();
         const buf = await new Response(cs.readable).arrayBuffer();
         const token = bytesToBase64Url(new Uint8Array(buf));
-        return `${baseUrl}?v=7#vz=${token}`;
+        return `${baseUrl}?v=8#vz=${token}`;
       } catch (_) {}
     }
-    return `${baseUrl}?v=7#view=${bytesToBase64Url(jsonBytes)}`;
+    return `${baseUrl}?v=8#view=${bytesToBase64Url(jsonBytes)}`;
   }
 
   async function tryLoadSharedViewerHash() {
@@ -420,12 +420,12 @@
     document.title = (cfg.appName || "ZF Employee Accounting") + (viewer ? " (Viewer)" : "");
     const logoEl = document.getElementById("brandLogo");
     const logoCode = (cfg.brandLogo || "ZF").trim().toUpperCase().slice(0, 3);
-    if (!logoEl.dataset.defaultSvg) {
-      logoEl.dataset.defaultSvg = logoEl.innerHTML;
+    if (!logoEl.dataset.defaultLogo) {
+      logoEl.dataset.defaultLogo = logoEl.innerHTML;
     }
     if (logoCode === "ZF") {
       logoEl.classList.add("brand-mark-zf");
-      if (!logoEl.querySelector("svg")) logoEl.innerHTML = logoEl.dataset.defaultSvg;
+      if (!logoEl.querySelector("img")) logoEl.innerHTML = logoEl.dataset.defaultLogo;
     } else {
       logoEl.classList.remove("brand-mark-zf");
       logoEl.textContent = logoCode;
@@ -2169,6 +2169,45 @@
     await tryLoadSharedViewerHash();
     render();
   });
+
+  // ==================== PWA DESKTOP INSTALL SUPPORT ====================
+  let deferredInstallPrompt = null;
+  const installAppBtn = document.getElementById("installAppBtn");
+
+  if ("serviceWorker" in navigator && window.location.protocol.startsWith("http")) {
+    navigator.serviceWorker.register("./sw.js?v=8").catch(() => {});
+  }
+
+  window.addEventListener("beforeinstallprompt", (e) => {
+    e.preventDefault();
+    deferredInstallPrompt = e;
+    if (installAppBtn) installAppBtn.classList.add("sidebar-tool-highlight");
+  });
+
+  window.addEventListener("appinstalled", () => {
+    deferredInstallPrompt = null;
+    showToast("ZF Employee Accounting installed to Desktop!");
+  });
+
+  if (installAppBtn) {
+    installAppBtn.addEventListener("click", async () => {
+      if (deferredInstallPrompt) {
+        deferredInstallPrompt.prompt();
+        const choice = await deferredInstallPrompt.userChoice;
+        deferredInstallPrompt = null;
+        if (choice && choice.outcome === "accepted") {
+          showToast("Installing ZF Employee Accounting...");
+        }
+      } else {
+        const isMacSafari = /^((?!chrome|android).)*safari/i.test(navigator.userAgent);
+        if (isMacSafari) {
+          alert("Desktop-এ ডাউনলোড/ইনস্টল করতে Safari মেনু থেকে:\nFile → Add to Dock ক্লিক করুন (ZF লোগো সহ অ্যাপ আইকন সেভ হবে)।");
+        } else {
+          alert("Desktop-এ ইনস্টল করতে ব্রাউজারের অ্যাড্রেস বারের ডান পাশে 'Install' (⬇) আইকন অথবা মেনু (⋮) → 'Save and Share → Install ZF Employee Accounting' ক্লিক করুন।");
+        }
+      }
+    });
+  }
 
   // Initial boot (checks if opened via Read-Only Shared Viewer link first!)
   (async function init() {

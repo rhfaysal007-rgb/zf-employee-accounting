@@ -1,0 +1,25 @@
+{
+  "name": "ZF Employee Accounting",
+  "short_name": "ZF Accounting",
+  "description": "Employee, Transfer, Visa, Issue Visa & New Worker Accounting Dashboard (SAR)",
+  "start_url": "./?v=8",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#113b3e",
+  "orientation": "any",
+  "icons": [
+    {
+      "src": "icons/zf-icon-192.png?v=8",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/zf-icon-512.png?v=8",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

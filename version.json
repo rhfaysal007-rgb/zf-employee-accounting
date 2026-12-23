@@ -1,6 +1,6 @@
 {
-  "version": "1.7.0",
+  "version": "1.8.0",
   "releasedAt": "2026-12-23",
-  "title": "Official ZF Accounting Logo",
-  "notes": "Updated sidebar brand emblem, browser favicon, and app icon to match ZF Accounting's matte-black, brushed gold & matte-silver ZF logo."
+  "title": "Larger ZF Swoosh Logo & Desktop App Install",
+  "notes": "Updated to the larger metallic ZF swoosh logo in the sidebar, browser tab, and Desktop PWA install icon."
 }
