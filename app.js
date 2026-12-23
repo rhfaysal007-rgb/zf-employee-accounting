@@ -4,13 +4,13 @@
 
   // Self-heal if CDN/browser served a stale cached index.html alongside the updated app.js
   if (!document.getElementById("sectionForm") || !document.getElementById("sidebarNav") || !document.getElementById("shareModal") || !document.getElementById("notifBtn") || !document.getElementById("authOverlay") || !document.getElementById("importModal") || !document.getElementById("addColModal")) {
-    if (window.location.protocol.startsWith("http") && !window.location.search.includes("v=17")) {
-      window.location.replace(window.location.pathname + "?v=17" + window.location.hash);
+    if (window.location.protocol.startsWith("http") && !window.location.search.includes("v=18")) {
+      window.location.replace(window.location.pathname + "?v=18" + window.location.hash);
     }
     return;
   }
 
-  const CURRENT_APP_VERSION  = "2.7.0";
+  const CURRENT_APP_VERSION  = "2.8.0";
   const STORAGE_KEY_RECORDS  = "zf_employee_accounting_v1";
   const STORAGE_KEY_SECTIONS = "zf_employee_accounting_sections_v2";
   const STORAGE_KEY_CONFIG   = "zf_employee_accounting_config_v2";
@@ -421,10 +421,10 @@
         writer.close();
         const buf = await new Response(cs.readable).arrayBuffer();
         const token = bytesToBase64Url(new Uint8Array(buf));
-        return `${baseUrl}?v=17#vz=${token}`;
+        return `${baseUrl}?v=18#vz=${token}`;
       } catch (_) {}
     }
-    return `${baseUrl}?v=17#view=${bytesToBase64Url(jsonBytes)}`;
+    return `${baseUrl}?v=18#view=${bytesToBase64Url(jsonBytes)}`;
   }
 
   async function tryLoadSharedViewerHash() {
@@ -3405,17 +3405,29 @@
   // ==================== SMART EXCEL & PDF AUTO-IMPORT MODAL ====================
   const importModal = document.getElementById("importModal");
   const importTargetSection = document.getElementById("importTargetSection");
+  const importAutoCreateCols = document.getElementById("importAutoCreateCols");
   const importSkipDupes = document.getElementById("importSkipDupes");
   const importDropzone = document.getElementById("importDropzone");
   const importFileInput = document.getElementById("importFileInput");
   const importStatusBanner = document.getElementById("importStatusBanner");
   const importPreviewWrap = document.getElementById("importPreviewWrap");
   const importPreviewCount = document.getElementById("importPreviewCount");
+  const importPreviewHeadRow = document.getElementById("importPreviewHeadRow");
   const importPreviewBody = document.getElementById("importPreviewBody");
-  const importSelectAll = document.getElementById("importSelectAll");
   const confirmImportBtn = document.getElementById("confirmImportBtn");
 
   let importDraftRows = [];
+  let importDetectedColsBySec = {};
+
+  function getPreviewExtraCols() {
+    const seen = new Map();
+    for (const cols of Object.values(importDetectedColsBySec)) {
+      for (const c of cols || []) {
+        if (!seen.has(c.id)) seen.set(c.id, c);
+      }
+    }
+    return Array.from(seen.values());
+  }
 
   function setImportStatus(text, kind) {
     if (!text) {
@@ -3436,17 +3448,47 @@
     }
 
     importPreviewWrap.classList.remove("hidden");
+    const extraPreviewCols = getPreviewExtraCols();
+    const newColsCount = extraPreviewCols.filter((c) => !c.isExisting).length;
     const selectedCount = importDraftRows.filter((r) => r.selected).length;
-    importPreviewCount.textContent = `${selectedCount} of ${importDraftRows.length} row(s) selected to import`;
+    const colInfo = newColsCount > 0 && importAutoCreateCols && importAutoCreateCols.checked
+      ? ` • +${newColsCount} new column${newColsCount > 1 ? "s" : ""} will be auto-created`
+      : "";
+    importPreviewCount.textContent = `${selectedCount} of ${importDraftRows.length} row(s) selected${colInfo}`;
     confirmImportBtn.disabled = selectedCount === 0;
     confirmImportBtn.textContent = `✓ Import ${selectedCount} Row${selectedCount === 1 ? "" : "s"}`;
-    importSelectAll.checked = selectedCount === importDraftRows.length && importDraftRows.length > 0;
+
+    const allChecked = selectedCount === importDraftRows.length && importDraftRows.length > 0;
+    if (importPreviewHeadRow) {
+      importPreviewHeadRow.innerHTML = `
+        <th class="center" style="width:36px;"><input type="checkbox" id="importSelectAll" ${allChecked ? "checked" : ""} title="Select / Unselect All" /></th>
+        <th>Section</th>
+        <th>Date</th>
+        <th>Name</th>
+        <th>ID / Passport / Visa</th>
+        <th>Type / Role</th>
+        <th>Status</th>
+        <th class="num">Total</th>
+        <th class="num">Paid</th>
+        <th>Notes</th>
+        ${extraPreviewCols.map((c) => `<th>${escapeHtml(c.label)}${c.isExisting ? "" : " ✨"}</th>`).join("")}
+      `;
+      const selAll = document.getElementById("importSelectAll");
+      if (selAll) {
+        selAll.addEventListener("change", () => {
+          const checked = selAll.checked;
+          importDraftRows.forEach((r) => { r.selected = checked; });
+          renderImportPreview();
+        });
+      }
+    }
 
     importPreviewBody.innerHTML = importDraftRows
       .map((row, idx) => {
         const sec = getSection(row.section) || state.sections[0];
         const statuses = (sec && sec.statuses) || ["Completed", "Processing", "Pending", "Cancelled"];
         const statusOpts = statuses.includes(row.status) ? statuses : [row.status, ...statuses];
+        const ex = (row.extra && typeof row.extra === "object") ? row.extra : {};
         return `
           <tr>
             <td class="center">
@@ -3469,6 +3511,11 @@
             <td><input type="number" min="0" step="any" class="imp-inp num-inp" data-imp-field="cost" data-imp-idx="${idx}" value="${Number(row.cost) || 0}" /></td>
             <td><input type="number" min="0" step="any" class="imp-inp num-inp" data-imp-field="paid" data-imp-idx="${idx}" value="${Number(row.paid) || 0}" /></td>
             <td><input type="text" class="imp-inp" data-imp-field="notes" data-imp-idx="${idx}" value="${escapeHtml(row.notes || "")}" placeholder="Notes" /></td>
+            ${extraPreviewCols.map((c) => {
+              const v = ex[c.id] != null ? ex[c.id] : "";
+              const inpType = c.type === "number" ? "number" : c.type === "date" ? "date" : "text";
+              return `<td><input type="${inpType}" class="imp-inp${c.type === "number" ? " num-inp" : ""}" data-imp-extra="${escapeHtml(c.id)}" data-imp-idx="${idx}" value="${escapeHtml(String(v))}" /></td>`;
+            }).join("")}
           </tr>
         `;
       })
@@ -3496,11 +3543,22 @@
         }
       });
     });
+
+    importPreviewBody.querySelectorAll("[data-imp-extra]").forEach((el) => {
+      el.addEventListener("input", () => {
+        const i = Number(el.dataset.impIdx);
+        const colId = el.dataset.impExtra;
+        if (!importDraftRows[i]) return;
+        if (!importDraftRows[i].extra || typeof importDraftRows[i].extra !== "object") importDraftRows[i].extra = {};
+        importDraftRows[i].extra[colId] = el.type === "number" && el.value !== "" ? (Number(el.value) || 0) : el.value;
+      });
+    });
   }
 
   function openImportModal(defaultSecKey) {
     if (isViewerMode()) return;
     importDraftRows = [];
+    importDetectedColsBySec = {};
     setImportStatus("", "");
     importFileInput.value = "";
 
@@ -3533,11 +3591,21 @@
       const targetMode = importTargetSection.value || "auto";
       const fallbackSec = (state.view !== "home" && getSection(state.view) ? state.view : (state.sections[0] && state.sections[0].key)) || "transfer";
       const res = await window.ZFImporter.parseFiles(fileList, state.sections, targetMode, fallbackSec);
+      if (res.detectedColumnsBySection) {
+        for (const [sk, cols] of Object.entries(res.detectedColumnsBySection)) {
+          if (!importDetectedColsBySec[sk]) importDetectedColsBySec[sk] = [];
+          for (const c of cols || []) {
+            if (!importDetectedColsBySec[sk].some((x) => x.id === c.id || x.label.toLowerCase() === c.label.toLowerCase())) {
+              importDetectedColsBySec[sk].push(c);
+            }
+          }
+        }
+      }
       if (res.rows && res.rows.length) {
         importDraftRows.push(...res.rows);
         setImportStatus(res.notes.join(" "), res.hasWarning ? "warn" : "ok");
       } else {
-        setImportStatus(res.notes.join(" ") || "No employee rows found in the uploaded file.", "warn");
+        setImportStatus(res.notes.join(" ") || "No data rows found in the uploaded file.", "warn");
       }
       renderImportPreview();
     } catch (err) {
@@ -3552,6 +3620,7 @@
   document.getElementById("closeImportModal").addEventListener("click", closeImportModal);
   document.getElementById("cancelImportBtn").addEventListener("click", closeImportModal);
   importModal.addEventListener("click", (e) => { if (e.target === importModal) closeImportModal(); });
+  if (importAutoCreateCols) importAutoCreateCols.addEventListener("change", renderImportPreview);
 
   importDropzone.addEventListener("click", () => importFileInput.click());
   importDropzone.addEventListener("keydown", (e) => {
@@ -3575,12 +3644,6 @@
     }
   });
 
-  importSelectAll.addEventListener("change", () => {
-    const checked = importSelectAll.checked;
-    importDraftRows.forEach((r) => { r.selected = checked; });
-    renderImportPreview();
-  });
-
   document.getElementById("importAddBlankRowBtn").addEventListener("click", () => {
     const secKey = (importTargetSection.value !== "auto" && importTargetSection.value) || (state.sections[0] && state.sections[0].key) || "transfer";
     const sec = getSection(secKey) || state.sections[0];
@@ -3595,46 +3658,106 @@
       cost: 0,
       paid: 0,
       notes: "",
+      extra: {},
     });
     renderImportPreview();
   });
 
   document.getElementById("importClearPreviewBtn").addEventListener("click", () => {
     importDraftRows = [];
+    importDetectedColsBySec = {};
     setImportStatus("", "");
     renderImportPreview();
   });
 
   confirmImportBtn.addEventListener("click", () => {
     if (isViewerMode()) return;
-    const chosen = importDraftRows.filter((r) => r.selected && (String(r.name || "").trim() || String(r.docNo || "").trim()));
+    const chosen = importDraftRows.filter((r) => {
+      if (!r.selected) return false;
+      const hasExtra = r.extra && Object.values(r.extra).some((v) => v != null && String(v).trim() !== "");
+      return Boolean(String(r.name || "").trim() || String(r.docNo || "").trim() || hasExtra);
+    });
     if (!chosen.length) {
-      showToast("Please select at least one row with a Name or ID");
+      showToast("Please select at least one row to import");
       return;
     }
 
+    // 1. Auto-create all newly detected Excel columns on each target section!
+    let createdColsTotal = 0;
+    const shouldCreateCols = !importAutoCreateCols || importAutoCreateCols.checked;
+    const colIdRemap = {}; // maps imported colId -> existing or newly created colId per section
+
+    if (shouldCreateCols) {
+      const affectedSections = [...new Set(chosen.map((r) => (getSection(r.section) ? r.section : (state.sections[0] && state.sections[0].key))))];
+      const allDetectedCols = getPreviewExtraCols();
+
+      for (const secKey of affectedSections) {
+        const sec = getSection(secKey);
+        if (!sec) continue;
+        const extras = getExtraCols(sec);
+        const maxExtras = isIssueVisaSheet(sec) ? 42 : 55;
+        const colsForSec = (importDetectedColsBySec[secKey] && importDetectedColsBySec[secKey].length)
+          ? importDetectedColsBySec[secKey]
+          : allDetectedCols;
+        colIdRemap[secKey] = {};
+
+        for (const col of colsForSec) {
+          // Only create columns that actually have data in at least one chosen row for this section (or came from this section's Excel sheet)
+          const existing = extras.find((e) => e.id === col.id || String(e.label || "").trim().toLowerCase() === String(col.label || "").trim().toLowerCase());
+          if (existing) {
+            colIdRemap[secKey][col.id] = existing.id;
+          } else if (extras.length < maxExtras) {
+            extras.push({
+              id: col.id,
+              label: String(col.label || "Column").slice(0, 60),
+              type: col.type || "text",
+            });
+            colIdRemap[secKey][col.id] = col.id;
+            createdColsTotal++;
+          }
+        }
+      }
+
+      if (createdColsTotal > 0) {
+        saveJSON(STORAGE_KEY_SECTIONS, state.sections);
+        syncWorkspaceToCloud();
+      }
+    }
+
+    // 2. Build & deduplicate records (preserving ALL extra custom column values!)
     const skipDupes = importSkipDupes.checked;
     const existingKeys = new Set(
-      state.records.map((r) => `${r.section}|${(r.name || "").trim().toLowerCase()}|${r.date || ""}|${Number(r.cost) || 0}`)
+      state.records.map((r) => `${r.section}|${(r.name || "").trim().toLowerCase()}|${(r.docNo || "").trim().toLowerCase()}|${r.date || ""}|${Number(r.cost) || 0}`)
     );
 
     const added = [];
     let skipped = 0;
     const now = Date.now();
     chosen.forEach((row, i) => {
+      const targetSecKey = getSection(row.section) ? row.section : ((state.sections[0] && state.sections[0].key) || "transfer");
+      const rawExtra = (row.extra && typeof row.extra === "object") ? row.extra : {};
+      const mappedExtra = {};
+      const remap = colIdRemap[targetSecKey] || {};
+      for (const [k, v] of Object.entries(rawExtra)) {
+        if (v == null || String(v).trim() === "") continue;
+        const finalKey = remap[k] || k;
+        mappedExtra[finalKey] = v;
+      }
+
       const rec = {
         id: `imp-${now}-${i}-${Math.random().toString(36).slice(2, 6)}`,
-        section: getSection(row.section) ? row.section : (state.sections[0] && state.sections[0].key) || "transfer",
+        section: targetSecKey,
         date: row.date || todayISO(),
-        name: String(row.name || "").trim() || `Worker ${row.docNo}`,
+        name: String(row.name || "").trim() || (row.docNo ? `Worker ${row.docNo}` : `Row ${i + 1}`),
         docNo: String(row.docNo || "").trim(),
         type: String(row.type || "").trim(),
         status: String(row.status || "Pending").trim(),
         cost: Math.max(0, Number(row.cost) || 0),
         paid: Math.max(0, Number(row.paid) || 0),
         notes: String(row.notes || "").trim(),
+        extra: mappedExtra,
       };
-      const dupeKey = `${rec.section}|${rec.name.toLowerCase()}|${rec.date}|${rec.cost}`;
+      const dupeKey = `${rec.section}|${rec.name.toLowerCase()}|${rec.docNo.toLowerCase()}|${rec.date}|${rec.cost}`;
       if (skipDupes && existingKeys.has(dupeKey)) {
         skipped++;
         return;
@@ -3648,7 +3771,6 @@
       return;
     }
 
-    // Prepend newly imported records & persist locally + to Firebase Cloud
     state.records = [...added, ...state.records];
     saveJSON(STORAGE_KEY_RECORDS, state.records);
     runCloudWrite(async (cloud, uid) => {
@@ -3657,7 +3779,6 @@
       }
     });
 
-    // If year filter hides any imported record's year, switch to All
     if (state.year !== "all" && added.some((r) => !(r.date || "").startsWith(state.year))) {
       state.year = "all";
       const yrSel = document.getElementById("yearFilter");
@@ -3672,8 +3793,9 @@
       render();
     }
 
+    const colMsg = createdColsTotal > 0 ? ` + ${createdColsTotal} new column${createdColsTotal > 1 ? "s" : ""}` : "";
     const skipMsg = skipped > 0 ? ` (${skipped} duplicates skipped)` : "";
-    showToast(`✓ Imported ${added.length} record${added.length === 1 ? "" : "s"}${skipMsg}!`);
+    showToast(`✓ Imported ${added.length} row${added.length === 1 ? "" : "s"}${colMsg}${skipMsg}!`);
   });
 
   // ESC closes open modals
@@ -3702,7 +3824,7 @@
   const installAppBtn = document.getElementById("installAppBtn");
 
   if ("serviceWorker" in navigator && window.location.protocol.startsWith("http")) {
-    navigator.serviceWorker.register("./sw.js?v=17").catch(() => {});
+    navigator.serviceWorker.register("./sw.js?v=18").catch(() => {});
   }
 
   window.addEventListener("beforeinstallprompt", (e) => {

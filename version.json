@@ -1,6 +1,6 @@
 {
-  "version": "2.7.0",
+  "version": "2.8.0",
   "releasedAt": "2026-12-23",
-  "title": "Flexible +1 / +5 / +10 Rows & Column Manager on Every Table",
-  "notes": "Added bottom Expand Table bar (+1 Row, +5 Rows, +10 Rows, + Add / Manage Columns with Left/Right reorder & rename) across every table, plus Home summary expansion and full Firebase cloud sync."
+  "title": "Universal Excel Auto-Column & Auto-Row Importer",
+  "notes": "Fixed Excel detection for bilingual/custom sheets (like visa.xlsx) and added automatic creation of every column and row found in uploaded Excel/CSV files."
 }
