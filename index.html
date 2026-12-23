@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ZF Employee Accounting</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Mobile Sidebar Overlay -->
+    <div id="sidebarOverlay" class="sidebar-overlay" aria-hidden="true"></div>
+
+    <!-- Left Navigation Sidebar -->
+    <aside id="sidebar" class="sidebar" aria-label="Primary Navigation">
+      <div class="sidebar-brand">
+        <div class="brand-mark">ZF</div>
+        <div class="brand-text">
+          <div class="brand-name">ZF Employee</div>
+          <div class="brand-sub">Accounting • SAR</div>
+        </div>
+        <button id="closeSidebarBtn" class="icon-btn sidebar-close" title="Close menu" aria-label="Close menu">✕</button>
+      </div>
+
+      <nav class="sidebar-nav">
+        <button class="nav-item active" data-view="home">
+          <span class="nav-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V20a1 1 0 0 0 1 1h4v-6h4v6h4a1 1 0 0 0 1-1V9.5"/></svg>
+          </span>
+          <span class="nav-label">Home</span>
+        </button>
+
+        <button class="nav-item" data-view="transfer">
+          <span class="nav-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m17 2 4 4-4 4"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
+          </span>
+          <span class="nav-label">Transfer</span>
+          <span class="nav-badge" id="badge-transfer">0</span>
+        </button>
+
+        <button class="nav-item" data-view="visa">
+          <span class="nav-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="11" r="2.2"/><path d="M14 10h4"/><path d="M14 14h4"/><path d="M6.5 17a3.5 3.5 0 0 1 5 0"/></svg>
+          </span>
+          <span class="nav-label">Visa</span>
+          <span class="nav-badge" id="badge-visa">0</span>
+        </button>
+
+        <button class="nav-item" data-view="issue-visa">
+          <span class="nav-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="m9 15 2 2 4-4"/></svg>
+          </span>
+          <span class="nav-label">Issue Visa</span>
+          <span class="nav-badge" id="badge-issue-visa">0</span>
+        </button>
+
+        <button class="nav-item" data-view="new-worker">
+          <span class="nav-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" y1="8" x2="19" y2="14"/><line x1="22" y1="11" x2="16" y2="11"/></svg>
+          </span>
+          <span class="nav-label">New Worker</span>
+          <span class="nav-badge" id="badge-new-worker">0</span>
+        </button>
+      </nav>
+
+      <!-- Live Sidebar Due Card -->
+      <div class="sidebar-summary">
+        <div class="sidebar-summary-title">OVERALL PENDING DUE</div>
+        <div class="sidebar-summary-amount" id="sidebarTotalDue">SAR 0</div>
+        <div class="sidebar-summary-sub" id="sidebarSubInfo">0 records • 0 pending</div>
+      </div>
+
+      <!-- Sidebar Utility Tools -->
+      <div class="sidebar-footer">
+        <button id="exportAllCsvBtn" class="sidebar-tool-btn">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          <span>Export Excel (CSV)</span>
+        </button>
+        <button id="openBackupModalBtn" class="sidebar-tool-btn">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+          <span>Backup / Settings</span>
+        </button>
+      </div>
+    </aside>
+
+    <!-- Main Workspace -->
+    <main class="main-content">
+      <!-- Top Header -->
+      <header class="topbar">
+        <div class="topbar-left">
+          <button id="openSidebarBtn" class="icon-btn mobile-menu-btn" title="Open menu" aria-label="Open menu">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+          </button>
+          <div>
+            <h1 id="pageTitle" class="page-title">Home View</h1>
+            <p id="pageSubtitle" class="page-subtitle">ZF Employee Accounting — Live overview across all sections</p>
+          </div>
+        </div>
+
+        <div class="topbar-right">
+          <div class="pill pill-select">
+            <label for="yearFilter">Year:</label>
+            <select id="yearFilter" aria-label="Filter by year">
+              <option value="all">All</option>
+              <option value="2026" selected>2026</option>
+              <option value="2025">2025</option>
+              <option value="2027">2027</option>
+            </select>
+          </div>
+          <span class="pill pill-blue">SAR</span>
+          <span class="pill pill-green">Status: Active</span>
+          <button id="globalAddBtn" class="btn btn-primary">
+            <span>+ Add Entry</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- Dynamic Content Container -->
+      <div id="viewContainer" class="view-container"></div>
+    </main>
+  </div>
+
+  <!-- Add / Edit Record Modal -->
+  <div id="recordModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div>
+          <h2 id="modalTitle" class="modal-title">Add New Entry</h2>
+          <p class="modal-subtitle">Due balance calculates automatically in SAR</p>
+        </div>
+        <button id="closeRecordModal" class="icon-btn" aria-label="Close">✕</button>
+      </div>
+
+      <form id="recordForm" class="modal-form">
+        <input type="hidden" id="editRecordId" />
+
+        <div class="form-grid">
+          <div class="form-field">
+            <label for="fSection">Section</label>
+            <select id="fSection" required>
+              <option value="transfer">Transfer</option>
+              <option value="visa">Visa</option>
+              <option value="issue-visa">Issue Visa</option>
+              <option value="new-worker">New Worker</option>
+            </select>
+          </div>
+
+          <div class="form-field">
+            <label for="fDate">Date</label>
+            <input type="date" id="fDate" required />
+          </div>
+
+          <div class="form-field span-2">
+            <label for="fName" id="lblName">Employee Name</label>
+            <input type="text" id="fName" placeholder="e.g., Mohammed Al-Harbi" required />
+          </div>
+
+          <div class="form-field">
+            <label for="fDocNo" id="lblDocNo">Iqama / ID No.</label>
+            <input type="text" id="fDocNo" placeholder="e.g., 2489103421" />
+          </div>
+
+          <div class="form-field">
+            <label for="fType" id="lblType">Transfer Type</label>
+            <select id="fType"></select>
+          </div>
+
+          <div class="form-field">
+            <label for="fStatus">Status</label>
+            <select id="fStatus" required></select>
+          </div>
+
+          <div class="form-field">
+            <label for="fCost" id="lblCost">Total Fee (SAR)</label>
+            <input type="number" id="fCost" min="0" step="1" placeholder="0" required />
+          </div>
+
+          <div class="form-field">
+            <label for="fPaid">Paid (SAR)</label>
+            <input type="number" id="fPaid" min="0" step="1" placeholder="0" required />
+          </div>
+
+          <div class="form-field">
+            <label>Auto Due Balance</label>
+            <div id="liveDuePreview" class="due-preview">SAR 0</div>
+          </div>
+
+          <div class="form-field span-2">
+            <label for="fNotes" id="lblNotes">Notes</label>
+            <input type="text" id="fNotes" placeholder="Optional remarks or expiry info" />
+          </div>
+        </div>
+
+        <div class="modal-actions">
+          <button type="button" id="cancelRecordBtn" class="btn btn-secondary">Cancel</button>
+          <button type="submit" class="btn btn-primary" id="saveRecordBtn">Save Entry</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Backup & Settings Modal -->
+  <div id="backupModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="backupModalTitle">
+    <div class="modal-card modal-sm">
+      <div class="modal-header">
+        <div>
+          <h2 id="backupModalTitle" class="modal-title">Backup & Data Settings</h2>
+          <p class="modal-subtitle">ZF Employee Accounting stores data safely in your browser</p>
+        </div>
+        <button id="closeBackupModal" class="icon-btn" aria-label="Close">✕</button>
+      </div>
+
+      <div class="backup-body">
+        <div class="backup-item">
+          <div>
+            <div class="backup-item-title">Download JSON Backup</div>
+            <div class="backup-item-desc">Save a full copy of all 4 sections to your computer.</div>
+          </div>
+          <button id="downloadJsonBtn" class="btn btn-secondary">Backup</button>
+        </div>
+
+        <div class="backup-item">
+          <div>
+            <div class="backup-item-title">Restore from Backup</div>
+            <div class="backup-item-desc">Import a previously saved ZF Employee Accounting JSON file.</div>
+          </div>
+          <label class="btn btn-secondary file-btn">
+            Restore
+            <input type="file" id="restoreJsonInput" accept="application/json" hidden />
+          </label>
+        </div>
+
+        <div class="backup-item">
+          <div>
+            <div class="backup-item-title">Reset Sample Data</div>
+            <div class="backup-item-desc">Restore the default demo entries across all sections.</div>
+          </div>
+          <button id="resetDemoBtn" class="btn btn-secondary">Reset Demo</button>
+        </div>
+
+        <div class="backup-item backup-danger">
+          <div>
+            <div class="backup-item-title">Clear All Records</div>
+            <div class="backup-item-desc">Start completely blank with 0 records in all tabs.</div>
+          </div>
+          <button id="clearAllBtn" class="btn btn-danger">Clear All</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Floating Chart Tooltip -->
+  <div id="chartTooltip" class="chart-tooltip hidden"></div>
+
+  <!-- Toast Container -->
+  <div id="toastContainer" class="toast-container" aria-live="polite"></div>
+
+  <script defer src="app.js"></script>
+</body>
+</html>
