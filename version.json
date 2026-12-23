@@ -1,6 +1,6 @@
 {
-  "version": "2.6.0",
+  "version": "2.7.0",
   "releasedAt": "2026-12-23",
-  "title": "Issue Visa 21-Column Color-Coded Excel Sheet",
-  "notes": "Redesigned the Issue Visa page to match the 21-column bilingual grouped Excel layout (Facility Data, Visa Data, Customer, Wakalah) with inline cell editing, 1-click checkboxes, payment badges, + Add Row, + Add Column, and live cloud sync."
+  "title": "Flexible +1 / +5 / +10 Rows & Column Manager on Every Table",
+  "notes": "Added bottom Expand Table bar (+1 Row, +5 Rows, +10 Rows, + Add / Manage Columns with Left/Right reorder & rename) across every table, plus Home summary expansion and full Firebase cloud sync."
 }

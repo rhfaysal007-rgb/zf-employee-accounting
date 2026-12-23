@@ -1923,6 +1923,41 @@ table.import-preview-table td {
   border-color: var(--teal);
 }
 
+/* Excel Sheet Bottom Expand Bar (+1 Row / +5 Rows / +10 Rows / + Add Column) */
+.sheet-expand-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: #f8fafc;
+  border: 1px dashed #94a3b8;
+}
+
+.sheet-expand-group {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+.sheet-expand-label {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+
+.existing-cols-wrap {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+  max-height: 220px;
+  overflow-y: auto;
+}
+
 /* ==================== TOASTS ==================== */
 .toast-container {
   position: fixed;

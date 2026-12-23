@@ -4,13 +4,13 @@
 
   // Self-heal if CDN/browser served a stale cached index.html alongside the updated app.js
   if (!document.getElementById("sectionForm") || !document.getElementById("sidebarNav") || !document.getElementById("shareModal") || !document.getElementById("notifBtn") || !document.getElementById("authOverlay") || !document.getElementById("importModal") || !document.getElementById("addColModal")) {
-    if (window.location.protocol.startsWith("http") && !window.location.search.includes("v=16")) {
-      window.location.replace(window.location.pathname + "?v=16" + window.location.hash);
+    if (window.location.protocol.startsWith("http") && !window.location.search.includes("v=17")) {
+      window.location.replace(window.location.pathname + "?v=17" + window.location.hash);
     }
     return;
   }
 
-  const CURRENT_APP_VERSION  = "2.6.0";
+  const CURRENT_APP_VERSION  = "2.7.0";
   const STORAGE_KEY_RECORDS  = "zf_employee_accounting_v1";
   const STORAGE_KEY_SECTIONS = "zf_employee_accounting_sections_v2";
   const STORAGE_KEY_CONFIG   = "zf_employee_accounting_config_v2";
@@ -421,10 +421,10 @@
         writer.close();
         const buf = await new Response(cs.readable).arrayBuffer();
         const token = bytesToBase64Url(new Uint8Array(buf));
-        return `${baseUrl}?v=16#vz=${token}`;
+        return `${baseUrl}?v=17#vz=${token}`;
       } catch (_) {}
     }
-    return `${baseUrl}?v=16#view=${bytesToBase64Url(jsonBytes)}`;
+    return `${baseUrl}?v=17#view=${bytesToBase64Url(jsonBytes)}`;
   }
 
   async function tryLoadSharedViewerHash() {
@@ -840,6 +840,7 @@
           <h2 class="card-title">Complete Accounts Summary</h2>
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
             <span class="card-hint">Live totals synced with all ${state.sections.length} pages</span>
+            ${isViewerMode() ? "" : `<button class="btn btn-sheet-quick btn-sm" id="homeSummaryAddSecBtn">+ Add Section Row</button>`}
             <button class="btn btn-secondary btn-sm" id="copyHomeSummaryBtn">📋 Copy Summary</button>
           </div>
         </div>
@@ -990,6 +991,8 @@
     });
     const homeAddSec = document.getElementById("homeAddSectionBtn");
     if (homeAddSec) homeAddSec.addEventListener("click", () => openSectionModal(null));
+    const homeSummaryAddSec = document.getElementById("homeSummaryAddSecBtn");
+    if (homeSummaryAddSec) homeSummaryAddSec.addEventListener("click", () => openSectionModal(null));
 
     const copyHomeBtn = document.getElementById("copyHomeSummaryBtn");
     if (copyHomeBtn) {
@@ -1308,6 +1311,23 @@
             </tfoot>
           </table>
         </div>
+        ${
+          ro
+            ? ""
+            : `
+            <div class="sheet-expand-bar">
+              <div class="sheet-expand-group">
+                <span class="sheet-expand-label">Expand Table:</span>
+                <button type="button" class="btn btn-sheet-quick btn-sm" data-add-rows="1">+ 1 Row</button>
+                <button type="button" class="btn btn-sheet-quick btn-sm" data-add-rows="5">+ 5 Rows</button>
+                <button type="button" class="btn btn-sheet-quick btn-sm" data-add-rows="10">+ 10 Rows</button>
+              </div>
+              <div class="sheet-expand-group">
+                <button type="button" class="btn btn-sheet-quick btn-sm" data-open-add-col="1">+ Add / Manage Columns</button>
+              </div>
+            </div>
+          `
+        }
       </section>
     `;
   }
@@ -1563,6 +1583,23 @@
             </tfoot>
           </table>
         </div>
+        ${
+          ro
+            ? ""
+            : `
+            <div class="sheet-expand-bar">
+              <div class="sheet-expand-group">
+                <span class="sheet-expand-label">Expand Table:</span>
+                <button type="button" class="btn btn-sheet-quick btn-sm" data-add-rows="1">+ 1 Row</button>
+                <button type="button" class="btn btn-sheet-quick btn-sm" data-add-rows="5">+ 5 Rows</button>
+                <button type="button" class="btn btn-sheet-quick btn-sm" data-add-rows="10">+ 10 Rows</button>
+              </div>
+              <div class="sheet-expand-group">
+                <button type="button" class="btn btn-sheet-quick btn-sm" data-open-add-col="1">+ Add / Manage Columns</button>
+              </div>
+            </div>
+          `
+        }
       </section>
     `;
   }
@@ -1720,42 +1757,51 @@
     });
   }
 
-  function addQuickBlankRow(sec) {
+  function addQuickBlankRow(sec, countArg) {
     if (isViewerMode() || !sec) return;
-    const countInSec = state.records.filter((r) => r.section === sec.key).length;
+    const count = Math.max(1, Math.min(25, parseInt(countArg, 10) || 1));
+    const existingCount = state.records.filter((r) => r.section === sec.key).length;
     const isIv = isIssueVisaSheet(sec);
-    const newRec = {
-      id: "rec-" + Date.now() + "-" + Math.random().toString(36).slice(2, 6),
-      section: sec.key,
-      date: todayISO(),
-      name: isIv ? `Customer ${countInSec + 1}` : `New Row ${countInSec + 1}`,
-      docNo: "",
-      type: isIv ? "" : ((sec.types && sec.types[0]) || ""),
-      status: isIv ? "6 - Month" : ((sec.statuses && sec.statuses[0]) || "Pending"),
-      cost: isIv ? 75 : 0,
-      paid: 0,
-      notes: "",
-      extra: isIv
-        ? {
-            unn: "",
-            gosi: "",
-            qiwa: "",
-            borderNo: "",
-            nationality: "",
-            embassy: "",
-            invoiceNo: "",
-            customerPhone: "",
-            initialPayment: "",
-            wakalahDone: "",
-            wakalahDate: "",
-            afterWakalahPayment: "",
-            broker: "",
-            issuingAuthority: "",
-          }
-        : {},
-    };
-    state.records.unshift(newRec);
-    if (state.year !== "all" && !newRec.date.startsWith(state.year)) {
+    const now = Date.now();
+    const created = [];
+
+    for (let i = 0; i < count; i++) {
+      const num = existingCount + i + 1;
+      const newRec = {
+        id: `rec-${now}-${i}-${Math.random().toString(36).slice(2, 6)}`,
+        section: sec.key,
+        date: todayISO(),
+        name: isIv ? `Customer ${num}` : `New Row ${num}`,
+        docNo: "",
+        type: isIv ? "" : ((sec.types && sec.types[0]) || ""),
+        status: isIv ? "6 - Month" : ((sec.statuses && sec.statuses[0]) || "Pending"),
+        cost: isIv ? 75 : 0,
+        paid: 0,
+        notes: "",
+        extra: isIv
+          ? {
+              unn: "",
+              gosi: "",
+              qiwa: "",
+              borderNo: "",
+              nationality: "",
+              embassy: "",
+              invoiceNo: "",
+              customerPhone: "",
+              initialPayment: "",
+              wakalahDone: "",
+              wakalahDate: "",
+              afterWakalahPayment: "",
+              broker: "",
+              issuingAuthority: "",
+            }
+          : {},
+      };
+      created.push(newRec);
+    }
+
+    state.records = [...created, ...state.records];
+    if (state.year !== "all" && !created[0].date.startsWith(state.year)) {
       state.year = "all";
       const yrSel = document.getElementById("yearFilter");
       if (yrSel) yrSel.value = "all";
@@ -1763,11 +1809,14 @@
     if (state.statusFilter !== "all") state.statusFilter = "all";
     if (state.search) state.search = "";
     saveJSON(STORAGE_KEY_RECORDS, state.records);
-    syncRecordToCloud(newRec);
-    showToast("New row added — start typing!");
+    runCloudWrite(async (cloud, uid) => {
+      for (const r of created) await cloud.saveRecord(uid, r);
+    });
+    showToast(count === 1 ? "New row added — start typing!" : `Added ${count} new rows — click any cell to type!`);
+    const firstRec = created[0];
     const focusSel = isIv
-      ? `td.editable-cell[data-inline-edit="${newRec.id}"][data-extra-col="unn"]`
-      : `td.editable-cell[data-inline-edit="${newRec.id}"][data-field="name"]`;
+      ? `td.editable-cell[data-inline-edit="${firstRec.id}"][data-extra-col="unn"]`
+      : `td.editable-cell[data-inline-edit="${firstRec.id}"][data-field="name"]`;
     renderPreservingTableScroll(focusSel);
   }
 
@@ -1777,7 +1826,106 @@
   const newColLabel = document.getElementById("newColLabel");
   const newColType = document.getElementById("newColType");
   const newColCount = document.getElementById("newColCount");
+  const existingColsWrap = document.getElementById("existingColsWrap");
+  const existingColsCount = document.getElementById("existingColsCount");
+  const existingColsList = document.getElementById("existingColsList");
   let addColTargetSecKey = "";
+
+  function renderExistingColsInModal(sec) {
+    if (!existingColsWrap || !existingColsList) return;
+    const extras = getExtraCols(sec);
+    if (!extras.length) {
+      existingColsWrap.classList.add("hidden");
+      return;
+    }
+    existingColsWrap.classList.remove("hidden");
+    if (existingColsCount) existingColsCount.textContent = extras.length;
+    existingColsList.innerHTML = extras
+      .map((col, idx) => `
+        <div class="manage-row">
+          <div class="manage-row-info">
+            <div>
+              <div class="manage-row-name">${escapeHtml(col.label)}</div>
+              <div class="manage-row-meta">Type: ${escapeHtml(col.type || "text")}</div>
+            </div>
+          </div>
+          <div class="manage-row-actions">
+            <button type="button" class="row-btn" data-mcol-left="${idx}" ${idx === 0 ? "disabled" : ""} title="Move Left">←</button>
+            <button type="button" class="row-btn" data-mcol-right="${idx}" ${idx === extras.length - 1 ? "disabled" : ""} title="Move Right">→</button>
+            <button type="button" class="row-btn" data-mcol-rename="${escapeHtml(col.id)}" title="Rename">✎</button>
+            <button type="button" class="row-btn del" data-mcol-del="${escapeHtml(col.id)}" title="Delete">🗑</button>
+          </div>
+        </div>
+      `)
+      .join("");
+
+    existingColsList.querySelectorAll("[data-mcol-left]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const i = Number(btn.dataset.mcolLeft);
+        if (i > 0) {
+          [extras[i - 1], extras[i]] = [extras[i], extras[i - 1]];
+          saveJSON(STORAGE_KEY_SECTIONS, state.sections);
+          syncWorkspaceToCloud();
+          renderExistingColsInModal(sec);
+          renderPreservingTableScroll(null);
+        }
+      });
+    });
+
+    existingColsList.querySelectorAll("[data-mcol-right]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const i = Number(btn.dataset.mcolRight);
+        if (i < extras.length - 1) {
+          [extras[i + 1], extras[i]] = [extras[i], extras[i + 1]];
+          saveJSON(STORAGE_KEY_SECTIONS, state.sections);
+          syncWorkspaceToCloud();
+          renderExistingColsInModal(sec);
+          renderPreservingTableScroll(null);
+        }
+      });
+    });
+
+    existingColsList.querySelectorAll("[data-mcol-rename]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const col = extras.find((c) => c.id === btn.dataset.mcolRename);
+        if (!col) return;
+        const nextName = prompt("Rename column header:", col.label);
+        if (nextName === null) return;
+        const trimmed = nextName.trim().slice(0, 60);
+        if (!trimmed) return;
+        col.label = trimmed;
+        saveJSON(STORAGE_KEY_SECTIONS, state.sections);
+        syncWorkspaceToCloud();
+        renderExistingColsInModal(sec);
+        renderPreservingTableScroll(null);
+      });
+    });
+
+    existingColsList.querySelectorAll("[data-mcol-del]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const colId = btn.dataset.mcolDel;
+        const col = extras.find((c) => c.id === colId);
+        if (!col || !confirm(`Delete column "${col.label}" from ${sec.label}?`)) return;
+        sec.extraColumns = extras.filter((c) => c.id !== colId);
+        const touched = [];
+        for (const r of state.records) {
+          if (r.section === sec.key && r.extra && Object.prototype.hasOwnProperty.call(r.extra, colId)) {
+            delete r.extra[colId];
+            touched.push(r);
+          }
+        }
+        saveJSON(STORAGE_KEY_SECTIONS, state.sections);
+        saveJSON(STORAGE_KEY_RECORDS, state.records);
+        syncWorkspaceToCloud();
+        runCloudWrite(async (cloud, uid) => {
+          for (const r of touched) await cloud.saveRecord(uid, r);
+        });
+        renderExistingColsInModal(sec);
+        renderPreservingTableScroll(null);
+        showToast(`Deleted column "${col.label}"`);
+      });
+    });
+  }
 
   function openAddColModal(secKey) {
     if (isViewerMode()) return;
@@ -1790,6 +1938,7 @@
     newColLabel.placeholder = `e.g., Mobile, Sponsor, Remarks (blank = Column ${nextNum})`;
     newColType.value = "text";
     newColCount.value = "1";
+    renderExistingColsInModal(sec);
     addColModal.classList.remove("hidden");
     setTimeout(() => newColLabel.focus(), 50);
   }
@@ -1867,10 +2016,17 @@
     }
 
     const addRowBtn = document.getElementById("sheetAddRowBtn");
-    if (addRowBtn) addRowBtn.addEventListener("click", () => addQuickBlankRow(sec));
+    if (addRowBtn) addRowBtn.addEventListener("click", () => addQuickBlankRow(sec, 1));
 
     const addColBtn = document.getElementById("sheetAddColBtn");
     if (addColBtn) addColBtn.addEventListener("click", () => openAddColModal(sec.key));
+
+    document.querySelectorAll("[data-add-rows]").forEach((btn) => {
+      btn.addEventListener("click", () => addQuickBlankRow(sec, Number(btn.dataset.addRows) || 1));
+    });
+    document.querySelectorAll("[data-open-add-col]").forEach((btn) => {
+      btn.addEventListener("click", () => openAddColModal(sec.key));
+    });
 
     const headerQuickAddCol = document.getElementById("headerQuickAddCol");
     if (headerQuickAddCol) headerQuickAddCol.addEventListener("click", () => openAddColModal(sec.key));
@@ -3546,7 +3702,7 @@
   const installAppBtn = document.getElementById("installAppBtn");
 
   if ("serviceWorker" in navigator && window.location.protocol.startsWith("http")) {
-    navigator.serviceWorker.register("./sw.js?v=16").catch(() => {});
+    navigator.serviceWorker.register("./sw.js?v=17").catch(() => {});
   }
 
   window.addEventListener("beforeinstallprompt", (e) => {
