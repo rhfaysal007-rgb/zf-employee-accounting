@@ -3,13 +3,14 @@
   "use strict";
 
   // Self-heal if CDN/browser served a stale cached index.html alongside the updated app.js
-  if (!document.getElementById("sectionForm") || !document.getElementById("sidebarNav") || !document.getElementById("shareModal")) {
-    if (window.location.protocol.startsWith("http") && !window.location.search.includes("v=5")) {
-      window.location.replace(window.location.pathname + "?v=5" + window.location.hash);
+  if (!document.getElementById("sectionForm") || !document.getElementById("sidebarNav") || !document.getElementById("shareModal") || !document.getElementById("notifBtn")) {
+    if (window.location.protocol.startsWith("http") && !window.location.search.includes("v=6")) {
+      window.location.replace(window.location.pathname + "?v=6" + window.location.hash);
     }
     return;
   }
 
+  const CURRENT_APP_VERSION  = "1.6.0";
   const STORAGE_KEY_RECORDS  = "zf_employee_accounting_v1";
   const STORAGE_KEY_SECTIONS = "zf_employee_accounting_sections_v2";
   const STORAGE_KEY_CONFIG   = "zf_employee_accounting_config_v2";
@@ -185,6 +186,9 @@
     records: loadJSON(STORAGE_KEY_RECORDS, getDefaultRecords),
     viewers: loadJSON(STORAGE_KEY_VIEWERS, () => []),
     adminPin: loadJSON(STORAGE_KEY_PIN, () => ""),
+    availableUpdate: null, // { version, releasedAt, title, notes }
+    dismissedUpdateVer: "",
+    lastUpdateCheck: "",
   };
 
   if (loadJSON(STORAGE_KEY_LOCK, () => false) === true) {
@@ -233,10 +237,10 @@
         writer.close();
         const buf = await new Response(cs.readable).arrayBuffer();
         const token = bytesToBase64Url(new Uint8Array(buf));
-        return `${baseUrl}?v=5#vz=${token}`;
+        return `${baseUrl}?v=6#vz=${token}`;
       } catch (_) {}
     }
-    return `${baseUrl}?v=5#view=${bytesToBase64Url(jsonBytes)}`;
+    return `${baseUrl}?v=6#view=${bytesToBase64Url(jsonBytes)}`;
   }
 
   async function tryLoadSharedViewerHash() {
@@ -488,6 +492,7 @@
   // ==================== MAIN RENDER ====================
   function render() {
     renderBrandAndSidebar();
+    renderNotifications();
     const titleEl = document.getElementById("pageTitle");
     const subEl = document.getElementById("pageSubtitle");
     const editBtn = document.getElementById("editCurrentPageBtn");
@@ -1924,6 +1929,217 @@
   document.getElementById("closeSidebarBtn").addEventListener("click", closeMobileSidebar);
   document.getElementById("sidebarOverlay").addEventListener("click", closeMobileSidebar);
 
+  // ==================== NOTIFICATIONS & UPDATE CENTER ====================
+  const notifBtn = document.getElementById("notifBtn");
+  const notifPanel = document.getElementById("notifPanel");
+  const notifBadge = document.getElementById("notifBadge");
+  const notifList = document.getElementById("notifList");
+
+  function compareSemver(a, b) {
+    const pa = String(a || "0").split(".").map((n) => parseInt(n, 10) || 0);
+    const pb = String(b || "0").split(".").map((n) => parseInt(n, 10) || 0);
+    const len = Math.max(pa.length, pb.length);
+    for (let i = 0; i < len; i++) {
+      const da = pa[i] || 0;
+      const db = pb[i] || 0;
+      if (da > db) return 1;
+      if (da < db) return -1;
+    }
+    return 0;
+  }
+
+  async function checkForAppUpdate(manual) {
+    if (!window.location.protocol.startsWith("http")) {
+      if (manual) showToast(`Running offline (v${CURRENT_APP_VERSION})`);
+      return;
+    }
+    const checkBtn = document.getElementById("checkUpdatesBtn");
+    if (manual && checkBtn) {
+      checkBtn.disabled = true;
+      checkBtn.textContent = "Checking...";
+    }
+    try {
+      const res = await fetch(`version.json?t=${Date.now()}`, { cache: "no-store" });
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      const data = await res.json();
+      state.lastUpdateCheck = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+      if (data && data.version && compareSemver(data.version, CURRENT_APP_VERSION) > 0) {
+        const isNewAlert = !state.availableUpdate || state.availableUpdate.version !== data.version;
+        state.availableUpdate = data;
+        state.dismissedUpdateVer = "";
+        renderNotifications();
+        if (isNewAlert || manual) {
+          showToast(`New update v${data.version} available — click 🔔 to accept!`);
+        }
+      } else {
+        state.availableUpdate = null;
+        renderNotifications();
+        if (manual) showToast(`App is up to date (v${CURRENT_APP_VERSION})`);
+      }
+    } catch (_) {
+      if (manual) showToast("Could not check for updates right now");
+    } finally {
+      if (checkBtn) {
+        checkBtn.disabled = false;
+        checkBtn.textContent = "↻ Check";
+      }
+    }
+  }
+
+  function acceptAppUpdate() {
+    const nextVer = (state.availableUpdate && state.availableUpdate.version) || Date.now();
+    const cleanVer = String(nextVer).replace(/[^a-zA-Z0-9._-]/g, "");
+    showToast("Updating app...");
+    window.location.replace(`${window.location.pathname}?v=${cleanVer}${window.location.hash}`);
+  }
+
+  function renderNotifications() {
+    const yrRecs = getYearRecords();
+    const pendingRecs = yrRecs.filter((r) => String(r.status || "").toLowerCase().includes("pend"));
+    const hasAppUpdate = Boolean(state.availableUpdate && state.availableUpdate.version !== state.dismissedUpdateVer);
+    const totalCount = (hasAppUpdate ? 1 : 0) + pendingRecs.length;
+
+    const verLbl = document.getElementById("notifVersionLabel");
+    if (verLbl) {
+      verLbl.textContent = `Version ${CURRENT_APP_VERSION}` + (state.lastUpdateCheck ? ` • Checked ${state.lastUpdateCheck}` : "");
+    }
+
+    if (totalCount > 0) {
+      notifBadge.textContent = totalCount > 99 ? "99+" : String(totalCount);
+      notifBadge.classList.remove("hidden");
+    } else {
+      notifBadge.classList.add("hidden");
+    }
+    notifBtn.classList.toggle("has-update", hasAppUpdate);
+
+    const viewer = isViewerMode();
+    let html = "";
+
+    // 1. App Update Card
+    if (hasAppUpdate) {
+      const u = state.availableUpdate;
+      html += `
+        <div class="notif-section-label">App Update Available</div>
+        <div class="notif-card update-ready">
+          <div class="notif-card-top">
+            <div class="notif-card-title">🚀 New Version v${escapeHtml(u.version)} Ready</div>
+            <span class="pill pill-green" style="font-size:10.5px;padding:2px 7px;">New</span>
+          </div>
+          <div class="notif-card-desc">${escapeHtml(u.title || "System Update")}${u.notes ? " — " + escapeHtml(u.notes) : ""}</div>
+          <div class="notif-card-actions">
+            <button type="button" class="btn btn-primary btn-sm" id="acceptAppUpdateBtn">✓ Accept & Update</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="dismissAppUpdateBtn">Later</button>
+          </div>
+        </div>
+      `;
+    } else {
+      html += `
+        <div class="notif-card uptodate">
+          <div class="notif-card-top">
+            <div class="notif-card-title">✓ System Up to Date (v${escapeHtml(CURRENT_APP_VERSION)})</div>
+          </div>
+          <div class="notif-card-desc">Click "↻ Check" anytime to check for new updates. Your saved records stay safe on update.</div>
+        </div>
+      `;
+    }
+
+    // 2. Pending Account Approvals / Updates
+    html += `<div class="notif-section-label">Pending Updates & Approvals (${pendingRecs.length})</div>`;
+    if (pendingRecs.length === 0) {
+      html += `
+        <div class="notif-card">
+          <div class="notif-card-desc" style="text-align:center;">🎉 No pending items! All employee records are up to date.</div>
+        </div>
+      `;
+    } else {
+      for (const r of pendingRecs.slice(0, 10)) {
+        const sec = getSection(r.section);
+        const secName = sec ? sec.label : r.section;
+        const due = Math.max(0, (Number(r.cost) || 0) - (Number(r.paid) || 0));
+        const nextStatus = sec && sec.statuses && sec.statuses[0] ? sec.statuses[0] : "Completed";
+        html += `
+          <div class="notif-card pending-item">
+            <div class="notif-card-top">
+              <div class="notif-card-title">${escapeHtml(r.name)}</div>
+              <span class="pill pill-blue" style="font-size:10.5px;padding:2px 7px;">${escapeHtml(secName)}</span>
+            </div>
+            <div class="notif-card-desc">
+              ${escapeHtml(r.type || "Entry")} • Date: ${escapeHtml(r.date || "—")} • Due: <strong>${fmtMoney(due)}</strong>
+            </div>
+            <div class="notif-card-actions">
+              ${
+                viewer
+                  ? ""
+                  : `<button type="button" class="btn btn-primary btn-sm" data-notif-approve="${r.id}">✓ Accept (${escapeHtml(nextStatus)})</button>`
+              }
+              <button type="button" class="btn btn-secondary btn-sm" data-notif-open="${escapeHtml(r.section)}">Open →</button>
+            </div>
+          </div>
+        `;
+      }
+      if (pendingRecs.length > 10) {
+        html += `<div class="notif-card-desc" style="text-align:center;">+ ${pendingRecs.length - 10} more pending items</div>`;
+      }
+    }
+
+    notifList.innerHTML = html;
+
+    const acceptBtn = document.getElementById("acceptAppUpdateBtn");
+    if (acceptBtn) acceptBtn.addEventListener("click", acceptAppUpdate);
+
+    const dismissBtn = document.getElementById("dismissAppUpdateBtn");
+    if (dismissBtn) {
+      dismissBtn.addEventListener("click", () => {
+        if (state.availableUpdate) state.dismissedUpdateVer = state.availableUpdate.version;
+        renderNotifications();
+      });
+    }
+
+    notifList.querySelectorAll("[data-notif-approve]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        if (isViewerMode()) return;
+        const rec = state.records.find((x) => x.id === btn.dataset.notifApprove);
+        if (!rec) return;
+        const sec = getSection(rec.section);
+        rec.status = (sec && sec.statuses && sec.statuses[0]) || "Completed";
+        saveJSON(STORAGE_KEY_RECORDS, state.records);
+        showToast(`Accepted "${rec.name}" → ${rec.status}`);
+        render();
+      });
+    });
+
+    notifList.querySelectorAll("[data-notif-open]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        notifPanel.classList.add("hidden");
+        notifBtn.setAttribute("aria-expanded", "false");
+        switchView(btn.dataset.notifOpen);
+      });
+    });
+  }
+
+  notifBtn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    const willOpen = notifPanel.classList.contains("hidden");
+    notifPanel.classList.toggle("hidden", !willOpen);
+    notifBtn.setAttribute("aria-expanded", String(willOpen));
+    if (willOpen) {
+      renderNotifications();
+      checkForAppUpdate(false);
+    }
+  });
+
+  document.getElementById("checkUpdatesBtn").addEventListener("click", (e) => {
+    e.stopPropagation();
+    checkForAppUpdate(true);
+  });
+
+  document.addEventListener("click", (e) => {
+    if (!notifPanel.classList.contains("hidden") && !notifPanel.contains(e.target) && !notifBtn.contains(e.target)) {
+      notifPanel.classList.add("hidden");
+      notifBtn.setAttribute("aria-expanded", "false");
+    }
+  });
+
   // ESC closes open modals
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {
@@ -1932,6 +2148,8 @@
       manageModal.classList.add("hidden");
       backupModal.classList.add("hidden");
       shareModal.classList.add("hidden");
+      notifPanel.classList.add("hidden");
+      notifBtn.setAttribute("aria-expanded", "false");
     }
   });
 
@@ -1945,5 +2163,7 @@
   (async function init() {
     await tryLoadSharedViewerHash();
     render();
+    checkForAppUpdate(false);
+    setInterval(() => checkForAppUpdate(false), 180000);
   })();
 })();

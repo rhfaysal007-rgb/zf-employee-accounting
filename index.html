@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>ZF Employee Accounting</title>
-  <link rel="stylesheet" href="styles.css?v=5" />
+  <link rel="stylesheet" href="styles.css?v=6" />
 </head>
 <body>
   <div class="app-shell">
@@ -90,6 +90,26 @@
           </div>
           <span class="pill pill-blue" id="currencyPill">SAR</span>
           <span class="pill pill-green" id="statusActivePill">Status: Active</span>
+
+          <!-- Notification Bell & Update Center -->
+          <div class="notif-wrap">
+            <button id="notifBtn" class="notif-btn" title="Notifications & Updates" aria-label="Notifications and Updates" aria-expanded="false">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+              <span id="notifBadge" class="notif-badge hidden">0</span>
+            </button>
+
+            <div id="notifPanel" class="notif-panel hidden" role="region" aria-label="Notifications and Updates">
+              <div class="notif-panel-header">
+                <div>
+                  <div class="notif-panel-title">Notifications & Updates</div>
+                  <div class="notif-panel-sub" id="notifVersionLabel">Version 1.6.0</div>
+                </div>
+                <button id="checkUpdatesBtn" class="btn btn-secondary btn-sm" title="Check for new app updates">↻ Check</button>
+              </div>
+              <div id="notifList" class="notif-list"></div>
+            </div>
+          </div>
+
           <button id="unlockAdminBtn" class="btn btn-secondary btn-sm hidden">🔑 Admin Unlock</button>
           <button id="globalAddBtn" class="btn btn-primary admin-only">
             <span>+ Add Entry</span>
@@ -426,6 +446,6 @@
   <!-- Toast Container -->
   <div id="toastContainer" class="toast-container" aria-live="polite"></div>
 
-  <script defer src="app.js?v=5"></script>
+  <script defer src="app.js?v=6"></script>
 </body>
 </html>
