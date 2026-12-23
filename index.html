@@ -4,7 +4,11 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>ZF Employee Accounting</title>
-  <link rel="stylesheet" href="styles.css?v=6" />
+  <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png" />
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/pwa-192x192.png" />
+  <meta name="theme-color" content="#113b3e" />
+  <meta name="apple-mobile-web-app-title" content="ZF Employee Accounting" />
+  <link rel="stylesheet" href="styles.css?v=7" />
 </head>
 <body>
   <div class="app-shell">
@@ -14,7 +18,57 @@
     <!-- Left Navigation Sidebar -->
     <aside id="sidebar" class="sidebar" aria-label="Primary Navigation">
       <div class="sidebar-brand">
-        <div class="brand-mark" id="brandLogo">ZF</div>
+        <div class="brand-mark brand-mark-zf" id="brandLogo" aria-label="ZF Accounting Logo">
+          <svg viewBox="0 0 120 120" class="zf-logo-svg" role="img" aria-label="ZF Matte Black &amp; Silver Logo with Gold Border">
+            <defs>
+              <radialGradient id="zf-matte-bg" cx="45%" cy="35%" r="75%">
+                <stop offset="0%" stop-color="#1B1B1D" />
+                <stop offset="60%" stop-color="#121214" />
+                <stop offset="100%" stop-color="#0A0A0B" />
+              </radialGradient>
+              <linearGradient id="zf-gold-frame" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="#A67C2E" />
+                <stop offset="28%" stop-color="#F3D37A" />
+                <stop offset="52%" stop-color="#D4AF37" />
+                <stop offset="78%" stop-color="#9A7222" />
+                <stop offset="100%" stop-color="#E6C35C" />
+              </linearGradient>
+              <linearGradient id="zf-silver-metal" x1="12%" y1="5%" x2="88%" y2="95%">
+                <stop offset="0%" stop-color="#AEB5BD" />
+                <stop offset="26%" stop-color="#E5E9EE" />
+                <stop offset="50%" stop-color="#B8BFC7" />
+                <stop offset="76%" stop-color="#D8DDE3" />
+                <stop offset="100%" stop-color="#8E959E" />
+              </linearGradient>
+              <linearGradient id="zf-silver-slash" x1="0%" y1="100%" x2="100%" y2="0%">
+                <stop offset="0%" stop-color="#98A0A8" />
+                <stop offset="50%" stop-color="#E2E7EC" />
+                <stop offset="100%" stop-color="#B3BAC2" />
+              </linearGradient>
+              <pattern id="zf-brush-pat" width="120" height="3" patternUnits="userSpaceOnUse">
+                <line x1="0" y1="0.8" x2="120" y2="0.8" stroke="#FFFFFF" stroke-opacity="0.11" stroke-width="0.6" />
+                <line x1="0" y1="2.2" x2="120" y2="2.2" stroke="#000000" stroke-opacity="0.14" stroke-width="0.6" />
+              </pattern>
+              <filter id="zf-soft-shadow" x="-15%" y="-15%" width="135%" height="135%">
+                <feDropShadow dx="0" dy="3.5" stdDeviation="2.8" flood-color="#000000" flood-opacity="0.72" />
+              </filter>
+            </defs>
+            <rect x="0" y="0" width="120" height="120" fill="url(#zf-matte-bg)" />
+            <rect x="6.5" y="6.5" width="107" height="107" rx="25" fill="none" stroke="url(#zf-gold-frame)" stroke-width="4.4" />
+            <g filter="url(#zf-soft-shadow)">
+              <path d="M27.5 23.5 H63.5 C68.8 23.5 71.2 29.8 67.6 34.1 L43.2 63.2 H52.8 L44.2 73.2 H27.8 C22.2 73.2 19.6 66.8 23.4 62.3 L47.4 34.8 H27.5 C24.3 34.8 21.8 32.3 21.8 29.15 C21.8 26 24.3 23.5 27.5 23.5 Z" fill="url(#zf-silver-metal)" />
+              <path d="M27.5 23.5 H63.5 C68.8 23.5 71.2 29.8 67.6 34.1 L43.2 63.2 H52.8 L44.2 73.2 H27.8 C22.2 73.2 19.6 66.8 23.4 62.3 L47.4 34.8 H27.5 C24.3 34.8 21.8 32.3 21.8 29.15 C21.8 26 24.3 23.5 27.5 23.5 Z" fill="url(#zf-brush-pat)" />
+            </g>
+            <g filter="url(#zf-soft-shadow)">
+              <path d="M27.5 91.5 L88.5 22.5 L62.5 55.8 L34.2 86.2 Z" fill="url(#zf-silver-slash)" />
+              <path d="M32.5 96.5 L82.5 36.5 L84.5 38.2 L38.5 93.2 Z" fill="url(#zf-silver-slash)" opacity="0.92" />
+            </g>
+            <g filter="url(#zf-soft-shadow)">
+              <path d="M73.5 40.5 H93.5 C96.8 40.5 99.4 43.1 99.4 46.3 C99.4 49.5 96.8 52.1 93.5 52.1 H75.2 V60.6 H90.8 C94.0 60.6 96.6 63.1 96.6 66.3 C96.6 69.5 94.0 72.0 90.8 72.0 H75.2 V89.5 C75.2 93.0 72.4 95.8 68.9 95.8 C65.4 95.8 62.6 93.0 62.6 89.5 V53.2 L73.5 40.5 Z" fill="url(#zf-silver-metal)" />
+              <path d="M73.5 40.5 H93.5 C96.8 40.5 99.4 43.1 99.4 46.3 C99.4 49.5 96.8 52.1 93.5 52.1 H75.2 V60.6 H90.8 C94.0 60.6 96.6 63.1 96.6 66.3 C96.6 69.5 94.0 72.0 90.8 72.0 H75.2 V89.5 C75.2 93.0 72.4 95.8 68.9 95.8 C65.4 95.8 62.6 93.0 62.6 89.5 V53.2 L73.5 40.5 Z" fill="url(#zf-brush-pat)" />
+            </g>
+          </svg>
+        </div>
         <div class="brand-text">
           <div class="brand-name" id="brandName">ZF Employee</div>
           <div class="brand-sub" id="brandSub">Accounting • SAR</div>
@@ -102,7 +156,7 @@
               <div class="notif-panel-header">
                 <div>
                   <div class="notif-panel-title">Notifications & Updates</div>
-                  <div class="notif-panel-sub" id="notifVersionLabel">Version 1.6.0</div>
+                  <div class="notif-panel-sub" id="notifVersionLabel">Version 1.7.0</div>
                 </div>
                 <button id="checkUpdatesBtn" class="btn btn-secondary btn-sm" title="Check for new app updates">↻ Check</button>
               </div>
@@ -446,6 +500,6 @@
   <!-- Toast Container -->
   <div id="toastContainer" class="toast-container" aria-live="polite"></div>
 
-  <script defer src="app.js?v=6"></script>
+  <script defer src="app.js?v=7"></script>
 </body>
 </html>

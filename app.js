@@ -4,13 +4,13 @@
 
   // Self-heal if CDN/browser served a stale cached index.html alongside the updated app.js
   if (!document.getElementById("sectionForm") || !document.getElementById("sidebarNav") || !document.getElementById("shareModal") || !document.getElementById("notifBtn")) {
-    if (window.location.protocol.startsWith("http") && !window.location.search.includes("v=6")) {
-      window.location.replace(window.location.pathname + "?v=6" + window.location.hash);
+    if (window.location.protocol.startsWith("http") && !window.location.search.includes("v=7")) {
+      window.location.replace(window.location.pathname + "?v=7" + window.location.hash);
     }
     return;
   }
 
-  const CURRENT_APP_VERSION  = "1.6.0";
+  const CURRENT_APP_VERSION  = "1.7.0";
   const STORAGE_KEY_RECORDS  = "zf_employee_accounting_v1";
   const STORAGE_KEY_SECTIONS = "zf_employee_accounting_sections_v2";
   const STORAGE_KEY_CONFIG   = "zf_employee_accounting_config_v2";
@@ -237,10 +237,10 @@
         writer.close();
         const buf = await new Response(cs.readable).arrayBuffer();
         const token = bytesToBase64Url(new Uint8Array(buf));
-        return `${baseUrl}?v=6#vz=${token}`;
+        return `${baseUrl}?v=7#vz=${token}`;
       } catch (_) {}
     }
-    return `${baseUrl}?v=6#view=${bytesToBase64Url(jsonBytes)}`;
+    return `${baseUrl}?v=7#view=${bytesToBase64Url(jsonBytes)}`;
   }
 
   async function tryLoadSharedViewerHash() {
@@ -418,7 +418,18 @@
 
     const cfg = state.config;
     document.title = (cfg.appName || "ZF Employee Accounting") + (viewer ? " (Viewer)" : "");
-    document.getElementById("brandLogo").textContent = (cfg.brandLogo || "ZF").slice(0, 3);
+    const logoEl = document.getElementById("brandLogo");
+    const logoCode = (cfg.brandLogo || "ZF").trim().toUpperCase().slice(0, 3);
+    if (!logoEl.dataset.defaultSvg) {
+      logoEl.dataset.defaultSvg = logoEl.innerHTML;
+    }
+    if (logoCode === "ZF") {
+      logoEl.classList.add("brand-mark-zf");
+      if (!logoEl.querySelector("svg")) logoEl.innerHTML = logoEl.dataset.defaultSvg;
+    } else {
+      logoEl.classList.remove("brand-mark-zf");
+      logoEl.textContent = logoCode;
+    }
     const words = (cfg.appName || "ZF Employee Accounting").trim().split(/\s+/);
     const shortTop = words.length > 2 ? words.slice(0, 2).join(" ") : cfg.appName;
     const shortSub = words.length > 2 ? `${words.slice(2).join(" ")} • ${cfg.currency}` : `Dashboard • ${cfg.currency}`;
