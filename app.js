@@ -1,125 +1,161 @@
-/* ZF Employee Accounting — Core Application Logic (Offline-Ready, LocalStorage Persisted) */
+/* ZF Employee Accounting — Dynamic Customizable System (Buttons, Columns, Inline Excel Editing) */
 (function () {
   "use strict";
 
-  const STORAGE_KEY = "zf_employee_accounting_v1";
+  const STORAGE_KEY_RECORDS  = "zf_employee_accounting_v1";
+  const STORAGE_KEY_SECTIONS = "zf_employee_accounting_sections_v2";
+  const STORAGE_KEY_CONFIG   = "zf_employee_accounting_config_v2";
 
-  const SECTIONS = {
-    transfer: {
-      key: "transfer",
-      label: "Transfer",
-      title: "Transfer View",
-      subtitle: "Manage sponsorship (Kafala) & branch transfer fees, payments, and due balances",
-      kpiLabel: "Total Transfer Fees (SAR)",
-      trackerTitle: "Transfer Tracker",
-      nameLabel: "Employee Name",
-      docLabel: "Iqama / ID No.",
-      typeLabel: "Transfer Type",
-      costLabel: "Total Fee",
-      notesLabel: "Notes",
-      types: ["Kafala Transfer", "Branch Transfer", "Sponsor Change", "Iqama Transfer", "Other"],
-      statuses: ["Completed", "In Progress", "Pending", "Cancelled"],
-      statusClass: {
-        Completed: "status-positive",
-        "In Progress": "status-progress",
-        Pending: "status-pending",
-        Cancelled: "status-negative",
-      },
-    },
-    visa: {
-      key: "visa",
-      label: "Visa",
-      title: "Visa View",
-      subtitle: "Track employee work visa renewals, exit/re-entry permits, and visa accounting",
-      kpiLabel: "Total Visa Expenses (SAR)",
-      trackerTitle: "Visa Tracker",
-      nameLabel: "Employee Name",
-      docLabel: "Passport / Iqama",
-      typeLabel: "Visa Type",
-      costLabel: "Total Cost",
-      notesLabel: "Expiry / Notes",
-      types: ["Work Visa", "Visa Renewal", "Exit / Re-Entry", "Final Exit", "Family Visit"],
-      statuses: ["Approved", "Processing", "Pending", "Expired"],
-      statusClass: {
-        Approved: "status-positive",
-        Processing: "status-progress",
-        Pending: "status-pending",
-        Expired: "status-negative",
-      },
-    },
-    "issue-visa": {
-      key: "issue-visa",
-      label: "Issue Visa",
-      title: "Issue Visa View",
-      subtitle: "Track newly issued recruitment visas, government fees, agent charges, and dues",
-      kpiLabel: "Total Issue Visa Cost (SAR)",
-      trackerTitle: "Issue Visa Tracker",
-      nameLabel: "Applicant Name",
-      docLabel: "Visa Number",
-      typeLabel: "Profession / Nat.",
-      costLabel: "Visa Fee",
-      notesLabel: "Notes",
-      types: ["Driver - BD", "Technician - IN", "Cleaner - PK", "Helper - BD", "Electrician - NP", "Sales - EG", "Other"],
-      statuses: ["Issued", "Processing", "Pending", "Rejected"],
-      statusClass: {
-        Issued: "status-positive",
-        Processing: "status-progress",
-        Pending: "status-pending",
-        Rejected: "status-negative",
-      },
-    },
-    "new-worker": {
-      key: "new-worker",
-      label: "New Worker",
-      title: "New Worker View",
-      subtitle: "Track newly arrived workers, onboarding costs, Iqama issuance, and account balances",
-      kpiLabel: "Total New Worker Cost (SAR)",
-      trackerTitle: "New Worker Tracker",
-      nameLabel: "Worker Name",
-      docLabel: "Passport / Iqama",
-      typeLabel: "Job Role",
-      costLabel: "Total Cost",
-      notesLabel: "Notes",
-      types: ["Driver", "Technician", "General Worker", "Cleaner", "Electrician", "Supervisor", "Office Staff"],
-      statuses: ["Active", "Onboarding", "Pending", "Left"],
-      statusClass: {
-        Active: "status-positive",
-        Onboarding: "status-progress",
-        Pending: "status-pending",
-        Left: "status-negative",
-      },
-    },
+  // ==================== ICON LIBRARY ====================
+  const ICONS = {
+    home:      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V20a1 1 0 0 0 1 1h4v-6h4v6h4a1 1 0 0 0 1-1V9.5"/></svg>',
+    transfer:  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m17 2 4 4-4 4"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>',
+    visa:      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="11" r="2.2"/><path d="M14 10h4"/><path d="M14 14h4"/><path d="M6.5 17a3.5 3.5 0 0 1 5 0"/></svg>',
+    document:  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="m9 15 2 2 4-4"/></svg>',
+    worker:    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" y1="8" x2="19" y2="14"/><line x1="22" y1="11" x2="16" y2="11"/></svg>',
+    money:     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 12h.01M18 12h.01"/></svg>',
+    wallet:    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12V7H5a2 2 0 0 1 0-4h14v4"/><path d="M3 5v14a2 2 0 0 0 2 2h16v-5"/><path d="M18 12a2 2 0 0 0 0 4h4v-4Z"/></svg>',
+    briefcase: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2"/></svg>',
+    building:  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="2" width="16" height="20" rx="2"/><path d="M9 22v-4h6v4"/><path d="M8 6h.01M16 6h.01M8 10h.01M16 10h.01M8 14h.01M16 14h.01"/></svg>',
+    calendar:  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>',
+    chart:     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>',
+    shield:    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>',
+    car:       '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 16H9m10 0h3v-3.15a1 1 0 0 0-.84-.99L16 11l-2.7-3.6a1 1 0 0 0-.8-.4H5.24a2 2 0 0 0-1.8 1.1l-.8 1.63A6 6 0 0 0 2 12.42V16h2"/><circle cx="6.5" cy="16.5" r="2.5"/><circle cx="16.5" cy="16.5" r="2.5"/></svg>',
+    tag:       '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>',
+    star:      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>',
   };
 
-  const SECTION_ORDER = ["transfer", "visa", "issue-visa", "new-worker"];
+  const PICKABLE_ICONS = [
+    "transfer", "visa", "document", "worker", "money", "wallet",
+    "briefcase", "building", "calendar", "chart", "shield", "car", "tag", "star"
+  ];
+
+  // ==================== DEFAULT DATA & CONFIG ====================
+  function getDefaultConfig() {
+    return {
+      appName: "ZF Employee Accounting",
+      brandLogo: "ZF",
+      currency: "SAR",
+      homeTitle: "Home View",
+      homeSubtitle: "ZF Employee Accounting — Live overview across all sections",
+    };
+  }
+
+  function getDefaultSections() {
+    return [
+      {
+        key: "transfer",
+        label: "Transfer",
+        icon: "transfer",
+        title: "Transfer View",
+        subtitle: "Manage sponsorship (Kafala) & branch transfer fees, payments, and due balances",
+        kpiLabel: "Total Transfer Fees",
+        trackerTitle: "Transfer Tracker",
+        nameLabel: "Employee Name",
+        docLabel: "Iqama / ID No.",
+        typeLabel: "Transfer Type",
+        costLabel: "Total Fee",
+        notesLabel: "Notes",
+        types: ["Kafala Transfer", "Branch Transfer", "Sponsor Change", "Iqama Transfer", "Other"],
+        statuses: ["Completed", "In Progress", "Pending", "Cancelled"],
+      },
+      {
+        key: "visa",
+        label: "Visa",
+        icon: "visa",
+        title: "Visa View",
+        subtitle: "Track employee work visa renewals, exit/re-entry permits, and visa accounting",
+        kpiLabel: "Total Visa Expenses",
+        trackerTitle: "Visa Tracker",
+        nameLabel: "Employee Name",
+        docLabel: "Passport / Iqama",
+        typeLabel: "Visa Type",
+        costLabel: "Total Cost",
+        notesLabel: "Expiry / Notes",
+        types: ["Work Visa", "Visa Renewal", "Exit / Re-Entry", "Final Exit", "Family Visit"],
+        statuses: ["Approved", "Processing", "Pending", "Expired"],
+      },
+      {
+        key: "issue-visa",
+        label: "Issue Visa",
+        icon: "document",
+        title: "Issue Visa View",
+        subtitle: "Track newly issued recruitment visas, government fees, agent charges, and dues",
+        kpiLabel: "Total Issue Visa Cost",
+        trackerTitle: "Issue Visa Tracker",
+        nameLabel: "Applicant Name",
+        docLabel: "Visa Number",
+        typeLabel: "Profession / Nat.",
+        costLabel: "Visa Fee",
+        notesLabel: "Notes",
+        types: ["Driver - BD", "Technician - IN", "Cleaner - PK", "Helper - BD", "Electrician - NP", "Sales - EG", "Other"],
+        statuses: ["Issued", "Processing", "Pending", "Rejected"],
+      },
+      {
+        key: "new-worker",
+        label: "New Worker",
+        icon: "worker",
+        title: "New Worker View",
+        subtitle: "Track newly arrived workers, onboarding costs, Iqama issuance, and account balances",
+        kpiLabel: "Total New Worker Cost",
+        trackerTitle: "New Worker Tracker",
+        nameLabel: "Worker Name",
+        docLabel: "Passport / Iqama",
+        typeLabel: "Job Role",
+        costLabel: "Total Cost",
+        notesLabel: "Notes",
+        types: ["Driver", "Technician", "General Worker", "Cleaner", "Electrician", "Supervisor", "Office Staff"],
+        statuses: ["Active", "Onboarding", "Pending", "Left"],
+      },
+    ];
+  }
 
   function getDefaultRecords() {
     return [
-      // Transfer
       { id: "tr-1", section: "transfer", date: "2026-01-08", name: "Mohammed Al-Harbi", docNo: "2489103421", type: "Kafala Transfer", status: "Completed", cost: 4500, paid: 4500, notes: "1st transfer completed" },
       { id: "tr-2", section: "transfer", date: "2026-01-19", name: "Abdul Rahman Khan", docNo: "2510448920", type: "Kafala Transfer", status: "In Progress", cost: 6000, paid: 3500, notes: "Qiwa approval pending" },
       { id: "tr-3", section: "transfer", date: "2026-02-04", name: "Tariqul Islam", docNo: "2467821903", type: "Branch Transfer", status: "Completed", cost: 2500, paid: 2500, notes: "Riyadh to Jeddah" },
       { id: "tr-4", section: "transfer", date: "2026-02-15", name: "Kamrul Hasan", docNo: "2539012478", type: "Sponsor Change", status: "Pending", cost: 5000, paid: 2000, notes: "Awaiting employer sign-off" },
       { id: "tr-5", section: "transfer", date: "2026-03-02", name: "Sajid Mahmood", docNo: "2498712340", type: "Kafala Transfer", status: "Completed", cost: 4000, paid: 3000, notes: "Balance scheduled next month" },
-      // Visa
+
       { id: "vs-1", section: "visa", date: "2026-01-12", name: "Nayeem Hossain", docNo: "A09482711", type: "Work Visa", status: "Approved", cost: 3200, paid: 3200, notes: "Valid until 2027-01-12" },
       { id: "vs-2", section: "visa", date: "2026-01-27", name: "Imran Ahmed", docNo: "2478901234", type: "Exit / Re-Entry", status: "Approved", cost: 800, paid: 800, notes: "60-day vacation permit" },
       { id: "vs-3", section: "visa", date: "2026-02-10", name: "Faisal Al-Qahtani", docNo: "B11829304", type: "Visa Renewal", status: "Processing", cost: 2600, paid: 1600, notes: "Medical test submitted" },
       { id: "vs-4", section: "visa", date: "2026-02-22", name: "Rashedul Alam", docNo: "2501928374", type: "Exit / Re-Entry", status: "Pending", cost: 600, paid: 0, notes: "Travel scheduled April" },
       { id: "vs-5", section: "visa", date: "2026-03-06", name: "Bilal Siddiqui", docNo: "A08391022", type: "Family Visit", status: "Approved", cost: 1800, paid: 1200, notes: "3-month multiple entry" },
-      // Issue Visa
+
       { id: "iv-1", section: "issue-visa", date: "2026-01-15", name: "Jahidul Islam", docNo: "6094827101", type: "Driver - BD", status: "Issued", cost: 5500, paid: 5500, notes: "Stamped at Dhaka embassy" },
       { id: "iv-2", section: "issue-visa", date: "2026-01-29", name: "Arjun Kumar", docNo: "6094831245", type: "Technician - IN", status: "Issued", cost: 4800, paid: 4000, notes: "Ticket booking in progress" },
       { id: "iv-3", section: "issue-visa", date: "2026-02-11", name: "Usman Farooq", docNo: "6094850912", type: "Cleaner - PK", status: "Processing", cost: 4200, paid: 2200, notes: "MOFA number generated" },
       { id: "iv-4", section: "issue-visa", date: "2026-02-25", name: "Mehedi Hasan", docNo: "6094867731", type: "Helper - BD", status: "Pending", cost: 5000, paid: 1500, notes: "Awaiting medical clearance" },
       { id: "iv-5", section: "issue-visa", date: "2026-03-08", name: "Ramesh Thapa", docNo: "6094881029", type: "Electrician - NP", status: "Issued", cost: 4600, paid: 4600, notes: "Ready for arrival" },
-      // New Worker
+
       { id: "nw-1", section: "new-worker", date: "2026-01-10", name: "Rakibul Mia", docNo: "E04928173", type: "General Worker", status: "Active", cost: 3800, paid: 3800, notes: "Iqama & insurance issued" },
       { id: "nw-2", section: "new-worker", date: "2026-01-24", name: "Salman Raza", docNo: "PK8392014", type: "Driver", status: "Active", cost: 4200, paid: 3200, notes: "License processing" },
       { id: "nw-3", section: "new-worker", date: "2026-02-09", name: "Ashraful Haque", docNo: "E05192044", type: "Electrician", status: "Onboarding", cost: 3500, paid: 2000, notes: "Assigned to Site B" },
       { id: "nw-4", section: "new-worker", date: "2026-02-21", name: "Deepak Verma", docNo: "IN7283910", type: "Technician", status: "Pending", cost: 3900, paid: 1400, notes: "Arriving next week" },
       { id: "nw-5", section: "new-worker", date: "2026-03-05", name: "Habibur Rahman", docNo: "E05481920", type: "Cleaner", status: "Active", cost: 3100, paid: 3100, notes: "All onboarding paid" },
     ];
+  }
+
+  // ==================== STORAGE ====================
+  function loadJSON(key, fallbackFn) {
+    try {
+      const raw = localStorage.getItem(key);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed != null) return parsed;
+      }
+    } catch (_) {}
+    const def = fallbackFn();
+    saveJSON(key, def);
+    return def;
+  }
+
+  function saveJSON(key, value) {
+    try {
+      localStorage.setItem(key, JSON.stringify(value));
+    } catch (_) {}
   }
 
   // ==================== STATE ====================
@@ -130,36 +166,29 @@
     statusFilter: "all",
     sortField: "date",
     sortDir: "desc",
-    records: loadRecords(),
+    config: loadJSON(STORAGE_KEY_CONFIG, getDefaultConfig),
+    sections: loadJSON(STORAGE_KEY_SECTIONS, getDefaultSections),
+    records: loadJSON(STORAGE_KEY_RECORDS, getDefaultRecords),
   };
 
-  function loadRecords() {
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed)) return parsed;
-      }
-    } catch (_) {
-      // ignore corrupted storage
-    }
-    const defaults = getDefaultRecords();
-    saveRecords(defaults);
-    return defaults;
+  if (!Array.isArray(state.sections) || state.sections.length === 0) {
+    state.sections = getDefaultSections();
+    saveJSON(STORAGE_KEY_SECTIONS, state.sections);
   }
-
-  function saveRecords(records) {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(records));
-    } catch (_) {
-      // ignore storage quota errors
-    }
+  if (!Array.isArray(state.records)) {
+    state.records = getDefaultRecords();
+    saveJSON(STORAGE_KEY_RECORDS, state.records);
   }
 
   // ==================== HELPERS ====================
-  function fmtSAR(val) {
+  function getSection(key) {
+    return state.sections.find((s) => s.key === key) || null;
+  }
+
+  function fmtMoney(val) {
     const num = Number(val) || 0;
-    return "SAR " + num.toLocaleString("en-US", { maximumFractionDigits: 0 });
+    const cur = (state.config.currency || "SAR").trim();
+    return `${cur} ${num.toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
   }
 
   function escapeHtml(str) {
@@ -171,19 +200,34 @@
       .replace(/'/g, "&#39;");
   }
 
+  function statusBadgeClass(status, section) {
+    const s = String(status || "").toLowerCase();
+    if (s.includes("pend") || s.includes("wait") || s.includes("hold")) return "status-pending";
+    if (s.includes("cancel") || s.includes("expir") || s.includes("reject") || s.includes("left") || s.includes("unpaid")) return "status-negative";
+    if (s.includes("proc") || s.includes("prog") || s.includes("onboard") || s.includes("part")) return "status-progress";
+    if (section && Array.isArray(section.statuses)) {
+      const idx = section.statuses.indexOf(status);
+      if (idx === 0) return "status-positive";
+      if (idx === 1) return "status-progress";
+      if (idx === 2) return "status-pending";
+      if (idx >= 3) return "status-negative";
+    }
+    return "status-positive";
+  }
+
   function getYearRecords() {
-    if (state.year === "all") return state.records;
-    return state.records.filter((r) => (r.date || "").startsWith(state.year));
+    const validKeys = new Set(state.sections.map((s) => s.key));
+    const activeRecs = state.records.filter((r) => validKeys.has(r.section));
+    if (state.year === "all") return activeRecs;
+    return activeRecs.filter((r) => (r.date || "").startsWith(state.year));
   }
 
   function calcStats(records) {
-    let cost = 0;
-    let paid = 0;
-    let pending = 0;
+    let cost = 0, paid = 0, pending = 0;
     for (const r of records) {
       cost += Number(r.cost) || 0;
       paid += Number(r.paid) || 0;
-      if (r.status === "Pending") pending += 1;
+      if (String(r.status || "").toLowerCase().includes("pend")) pending += 1;
     }
     const due = Math.max(0, cost - paid);
     const paidPct = cost > 0 ? (paid / cost) * 100 : 0;
@@ -206,35 +250,90 @@
 
   function todayISO() {
     const d = new Date();
-    const y = d.getFullYear();
-    const m = String(d.getMonth() + 1).padStart(2, "0");
-    const day = String(d.getDate()).padStart(2, "0");
-    return `${y}-${m}-${day}`;
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
   }
 
-  // ==================== NAVIGATION & SIDEBAR ====================
+  function slugify(text) {
+    const base = String(text || "")
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "");
+    let key = base || "page-" + Date.now().toString(36);
+    let n = 2;
+    while (key === "home" || getSection(key)) {
+      key = `${base || "page"}-${n++}`;
+    }
+    return key;
+  }
+
+  // ==================== SIDEBAR & BRANDING ====================
+  function renderBrandAndSidebar() {
+    const cfg = state.config;
+    document.title = cfg.appName || "ZF Employee Accounting";
+    document.getElementById("brandLogo").textContent = (cfg.brandLogo || "ZF").slice(0, 3);
+    const words = (cfg.appName || "ZF Employee Accounting").trim().split(/\s+/);
+    const shortTop = words.length > 2 ? words.slice(0, 2).join(" ") : cfg.appName;
+    const shortSub = words.length > 2 ? `${words.slice(2).join(" ")} • ${cfg.currency}` : `Dashboard • ${cfg.currency}`;
+    document.getElementById("brandName").textContent = shortTop;
+    document.getElementById("brandSub").textContent = shortSub;
+    document.getElementById("currencyPill").textContent = cfg.currency || "SAR";
+
+    const yrRecs = getYearRecords();
+    const overall = calcStats(yrRecs);
+    document.getElementById("sidebarTotalDue").textContent = fmtMoney(overall.due);
+    document.getElementById("sidebarSubInfo").textContent = `${overall.count} records • ${overall.pending} pending`;
+
+    // Render dynamic navigation buttons
+    const navEl = document.getElementById("sidebarNav");
+    const homeActive = state.view === "home" ? "active" : "";
+
+    let html = `
+      <div class="nav-row">
+        <button class="nav-item ${homeActive}" data-view="home">
+          <span class="nav-icon">${ICONS.home}</span>
+          <span class="nav-label">Home</span>
+        </button>
+      </div>
+    `;
+
+    for (const sec of state.sections) {
+      const cnt = yrRecs.filter((r) => r.section === sec.key).length;
+      const active = state.view === sec.key ? "active" : "";
+      const iconSvg = ICONS[sec.icon] || ICONS.document;
+      html += `
+        <div class="nav-row">
+          <button class="nav-item ${active}" data-view="${escapeHtml(sec.key)}">
+            <span class="nav-icon">${iconSvg}</span>
+            <span class="nav-label">${escapeHtml(sec.label)}</span>
+            <span class="nav-badge">${cnt}</span>
+          </button>
+          <button class="nav-edit-dot" data-edit-section="${escapeHtml(sec.key)}" title="Edit '${escapeHtml(sec.label)}' button & columns">✎</button>
+        </div>
+      `;
+    }
+
+    navEl.innerHTML = html;
+
+    navEl.querySelectorAll("[data-view]").forEach((btn) => {
+      btn.addEventListener("click", () => switchView(btn.dataset.view));
+    });
+    navEl.querySelectorAll("[data-edit-section]").forEach((btn) => {
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        openSectionModal(btn.dataset.editSection);
+      });
+    });
+  }
+
   function switchView(viewKey) {
+    if (viewKey !== "home" && !getSection(viewKey)) {
+      viewKey = "home";
+    }
     state.view = viewKey;
     state.search = "";
     state.statusFilter = "all";
-    document.querySelectorAll(".nav-item").forEach((btn) => {
-      btn.classList.toggle("active", btn.dataset.view === viewKey);
-    });
     closeMobileSidebar();
     render();
-  }
-
-  function updateSidebarStats() {
-    const yrRecs = getYearRecords();
-    const overall = calcStats(yrRecs);
-    document.getElementById("sidebarTotalDue").textContent = fmtSAR(overall.due);
-    document.getElementById("sidebarSubInfo").textContent = `${overall.count} records • ${overall.pending} pending`;
-
-    for (const key of SECTION_ORDER) {
-      const cnt = yrRecs.filter((r) => r.section === key).length;
-      const badge = document.getElementById("badge-" + key);
-      if (badge) badge.textContent = cnt;
-    }
   }
 
   function closeMobileSidebar() {
@@ -242,24 +341,33 @@
     document.getElementById("sidebarOverlay").classList.remove("open");
   }
 
-  // ==================== RENDER DISPATCH ====================
+  // ==================== MAIN RENDER ====================
   function render() {
-    updateSidebarStats();
+    renderBrandAndSidebar();
     const titleEl = document.getElementById("pageTitle");
     const subEl = document.getElementById("pageSubtitle");
+    const editBtn = document.getElementById("editCurrentPageBtn");
     const container = document.getElementById("viewContainer");
 
     if (state.view === "home") {
-      titleEl.textContent = "Home View";
-      subEl.textContent = "ZF Employee Accounting — Live overview across Transfer, Visa, Issue Visa & New Worker";
+      titleEl.textContent = state.config.homeTitle || "Home View";
+      subEl.textContent = state.config.homeSubtitle || `${state.config.appName} — Live overview`;
+      editBtn.textContent = "⚙ Edit App";
+      editBtn.title = "Edit App Name, Currency & Home Title";
       container.innerHTML = renderHomeHTML();
       bindHomeEvents();
     } else {
-      const cfg = SECTIONS[state.view];
-      titleEl.textContent = cfg.title;
-      subEl.textContent = cfg.subtitle;
-      container.innerHTML = renderDetailHTML(cfg);
-      bindDetailEvents(cfg);
+      const sec = getSection(state.view);
+      if (!sec) {
+        switchView("home");
+        return;
+      }
+      titleEl.textContent = sec.title || `${sec.label} View`;
+      subEl.textContent = sec.subtitle || `Manage ${sec.label} records and balances`;
+      editBtn.textContent = "✎ Edit Page";
+      editBtn.title = `Customize "${sec.label}" button, columns & dropdowns`;
+      container.innerHTML = renderDetailHTML(sec);
+      bindDetailEvents(sec);
     }
   }
 
@@ -268,24 +376,23 @@
     const yrRecs = getYearRecords();
     const overall = calcStats(yrRecs);
     const bySec = {};
-    for (const key of SECTION_ORDER) {
-      bySec[key] = calcStats(yrRecs.filter((r) => r.section === key));
+    for (const sec of state.sections) {
+      bySec[sec.key] = calcStats(yrRecs.filter((r) => r.section === sec.key));
     }
-
     const duePct = overall.cost > 0 ? ((overall.due / overall.cost) * 100).toFixed(1) : "0.0";
+    const cur = state.config.currency || "SAR";
 
     return `
-      <!-- 3 Hero KPI Cards -->
       <section class="kpi-grid">
         <div class="kpi-card">
           <div class="kpi-top">
             <span class="kpi-label">Total Amount (All Sections)</span>
             <span class="kpi-chip kpi-chip-teal">${overall.count} Records</span>
           </div>
-          <div class="kpi-value dark">${fmtSAR(overall.cost)}</div>
+          <div class="kpi-value dark">${fmtMoney(overall.cost)}</div>
           <div class="kpi-foot">
-            <span>Across 4 employee accounting sections</span>
-            <strong>SAR</strong>
+            <span>Across ${state.sections.length} active sections</span>
+            <strong>${escapeHtml(cur)}</strong>
           </div>
         </div>
 
@@ -294,7 +401,7 @@
             <span class="kpi-label">Total Paid</span>
             <span class="kpi-chip kpi-chip-green">${overall.paidPct.toFixed(1)}% Settled</span>
           </div>
-          <div class="kpi-value green">${fmtSAR(overall.paid)}</div>
+          <div class="kpi-value green">${fmtMoney(overall.paid)}</div>
           <div class="progress-track">
             <div class="progress-fill" style="width:${Math.min(100, overall.paidPct)}%"></div>
           </div>
@@ -305,7 +412,7 @@
             <span class="kpi-label">Total Due Balance</span>
             <span class="kpi-chip kpi-chip-red">${overall.pending} Pending</span>
           </div>
-          <div class="kpi-value red">${fmtSAR(overall.due)}</div>
+          <div class="kpi-value red">${fmtMoney(overall.due)}</div>
           <div class="kpi-foot">
             <span>Remaining unpaid balance</span>
             <strong>${duePct}% due</strong>
@@ -313,12 +420,11 @@
         </div>
       </section>
 
-      <!-- Chart + Quick Balances Split -->
       <section class="home-split">
         <div class="card">
           <div class="card-header">
-            <h2 class="card-title">Accounts Breakdown by Section (SAR)</h2>
-            <span class="card-hint">Click any section bar to open its sheet</span>
+            <h2 class="card-title">Accounts Breakdown by Section (${escapeHtml(cur)})</h2>
+            <span class="card-hint">Click any section bar to jump directly</span>
           </div>
           <div class="chart-wrap">
             ${buildBarChartSVG(bySec)}
@@ -333,21 +439,20 @@
         <div class="card">
           <div class="card-header">
             <h2 class="card-title">Quick Section Balances</h2>
-            <span class="card-hint">1-Click Jump</span>
+            <button class="btn btn-secondary btn-sm" id="homeAddSectionBtn">+ Add Button</button>
           </div>
           <div class="quick-list">
-            ${SECTION_ORDER.map((key) => {
-              const cfg = SECTIONS[key];
-              const st = bySec[key];
+            ${state.sections.map((sec) => {
+              const st = bySec[sec.key];
               return `
-                <div class="quick-row" data-jump="${key}">
+                <div class="quick-row" data-jump="${escapeHtml(sec.key)}">
                   <div class="quick-row-top">
                     <div>
-                      <div class="quick-name">${cfg.label}</div>
-                      <div class="quick-meta">${st.count} records • Paid ${fmtSAR(st.paid)}</div>
+                      <div class="quick-name">${escapeHtml(sec.label)}</div>
+                      <div class="quick-meta">${st.count} records • Paid ${fmtMoney(st.paid)}</div>
                     </div>
                     <div class="quick-due ${st.due > 0 ? "has-due" : "settled"}">
-                      ${st.due > 0 ? "Due " + fmtSAR(st.due) : "All Settled"}
+                      ${st.due > 0 ? "Due " + fmtMoney(st.due) : "All Settled"}
                     </div>
                   </div>
                   <div class="progress-track">
@@ -371,11 +476,10 @@
         </div>
       </section>
 
-      <!-- Full Summary Table -->
       <section class="card">
         <div class="card-header">
           <h2 class="card-title">Complete Accounts Summary</h2>
-          <span class="card-hint">Live totals synced with every sheet</span>
+          <span class="card-hint">Live totals automatically synced with all ${state.sections.length} pages</span>
         </div>
         <div class="table-scroll">
           <table class="excel-table">
@@ -388,24 +492,24 @@
                 <th class="num">Total Paid</th>
                 <th class="num">Total Due</th>
                 <th class="center">Paid %</th>
-                <th class="center">Action</th>
+                <th class="center">Actions</th>
               </tr>
             </thead>
             <tbody>
-              ${SECTION_ORDER.map((key) => {
-                const cfg = SECTIONS[key];
-                const st = bySec[key];
+              ${state.sections.map((sec) => {
+                const st = bySec[sec.key];
                 return `
                   <tr>
-                    <td class="cell-strong">${cfg.label}</td>
+                    <td class="cell-strong">${escapeHtml(sec.label)}</td>
                     <td class="center">${st.count}</td>
                     <td class="center">${st.pending}</td>
-                    <td class="num cell-strong">${fmtSAR(st.cost)}</td>
-                    <td class="num cell-green">${fmtSAR(st.paid)}</td>
-                    <td class="num ${st.due > 0 ? "cell-red" : "cell-zero"}">${fmtSAR(st.due)}</td>
+                    <td class="num cell-strong">${fmtMoney(st.cost)}</td>
+                    <td class="num cell-green">${fmtMoney(st.paid)}</td>
+                    <td class="num ${st.due > 0 ? "cell-red" : "cell-zero"}">${fmtMoney(st.due)}</td>
                     <td class="center cell-strong">${st.paidPct.toFixed(1)}%</td>
                     <td class="center">
-                      <button class="open-sheet-btn" data-jump="${key}">Open Sheet →</button>
+                      <button class="open-sheet-btn" data-jump="${escapeHtml(sec.key)}">Open →</button>
+                      <button class="row-btn" data-edit-sec="${escapeHtml(sec.key)}" title="Edit section settings" style="margin-left:4px;">✎</button>
                     </td>
                   </tr>
                 `;
@@ -416,11 +520,11 @@
                 <td>Grand Total</td>
                 <td class="center">${overall.count}</td>
                 <td class="center">${overall.pending}</td>
-                <td class="num">${fmtSAR(overall.cost)}</td>
-                <td class="num cell-green">${fmtSAR(overall.paid)}</td>
-                <td class="num ${overall.due > 0 ? "cell-red" : "cell-zero"}">${fmtSAR(overall.due)}</td>
+                <td class="num">${fmtMoney(overall.cost)}</td>
+                <td class="num cell-green">${fmtMoney(overall.paid)}</td>
+                <td class="num ${overall.due > 0 ? "cell-red" : "cell-zero"}">${fmtMoney(overall.due)}</td>
                 <td class="center">${overall.paidPct.toFixed(1)}%</td>
-                <td class="center">SAR</td>
+                <td class="center">${escapeHtml(cur)}</td>
               </tr>
             </tfoot>
           </table>
@@ -430,18 +534,16 @@
   }
 
   function buildBarChartSVG(bySec) {
-    const W = 620;
+    const count = Math.max(1, state.sections.length);
+    const W = Math.max(620, count * 135);
     const H = 265;
-    const padL = 70;
-    const padR = 18;
-    const padT = 18;
-    const padB = 36;
+    const padL = 70, padR = 18, padT = 18, padB = 36;
     const plotW = W - padL - padR;
     const plotH = H - padT - padB;
 
     const maxValRaw = Math.max(
       1000,
-      ...SECTION_ORDER.map((k) => Math.max(bySec[k].cost, bySec[k].paid, bySec[k].due))
+      ...state.sections.map((s) => Math.max(bySec[s.key].cost, bySec[s.key].paid, bySec[s.key].due))
     );
     const step = niceStep(maxValRaw / 4);
     const maxVal = Math.ceil(maxValRaw / step) * step;
@@ -457,19 +559,18 @@
       `;
     }
 
-    const groupW = plotW / SECTION_ORDER.length;
-    const barW = Math.min(26, (groupW - 36) / 3);
-    const gap = 5;
+    const groupW = plotW / count;
+    const barW = Math.min(26, Math.max(12, (groupW - 32) / 3));
+    const gap = 4;
     const colors = [
-      { field: "cost", color: "#115e59", label: "Total Cost" },
-      { field: "paid", color: "#14b8a6", label: "Paid" },
-      { field: "due", color: "#f07167", label: "Due" },
+      { field: "cost", color: "#115e59" },
+      { field: "paid", color: "#14b8a6" },
+      { field: "due",  color: "#f07167" },
     ];
 
     let bars = "";
-    SECTION_ORDER.forEach((key, i) => {
-      const cfg = SECTIONS[key];
-      const st = bySec[key];
+    state.sections.forEach((sec, i) => {
+      const st = bySec[sec.key];
       const cx = padL + groupW * i + groupW / 2;
       const totalBarsW = barW * 3 + gap * 2;
       const startX = cx - totalBarsW / 2;
@@ -483,20 +584,17 @@
           <rect class="chart-bar"
             x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW.toFixed(1)}" height="${bh.toFixed(1)}"
             rx="4" fill="${c.color}"
-            data-jump="${key}"
-            data-sec="${escapeHtml(cfg.label)}"
-            data-metric="${c.label}"
-            data-val="${val}"
-            data-cost="${st.cost}"
-            data-paid="${st.paid}"
-            data-due="${st.due}"
+            data-jump="${escapeHtml(sec.key)}"
+            data-sec="${escapeHtml(sec.label)}"
+            data-cost="${st.cost}" data-paid="${st.paid}" data-due="${st.due}"
           />
         `;
       });
 
+      const shortLbl = sec.label.length > 14 ? sec.label.slice(0, 13) + "…" : sec.label;
       bars += `
-        <text x="${cx.toFixed(1)}" y="${H - 12}" text-anchor="middle" fill="#334155" font-size="12" font-weight="700" style="cursor:pointer" data-jump="${key}">
-          ${escapeHtml(cfg.label)}
+        <text x="${cx.toFixed(1)}" y="${H - 12}" text-anchor="middle" fill="#334155" font-size="12" font-weight="700" style="cursor:pointer" data-jump="${escapeHtml(sec.key)}">
+          ${escapeHtml(shortLbl)}
         </text>
       `;
     });
@@ -525,15 +623,20 @@
     document.querySelectorAll("[data-jump]").forEach((el) => {
       el.addEventListener("click", () => switchView(el.dataset.jump));
     });
+    document.querySelectorAll("[data-edit-sec]").forEach((btn) => {
+      btn.addEventListener("click", () => openSectionModal(btn.dataset.editSec));
+    });
+    const homeAddSec = document.getElementById("homeAddSectionBtn");
+    if (homeAddSec) homeAddSec.addEventListener("click", () => openSectionModal(null));
 
     const tip = document.getElementById("chartTooltip");
     document.querySelectorAll(".chart-bar").forEach((bar) => {
       bar.addEventListener("mouseenter", (e) => {
         tip.innerHTML = `
           <div style="font-weight:800;margin-bottom:4px;color:#5eead4">${bar.dataset.sec}</div>
-          <div>Total Cost: <strong>${fmtSAR(bar.dataset.cost)}</strong></div>
-          <div>Paid: <strong style="color:#6ee7b7">${fmtSAR(bar.dataset.paid)}</strong></div>
-          <div>Due: <strong style="color:#fca5a5">${fmtSAR(bar.dataset.due)}</strong></div>
+          <div>Total Cost: <strong>${fmtMoney(bar.dataset.cost)}</strong></div>
+          <div>Paid: <strong style="color:#6ee7b7">${fmtMoney(bar.dataset.paid)}</strong></div>
+          <div>Due: <strong style="color:#fca5a5">${fmtMoney(bar.dataset.due)}</strong></div>
         `;
         tip.classList.remove("hidden");
         positionTooltip(e, tip);
@@ -550,12 +653,12 @@
     tip.style.top = y + "px";
   }
 
-  // ==================== DETAIL VIEW ====================
-  function renderDetailHTML(cfg) {
-    const sectionAll = getYearRecords().filter((r) => r.section === cfg.key);
+  // ==================== DETAIL VIEW (WITH INLINE EXCEL CELL EDITING) ====================
+  function renderDetailHTML(sec) {
+    const sectionAll = getYearRecords().filter((r) => r.section === sec.key);
     const fullStats = calcStats(sectionAll);
+    const cur = state.config.currency || "SAR";
 
-    // Apply search + status filter + sort
     const q = state.search.trim().toLowerCase();
     let filtered = sectionAll.filter((r) => {
       if (state.statusFilter !== "all" && r.status !== state.statusFilter) return false;
@@ -575,21 +678,20 @@
       state.sortField === field ? (state.sortDir === "asc" ? " ▲" : " ▼") : "";
 
     return `
-      <!-- Top Summary Banner Card -->
       <section class="card detail-banner">
         <div>
-          <div class="banner-hero-label">${cfg.kpiLabel}</div>
-          <div class="banner-hero-value">${fmtSAR(fullStats.cost)}</div>
+          <div class="banner-hero-label">${escapeHtml(sec.kpiLabel || ("Total " + sec.label))} (${escapeHtml(cur)})</div>
+          <div class="banner-hero-value">${fmtMoney(fullStats.cost)}</div>
           <div class="banner-hero-sub">${fullStats.count} Records • ${fullStats.paidPct.toFixed(0)}% Settled</div>
         </div>
         <div class="banner-stats">
           <div class="banner-box paid">
             <div class="banner-box-label">Total Paid</div>
-            <div class="banner-box-val">${fmtSAR(fullStats.paid)}</div>
+            <div class="banner-box-val">${fmtMoney(fullStats.paid)}</div>
           </div>
           <div class="banner-box due">
             <div class="banner-box-label">Total Due</div>
-            <div class="banner-box-val">${fmtSAR(fullStats.due)}</div>
+            <div class="banner-box-val">${fmtMoney(fullStats.due)}</div>
           </div>
           <div class="banner-box">
             <div class="banner-box-label">Pending Items</div>
@@ -598,30 +700,30 @@
         </div>
       </section>
 
-      <!-- Tracker Table Card -->
       <section class="card">
         <div class="card-header">
-          <h2 class="card-title">${cfg.trackerTitle}</h2>
-          <span class="card-hint">Change Status directly in the table, or click ✎ to edit any entry</span>
+          <h2 class="card-title">${escapeHtml(sec.trackerTitle || (sec.label + " Tracker"))}</h2>
+          <span class="card-hint">💡 Click any cell directly to edit like Excel — auto-saves immediately!</span>
         </div>
 
         <div class="tracker-toolbar">
           <div class="toolbar-left">
             <div class="search-box">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-              <input type="text" id="tableSearch" value="${escapeHtml(state.search)}" placeholder="Search name, ID/passport, type, notes..." />
+              <input type="text" id="tableSearch" value="${escapeHtml(state.search)}" placeholder="Search name, ID, category, notes..." />
             </div>
             <select id="statusFilterSelect" class="filter-select" aria-label="Filter by status">
               <option value="all" ${state.statusFilter === "all" ? "selected" : ""}>All Statuses</option>
-              ${cfg.statuses
+              ${sec.statuses
                 .map((st) => `<option value="${escapeHtml(st)}" ${state.statusFilter === st ? "selected" : ""}>${escapeHtml(st)}</option>`)
                 .join("")}
             </select>
           </div>
           <div class="toolbar-right">
-            <button id="exportSectionCsvBtn" class="btn btn-secondary btn-sm">Export Sheet CSV</button>
+            <button id="customizeColsBtn" class="btn btn-secondary btn-sm">⚙ Edit Columns</button>
+            <button id="exportSectionCsvBtn" class="btn btn-secondary btn-sm">Export CSV</button>
             <button id="printSheetBtn" class="btn btn-secondary btn-sm">Print / PDF</button>
-            <button id="sheetAddBtn" class="btn btn-primary btn-sm">+ Add ${cfg.label}</button>
+            <button id="sheetAddBtn" class="btn btn-primary btn-sm">+ Add ${escapeHtml(sec.label)}</button>
           </div>
         </div>
 
@@ -630,9 +732,9 @@
             filtered.length === 0
               ? `
               <div class="empty-state">
-                <strong>No records found</strong>
-                <p>Click "+ Add ${cfg.label}" to add your first entry or clear your search filter.</p>
-                <button class="btn btn-primary btn-sm" id="emptyAddBtn">+ Add ${cfg.label} Entry</button>
+                <strong>No records yet in ${escapeHtml(sec.label)}</strong>
+                <p>Click "+ Add ${escapeHtml(sec.label)}" to add your first entry.</p>
+                <button class="btn btn-primary btn-sm" id="emptyAddBtn">+ Add ${escapeHtml(sec.label)} Entry</button>
               </div>
             `
               : `
@@ -640,14 +742,14 @@
                 <thead>
                   <tr>
                     <th class="sortable" data-sort="date">Date${sortArrow("date")}</th>
-                    <th class="sortable" data-sort="name">${cfg.nameLabel}${sortArrow("name")}</th>
-                    <th>${cfg.docLabel}</th>
-                    <th class="sortable" data-sort="type">${cfg.typeLabel}${sortArrow("type")}</th>
+                    <th class="sortable" data-sort="name">${escapeHtml(sec.nameLabel || "Name")}${sortArrow("name")}</th>
+                    <th>${escapeHtml(sec.docLabel || "ID / Ref")}</th>
+                    <th class="sortable" data-sort="type">${escapeHtml(sec.typeLabel || "Category")}${sortArrow("type")}</th>
                     <th class="center sortable" data-sort="status">Status${sortArrow("status")}</th>
-                    <th class="num sortable" data-sort="cost">${cfg.costLabel}${sortArrow("cost")}</th>
+                    <th class="num sortable" data-sort="cost">${escapeHtml(sec.costLabel || "Total")}${sortArrow("cost")}</th>
                     <th class="num sortable" data-sort="paid">Paid${sortArrow("paid")}</th>
                     <th class="num sortable" data-sort="due">Due${sortArrow("due")}</th>
-                    <th>${cfg.notesLabel}</th>
+                    <th>${escapeHtml(sec.notesLabel || "Notes")}</th>
                     <th class="center">Actions</th>
                   </tr>
                 </thead>
@@ -655,33 +757,30 @@
                   ${filtered
                     .map((r) => {
                       const due = Math.max(0, (Number(r.cost) || 0) - (Number(r.paid) || 0));
-                      const stClass = cfg.statusClass[r.status] || "status-pending";
+                      const stClass = statusBadgeClass(r.status, sec);
+                      const statusOpts = sec.statuses.includes(r.status) ? sec.statuses : [r.status, ...sec.statuses];
                       return `
                         <tr>
-                          <td class="cell-muted">${escapeHtml(r.date || "")}</td>
-                          <td class="cell-strong">${escapeHtml(r.name)}</td>
-                          <td class="cell-muted">${escapeHtml(r.docNo || "—")}</td>
-                          <td>${escapeHtml(r.type || "—")}</td>
+                          <td class="cell-muted editable-cell" data-inline-edit="${r.id}" data-field="date" data-kind="date">${escapeHtml(r.date || "")}</td>
+                          <td class="cell-strong editable-cell" data-inline-edit="${r.id}" data-field="name" data-kind="text">${escapeHtml(r.name)}</td>
+                          <td class="cell-muted editable-cell" data-inline-edit="${r.id}" data-field="docNo" data-kind="text">${escapeHtml(r.docNo || "—")}</td>
+                          <td class="editable-cell" data-inline-edit="${r.id}" data-field="type" data-kind="type">${escapeHtml(r.type || "—")}</td>
                           <td class="center">
                             <select class="status-select ${stClass}" data-inline-status="${r.id}" aria-label="Change status">
-                              ${cfg.statuses
+                              ${statusOpts
                                 .map((st) => `<option value="${escapeHtml(st)}" ${r.status === st ? "selected" : ""}>${escapeHtml(st)}</option>`)
                                 .join("")}
                             </select>
                           </td>
-                          <td class="num cell-strong">${fmtSAR(r.cost)}</td>
-                          <td class="num cell-green">${fmtSAR(r.paid)}</td>
-                          <td class="num ${due > 0 ? "cell-red" : "cell-zero"}">${fmtSAR(due)}</td>
-                          <td class="cell-muted">${escapeHtml(r.notes || "")}</td>
+                          <td class="num cell-strong editable-cell" data-inline-edit="${r.id}" data-field="cost" data-kind="number">${fmtMoney(r.cost)}</td>
+                          <td class="num cell-green editable-cell" data-inline-edit="${r.id}" data-field="paid" data-kind="number">${fmtMoney(r.paid)}</td>
+                          <td class="num ${due > 0 ? "cell-red" : "cell-zero"}">${fmtMoney(due)}</td>
+                          <td class="cell-muted editable-cell" data-inline-edit="${r.id}" data-field="notes" data-kind="text">${escapeHtml(r.notes || "")}</td>
                           <td class="center">
                             <div class="row-actions">
-                              ${
-                                due > 0
-                                  ? `<button class="row-btn pay" data-pay-full="${r.id}" title="Mark fully paid">✓ Paid</button>`
-                                  : ""
-                              }
-                              <button class="row-btn" data-edit="${r.id}" title="Edit record">✎</button>
-                              <button class="row-btn del" data-delete="${r.id}" title="Delete record">🗑</button>
+                              ${due > 0 ? `<button class="row-btn pay" data-pay-full="${r.id}" title="Mark fully paid">✓ Paid</button>` : ""}
+                              <button class="row-btn" data-edit="${r.id}" title="Edit in form">✎</button>
+                              <button class="row-btn del" data-delete="${r.id}" title="Delete row">🗑</button>
                             </div>
                           </td>
                         </tr>
@@ -696,9 +795,9 @@
                     <td></td>
                     <td></td>
                     <td></td>
-                    <td class="num">${fmtSAR(shownStats.cost)}</td>
-                    <td class="num cell-green">${fmtSAR(shownStats.paid)}</td>
-                    <td class="num ${shownStats.due > 0 ? "cell-red" : "cell-zero"}">${fmtSAR(shownStats.due)}</td>
+                    <td class="num">${fmtMoney(shownStats.cost)}</td>
+                    <td class="num cell-green">${fmtMoney(shownStats.paid)}</td>
+                    <td class="num ${shownStats.due > 0 ? "cell-red" : "cell-zero"}">${fmtMoney(shownStats.due)}</td>
                     <td colspan="2" class="num">
                       <button class="open-sheet-btn" data-jump="home">← Back to Home</button>
                     </td>
@@ -715,28 +814,97 @@
   function sortRecords(list) {
     const dir = state.sortDir === "asc" ? 1 : -1;
     return [...list].sort((a, b) => {
-      let va, vb;
       if (state.sortField === "due") {
-        va = (Number(a.cost) || 0) - (Number(a.paid) || 0);
-        vb = (Number(b.cost) || 0) - (Number(b.paid) || 0);
-        return (va - vb) * dir;
+        return (((Number(a.cost) || 0) - (Number(a.paid) || 0)) - ((Number(b.cost) || 0) - (Number(b.paid) || 0))) * dir;
       }
       if (state.sortField === "cost" || state.sortField === "paid") {
         return ((Number(a[state.sortField]) || 0) - (Number(b[state.sortField]) || 0)) * dir;
       }
-      va = String(a[state.sortField] || "").toLowerCase();
-      vb = String(b[state.sortField] || "").toLowerCase();
-      return va.localeCompare(vb) * dir;
+      return String(a[state.sortField] || "").toLowerCase().localeCompare(String(b[state.sortField] || "").toLowerCase()) * dir;
     });
   }
 
-  function bindDetailEvents(cfg) {
+  function startInlineCellEdit(td, sec) {
+    if (td.querySelector("input, select")) return;
+    const recId = td.dataset.inlineEdit;
+    const field = td.dataset.field;
+    const kind = td.dataset.kind;
+    const rec = state.records.find((r) => r.id === recId);
+    if (!rec) return;
+
+    const currentVal = rec[field] ?? "";
+    let editor;
+
+    if (kind === "type") {
+      editor = document.createElement("input");
+      editor.type = "text";
+      editor.className = "inline-input";
+      editor.value = currentVal;
+      const listId = "inline-type-list-" + sec.key;
+      let dl = document.getElementById(listId);
+      if (!dl) {
+        dl = document.createElement("datalist");
+        dl.id = listId;
+        document.body.appendChild(dl);
+      }
+      dl.innerHTML = sec.types.map((t) => `<option value="${escapeHtml(t)}"></option>`).join("");
+      editor.setAttribute("list", listId);
+    } else {
+      editor = document.createElement("input");
+      editor.type = kind === "number" ? "number" : kind === "date" ? "date" : "text";
+      editor.className = "inline-input" + (kind === "number" ? " num-input" : "");
+      if (kind === "number") {
+        editor.min = "0";
+        editor.step = "any";
+      }
+      editor.value = currentVal;
+    }
+
+    td.innerHTML = "";
+    td.appendChild(editor);
+    editor.focus();
+    if (editor.select) editor.select();
+
+    let committed = false;
+    const commit = () => {
+      if (committed) return;
+      committed = true;
+      let newVal = editor.value;
+      if (kind === "number") {
+        newVal = Math.max(0, Number(newVal) || 0);
+      } else {
+        newVal = newVal.trim();
+        if (field === "name" && !newVal) {
+          render();
+          return;
+        }
+      }
+      if (rec[field] !== newVal) {
+        rec[field] = newVal;
+        saveJSON(STORAGE_KEY_RECORDS, state.records);
+        showToast("Saved");
+      }
+      render();
+    };
+
+    editor.addEventListener("blur", commit);
+    editor.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        commit();
+      } else if (e.key === "Escape") {
+        committed = true;
+        render();
+      }
+    });
+  }
+
+  function bindDetailEvents(sec) {
     const searchInput = document.getElementById("tableSearch");
     if (searchInput) {
       searchInput.addEventListener("input", (e) => {
         state.search = e.target.value;
         render();
-        // Restore focus & cursor at end
         const next = document.getElementById("tableSearch");
         if (next) {
           next.focus();
@@ -754,13 +922,16 @@
     }
 
     const addBtn = document.getElementById("sheetAddBtn");
-    if (addBtn) addBtn.addEventListener("click", () => openRecordModal(cfg.key));
+    if (addBtn) addBtn.addEventListener("click", () => openRecordModal(sec.key));
 
     const emptyAddBtn = document.getElementById("emptyAddBtn");
-    if (emptyAddBtn) emptyAddBtn.addEventListener("click", () => openRecordModal(cfg.key));
+    if (emptyAddBtn) emptyAddBtn.addEventListener("click", () => openRecordModal(sec.key));
+
+    const customizeBtn = document.getElementById("customizeColsBtn");
+    if (customizeBtn) customizeBtn.addEventListener("click", () => openSectionModal(sec.key));
 
     const exportBtn = document.getElementById("exportSectionCsvBtn");
-    if (exportBtn) exportBtn.addEventListener("click", () => exportCSV(cfg.key));
+    if (exportBtn) exportBtn.addEventListener("click", () => exportCSV(sec.key));
 
     const printBtn = document.getElementById("printSheetBtn");
     if (printBtn) printBtn.addEventListener("click", () => window.print());
@@ -778,13 +949,17 @@
       });
     });
 
+    // Click any cell to inline-edit just like Excel!
+    document.querySelectorAll("td.editable-cell").forEach((td) => {
+      td.addEventListener("click", () => startInlineCellEdit(td, sec));
+    });
+
     document.querySelectorAll("[data-inline-status]").forEach((sel) => {
       sel.addEventListener("change", (e) => {
-        const id = sel.dataset.inlineStatus;
-        const rec = state.records.find((r) => r.id === id);
+        const rec = state.records.find((r) => r.id === sel.dataset.inlineStatus);
         if (rec) {
           rec.status = e.target.value;
-          saveRecords(state.records);
+          saveJSON(STORAGE_KEY_RECORDS, state.records);
           showToast(`Status updated to ${rec.status}`);
           render();
         }
@@ -796,8 +971,9 @@
         const rec = state.records.find((r) => r.id === btn.dataset.payFull);
         if (rec) {
           rec.paid = Number(rec.cost) || 0;
-          rec.status = SECTIONS[rec.section].statuses[0];
-          saveRecords(state.records);
+          const s = getSection(rec.section);
+          if (s && s.statuses.length) rec.status = s.statuses[0];
+          saveJSON(STORAGE_KEY_RECORDS, state.records);
           showToast(`${rec.name} marked as fully paid`);
           render();
         }
@@ -814,9 +990,9 @@
     document.querySelectorAll("[data-delete]").forEach((btn) => {
       btn.addEventListener("click", () => {
         const rec = state.records.find((r) => r.id === btn.dataset.delete);
-        if (rec && confirm(`Delete "${rec.name}" from ${SECTIONS[rec.section].label}?`)) {
+        if (rec && confirm(`Delete "${rec.name}" from ${sec.label}?`)) {
           state.records = state.records.filter((r) => r.id !== rec.id);
-          saveRecords(state.records);
+          saveJSON(STORAGE_KEY_RECORDS, state.records);
           showToast(`Deleted "${rec.name}"`);
           render();
         }
@@ -828,13 +1004,14 @@
     });
   }
 
-  // ==================== ADD / EDIT MODAL ====================
+  // ==================== ADD / EDIT RECORD MODAL ====================
   const recordModal = document.getElementById("recordModal");
   const fSection = document.getElementById("fSection");
   const fDate = document.getElementById("fDate");
   const fName = document.getElementById("fName");
   const fDocNo = document.getElementById("fDocNo");
   const fType = document.getElementById("fType");
+  const fTypeList = document.getElementById("fTypeList");
   const fStatus = document.getElementById("fStatus");
   const fCost = document.getElementById("fCost");
   const fPaid = document.getElementById("fPaid");
@@ -842,17 +1019,22 @@
   const editRecordId = document.getElementById("editRecordId");
 
   function syncModalFieldsForSection(sectionKey, selectedType, selectedStatus) {
-    const cfg = SECTIONS[sectionKey];
-    document.getElementById("lblName").textContent = cfg.nameLabel;
-    document.getElementById("lblDocNo").textContent = cfg.docLabel;
-    document.getElementById("lblType").textContent = cfg.typeLabel;
-    document.getElementById("lblCost").textContent = `${cfg.costLabel} (SAR)`;
-    document.getElementById("lblNotes").textContent = cfg.notesLabel;
+    const sec = getSection(sectionKey) || state.sections[0];
+    if (!sec) return;
+    const cur = state.config.currency || "SAR";
+    document.getElementById("lblName").textContent = sec.nameLabel || "Name";
+    document.getElementById("lblDocNo").textContent = sec.docLabel || "ID / Ref No.";
+    document.getElementById("lblType").textContent = sec.typeLabel || "Category";
+    document.getElementById("lblCost").textContent = `${sec.costLabel || "Total"} (${cur})`;
+    document.getElementById("lblNotes").textContent = sec.notesLabel || "Notes";
 
-    fType.innerHTML = cfg.types
-      .map((t) => `<option value="${escapeHtml(t)}" ${t === selectedType ? "selected" : ""}>${escapeHtml(t)}</option>`)
-      .join("");
-    fStatus.innerHTML = cfg.statuses
+    fTypeList.innerHTML = sec.types.map((t) => `<option value="${escapeHtml(t)}"></option>`).join("");
+    if (selectedType !== undefined) fType.value = selectedType || (sec.types[0] || "");
+
+    const statusOpts = selectedStatus && !sec.statuses.includes(selectedStatus)
+      ? [selectedStatus, ...sec.statuses]
+      : sec.statuses;
+    fStatus.innerHTML = statusOpts
       .map((s) => `<option value="${escapeHtml(s)}" ${s === selectedStatus ? "selected" : ""}>${escapeHtml(s)}</option>`)
       .join("");
   }
@@ -862,13 +1044,26 @@
     const paid = Number(fPaid.value) || 0;
     const due = Math.max(0, cost - paid);
     const el = document.getElementById("liveDuePreview");
-    el.textContent = fmtSAR(due);
+    el.textContent = fmtMoney(due);
     el.classList.toggle("settled", due === 0 && cost > 0);
   }
 
   function openRecordModal(defaultSection, existingRecord) {
-    const secKey = existingRecord ? existingRecord.section : (SECTIONS[defaultSection] ? defaultSection : "transfer");
+    if (!state.sections.length) {
+      showToast("Add a sidebar button first!");
+      openSectionModal(null);
+      return;
+    }
+
+    fSection.innerHTML = state.sections
+      .map((s) => `<option value="${escapeHtml(s.key)}">${escapeHtml(s.label)}</option>`)
+      .join("");
+
+    const secKey = existingRecord
+      ? existingRecord.section
+      : (getSection(defaultSection) ? defaultSection : state.sections[0].key);
     fSection.value = secKey;
+    const sec = getSection(secKey);
 
     if (existingRecord) {
       document.getElementById("modalTitle").textContent = "Edit Entry";
@@ -882,7 +1077,7 @@
       fNotes.value = existingRecord.notes || "";
       syncModalFieldsForSection(secKey, existingRecord.type, existingRecord.status);
     } else {
-      document.getElementById("modalTitle").textContent = `Add ${SECTIONS[secKey].label} Entry`;
+      document.getElementById("modalTitle").textContent = `Add ${sec.label} Entry`;
       document.getElementById("saveRecordBtn").textContent = "Save Entry";
       editRecordId.value = "";
       fDate.value = todayISO();
@@ -891,7 +1086,7 @@
       fCost.value = "";
       fPaid.value = "";
       fNotes.value = "";
-      syncModalFieldsForSection(secKey, null, null);
+      syncModalFieldsForSection(secKey, sec.types[0] || "", sec.statuses[0] || "Pending");
     }
 
     updateDuePreview();
@@ -899,14 +1094,13 @@
     setTimeout(() => fName.focus(), 50);
   }
 
-  function closeRecordModal() {
-    recordModal.classList.add("hidden");
-  }
+  function closeRecordModal() { recordModal.classList.add("hidden"); }
 
   fSection.addEventListener("change", () => {
-    syncModalFieldsForSection(fSection.value, null, null);
-    if (!editRecordId.value) {
-      document.getElementById("modalTitle").textContent = `Add ${SECTIONS[fSection.value].label} Entry`;
+    const sec = getSection(fSection.value);
+    syncModalFieldsForSection(fSection.value, sec ? (sec.types[0] || "") : "", sec ? (sec.statuses[0] || "") : "");
+    if (!editRecordId.value && sec) {
+      document.getElementById("modalTitle").textContent = `Add ${sec.label} Entry`;
     }
   });
   fCost.addEventListener("input", updateDuePreview);
@@ -920,7 +1114,7 @@
       date: fDate.value || todayISO(),
       name: fName.value.trim(),
       docNo: fDocNo.value.trim(),
-      type: fType.value,
+      type: fType.value.trim(),
       status: fStatus.value,
       cost: Math.max(0, Number(fCost.value) || 0),
       paid: Math.max(0, Number(fPaid.value) || 0),
@@ -932,19 +1126,19 @@
     if (editRecordId.value) {
       const idx = state.records.findIndex((r) => r.id === editRecordId.value);
       if (idx !== -1) state.records[idx] = payload;
-      showToast("Entry updated successfully");
+      showToast("Entry updated");
     } else {
       state.records.unshift(payload);
-      showToast(`Added to ${SECTIONS[payload.section].label}`);
+      const sec = getSection(payload.section);
+      showToast(`Added to ${sec ? sec.label : payload.section}`);
     }
 
-    // If year filter hides newly added year, switch year filter to "all"
     if (state.year !== "all" && !payload.date.startsWith(state.year)) {
       state.year = "all";
       document.getElementById("yearFilter").value = "all";
     }
 
-    saveRecords(state.records);
+    saveJSON(STORAGE_KEY_RECORDS, state.records);
     closeRecordModal();
     if (state.view !== "home" && state.view !== payload.section) {
       switchView(payload.section);
@@ -953,7 +1147,263 @@
     }
   });
 
-  // ==================== EXPORT CSV & JSON BACKUP ====================
+  // ==================== ADD / EDIT SIDEBAR BUTTON (SECTION) MODAL ====================
+  const sectionModal = document.getElementById("sectionModal");
+  const editSectionKey = document.getElementById("editSectionKey");
+  const sLabel = document.getElementById("sLabel");
+  const sTitle = document.getElementById("sTitle");
+  const sSubtitle = document.getElementById("sSubtitle");
+  const sNameCol = document.getElementById("sNameCol");
+  const sDocCol = document.getElementById("sDocCol");
+  const sTypeCol = document.getElementById("sTypeCol");
+  const sCostCol = document.getElementById("sCostCol");
+  const sNotesCol = document.getElementById("sNotesCol");
+  const sKpiLabel = document.getElementById("sKpiLabel");
+  const sTypes = document.getElementById("sTypes");
+  const sStatuses = document.getElementById("sStatuses");
+  const deleteSectionBtn = document.getElementById("deleteSectionBtn");
+  let chosenIcon = "money";
+
+  function renderIconPicker(selected) {
+    chosenIcon = selected || "money";
+    const picker = document.getElementById("iconPicker");
+    picker.innerHTML = PICKABLE_ICONS.map((ik) => `
+      <button type="button" class="icon-choice ${ik === chosenIcon ? "selected" : ""}" data-pick-icon="${ik}" title="${ik}">
+        ${ICONS[ik]}
+      </button>
+    `).join("");
+
+    picker.querySelectorAll("[data-pick-icon]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        chosenIcon = btn.dataset.pickIcon;
+        picker.querySelectorAll(".icon-choice").forEach((b) => b.classList.toggle("selected", b === btn));
+      });
+    });
+  }
+
+  function openSectionModal(secKey) {
+    const existing = secKey ? getSection(secKey) : null;
+    if (existing) {
+      document.getElementById("sectionModalTitle").textContent = `Edit "${existing.label}" Button & Page`;
+      document.getElementById("saveSectionBtn").textContent = "Save Changes";
+      editSectionKey.value = existing.key;
+      sLabel.value = existing.label || "";
+      sTitle.value = existing.title || "";
+      sSubtitle.value = existing.subtitle || "";
+      sNameCol.value = existing.nameLabel || "Employee Name";
+      sDocCol.value = existing.docLabel || "Iqama / ID No.";
+      sTypeCol.value = existing.typeLabel || "Category";
+      sCostCol.value = existing.costLabel || "Total Amount";
+      sNotesCol.value = existing.notesLabel || "Notes";
+      sKpiLabel.value = existing.kpiLabel || "";
+      sTypes.value = (existing.types || []).join(", ");
+      sStatuses.value = (existing.statuses || []).join(", ");
+      renderIconPicker(existing.icon || "document");
+      deleteSectionBtn.classList.toggle("hidden", state.sections.length <= 1);
+    } else {
+      document.getElementById("sectionModalTitle").textContent = "Add New Sidebar Button";
+      document.getElementById("saveSectionBtn").textContent = "Create Button";
+      editSectionKey.value = "";
+      sLabel.value = "";
+      sTitle.value = "";
+      sSubtitle.value = "";
+      sNameCol.value = "Employee Name";
+      sDocCol.value = "Iqama / Ref No.";
+      sTypeCol.value = "Category";
+      sCostCol.value = "Total Amount";
+      sNotesCol.value = "Notes";
+      sKpiLabel.value = "";
+      sTypes.value = "General, Advance, Monthly, Other";
+      sStatuses.value = "Completed, Processing, Pending, Cancelled";
+      renderIconPicker("money");
+      deleteSectionBtn.classList.add("hidden");
+    }
+
+    sectionModal.classList.remove("hidden");
+    setTimeout(() => sLabel.focus(), 50);
+  }
+
+  function closeSectionModal() { sectionModal.classList.add("hidden"); }
+
+  function parseCsvList(str, fallback) {
+    const arr = String(str || "")
+      .split(",")
+      .map((x) => x.trim())
+      .filter(Boolean);
+    return arr.length ? arr : fallback;
+  }
+
+  document.getElementById("sectionForm").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const label = sLabel.value.trim();
+    if (!label) return;
+
+    const existingKey = editSectionKey.value;
+    const secData = {
+      key: existingKey || slugify(label),
+      label,
+      icon: chosenIcon || "document",
+      title: sTitle.value.trim() || `${label} View`,
+      subtitle: sSubtitle.value.trim() || `Track ${label} accounts, payments, and pending dues`,
+      kpiLabel: sKpiLabel.value.trim() || `Total ${label} Amount`,
+      trackerTitle: `${label} Tracker`,
+      nameLabel: sNameCol.value.trim() || "Employee Name",
+      docLabel: sDocCol.value.trim() || "Iqama / Ref No.",
+      typeLabel: sTypeCol.value.trim() || "Category",
+      costLabel: sCostCol.value.trim() || "Total Amount",
+      notesLabel: sNotesCol.value.trim() || "Notes",
+      types: parseCsvList(sTypes.value, ["General", "Other"]),
+      statuses: parseCsvList(sStatuses.value, ["Completed", "Processing", "Pending", "Cancelled"]),
+    };
+
+    if (existingKey) {
+      const idx = state.sections.findIndex((s) => s.key === existingKey);
+      if (idx !== -1) state.sections[idx] = secData;
+      saveJSON(STORAGE_KEY_SECTIONS, state.sections);
+      closeSectionModal();
+      showToast(`Updated "${label}" button`);
+      render();
+    } else {
+      state.sections.push(secData);
+      saveJSON(STORAGE_KEY_SECTIONS, state.sections);
+      closeSectionModal();
+      showToast(`Added "${label}" button to sidebar!`);
+      switchView(secData.key);
+    }
+
+    if (!manageModal.classList.contains("hidden")) renderManageButtonsList();
+  });
+
+  deleteSectionBtn.addEventListener("click", () => {
+    const key = editSectionKey.value;
+    const sec = getSection(key);
+    if (!sec || state.sections.length <= 1) return;
+    const recCount = state.records.filter((r) => r.section === key).length;
+    const msg = recCount > 0
+      ? `Delete "${sec.label}" button AND its ${recCount} records?`
+      : `Delete "${sec.label}" button from the sidebar?`;
+    if (confirm(msg)) {
+      state.sections = state.sections.filter((s) => s.key !== key);
+      state.records = state.records.filter((r) => r.section !== key);
+      saveJSON(STORAGE_KEY_SECTIONS, state.sections);
+      saveJSON(STORAGE_KEY_RECORDS, state.records);
+      closeSectionModal();
+      if (state.view === key) state.view = "home";
+      showToast(`Deleted "${sec.label}"`);
+      render();
+      if (!manageModal.classList.contains("hidden")) renderManageButtonsList();
+    }
+  });
+
+  // ==================== MANAGE ALL BUTTONS MODAL ====================
+  const manageModal = document.getElementById("manageModal");
+
+  function renderManageButtonsList() {
+    const listEl = document.getElementById("manageButtonsList");
+    listEl.innerHTML = state.sections.map((sec, idx) => {
+      const cnt = state.records.filter((r) => r.section === sec.key).length;
+      return `
+        <div class="manage-row">
+          <div class="manage-row-info">
+            <span class="manage-row-icon">${ICONS[sec.icon] || ICONS.document}</span>
+            <div>
+              <div class="manage-row-name">${escapeHtml(sec.label)}</div>
+              <div class="manage-row-meta">${cnt} records • Columns: ${escapeHtml(sec.nameLabel)}, ${escapeHtml(sec.costLabel)}</div>
+            </div>
+          </div>
+          <div class="manage-row-actions">
+            <button class="row-btn" data-move-up="${idx}" ${idx === 0 ? "disabled" : ""} title="Move Up">↑</button>
+            <button class="row-btn" data-move-down="${idx}" ${idx === state.sections.length - 1 ? "disabled" : ""} title="Move Down">↓</button>
+            <button class="row-btn" data-manage-edit="${escapeHtml(sec.key)}" title="Edit button & columns">✎ Edit</button>
+            ${
+              state.sections.length > 1
+                ? `<button class="row-btn del" data-manage-del="${escapeHtml(sec.key)}" title="Delete">🗑</button>`
+                : ""
+            }
+          </div>
+        </div>
+      `;
+    }).join("");
+
+    listEl.querySelectorAll("[data-move-up]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const i = Number(btn.dataset.moveUp);
+        if (i > 0) {
+          [state.sections[i - 1], state.sections[i]] = [state.sections[i], state.sections[i - 1]];
+          saveJSON(STORAGE_KEY_SECTIONS, state.sections);
+          renderManageButtonsList();
+          render();
+        }
+      });
+    });
+
+    listEl.querySelectorAll("[data-move-down]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const i = Number(btn.dataset.moveDown);
+        if (i < state.sections.length - 1) {
+          [state.sections[i + 1], state.sections[i]] = [state.sections[i], state.sections[i + 1]];
+          saveJSON(STORAGE_KEY_SECTIONS, state.sections);
+          renderManageButtonsList();
+          render();
+        }
+      });
+    });
+
+    listEl.querySelectorAll("[data-manage-edit]").forEach((btn) => {
+      btn.addEventListener("click", () => openSectionModal(btn.dataset.manageEdit));
+    });
+
+    listEl.querySelectorAll("[data-manage-del]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const key = btn.dataset.manageDel;
+        const sec = getSection(key);
+        if (!sec || state.sections.length <= 1) return;
+        const cnt = state.records.filter((r) => r.section === key).length;
+        if (confirm(`Delete "${sec.label}"${cnt ? ` and its ${cnt} records` : ""}?`)) {
+          state.sections = state.sections.filter((s) => s.key !== key);
+          state.records = state.records.filter((r) => r.section !== key);
+          saveJSON(STORAGE_KEY_SECTIONS, state.sections);
+          saveJSON(STORAGE_KEY_RECORDS, state.records);
+          if (state.view === key) state.view = "home";
+          renderManageButtonsList();
+          render();
+          showToast(`Deleted "${sec.label}"`);
+        }
+      });
+    });
+  }
+
+  function openManageModal() {
+    renderManageButtonsList();
+    manageModal.classList.remove("hidden");
+  }
+
+  // ==================== APP SETTINGS & BACKUP ====================
+  const backupModal = document.getElementById("backupModal");
+
+  function openSettingsModal() {
+    document.getElementById("cfgAppName").value = state.config.appName || "";
+    document.getElementById("cfgBrandLogo").value = state.config.brandLogo || "ZF";
+    document.getElementById("cfgCurrency").value = state.config.currency || "SAR";
+    document.getElementById("cfgHomeTitle").value = state.config.homeTitle || "Home View";
+    document.getElementById("cfgHomeSubtitle").value = state.config.homeSubtitle || "";
+    backupModal.classList.remove("hidden");
+  }
+
+  document.getElementById("appSettingsForm").addEventListener("submit", (e) => {
+    e.preventDefault();
+    state.config = {
+      appName: document.getElementById("cfgAppName").value.trim() || "ZF Employee Accounting",
+      brandLogo: document.getElementById("cfgBrandLogo").value.trim().toUpperCase() || "ZF",
+      currency: document.getElementById("cfgCurrency").value.trim() || "SAR",
+      homeTitle: document.getElementById("cfgHomeTitle").value.trim() || "Home View",
+      homeSubtitle: document.getElementById("cfgHomeSubtitle").value.trim() || "Live overview across all sections",
+    };
+    saveJSON(STORAGE_KEY_CONFIG, state.config);
+    render();
+    showToast("App settings saved");
+  });
+
   function csvCell(val) {
     const s = String(val == null ? "" : val);
     return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
@@ -963,31 +1413,22 @@
     const list = sectionKey
       ? getYearRecords().filter((r) => r.section === sectionKey)
       : getYearRecords();
-
-    const headers = ["Section", "Date", "Name", "ID / Passport / Visa No.", "Type / Role", "Status", "Total (SAR)", "Paid (SAR)", "Due (SAR)", "Notes"];
+    const cur = state.config.currency || "SAR";
+    const headers = ["Section", "Date", "Name", "ID / Ref No.", "Category / Type", "Status", `Total (${cur})`, `Paid (${cur})`, `Due (${cur})`, "Notes"];
     const rows = list.map((r) => {
       const due = Math.max(0, (Number(r.cost) || 0) - (Number(r.paid) || 0));
-      return [
-        SECTIONS[r.section]?.label || r.section,
-        r.date,
-        r.name,
-        r.docNo,
-        r.type,
-        r.status,
-        r.cost,
-        r.paid,
-        due,
-        r.notes,
-      ].map(csvCell).join(",");
+      const sec = getSection(r.section);
+      return [sec ? sec.label : r.section, r.date, r.name, r.docNo, r.type, r.status, r.cost, r.paid, due, r.notes]
+        .map(csvCell)
+        .join(",");
     });
 
     const csvContent = "\uFEFF" + [headers.map(csvCell).join(","), ...rows].join("\r\n");
     const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
-    const suffix = sectionKey ? sectionKey : "all-sections";
     a.href = url;
-    a.download = `ZF_Employee_Accounting_${suffix}_${todayISO()}.csv`;
+    a.download = `ZF_Employee_Accounting_${sectionKey || "all"}_${todayISO()}.csv`;
     document.body.appendChild(a);
     a.click();
     a.remove();
@@ -997,9 +1438,11 @@
 
   function downloadJsonBackup() {
     const payload = {
-      app: "ZF Employee Accounting",
+      app: state.config.appName,
+      version: 2,
       exportedAt: new Date().toISOString(),
-      currency: "SAR",
+      config: state.config,
+      sections: state.sections,
       records: state.records,
     };
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
@@ -1011,42 +1454,47 @@
     a.click();
     a.remove();
     URL.revokeObjectURL(url);
-    showToast("Backup JSON downloaded");
+    showToast("Full backup JSON downloaded");
   }
 
   // ==================== GLOBAL EVENT WIRING ====================
-  document.querySelectorAll(".nav-item").forEach((btn) => {
-    btn.addEventListener("click", () => switchView(btn.dataset.view));
-  });
-
   document.getElementById("yearFilter").addEventListener("change", (e) => {
     state.year = e.target.value;
     render();
   });
 
   document.getElementById("globalAddBtn").addEventListener("click", () => {
-    openRecordModal(state.view === "home" ? "transfer" : state.view);
+    openRecordModal(state.view === "home" ? (state.sections[0]?.key || "transfer") : state.view);
   });
 
+  document.getElementById("addSectionBtn").addEventListener("click", () => openSectionModal(null));
+  document.getElementById("manageButtonsBtn").addEventListener("click", openManageModal);
+  document.getElementById("editBrandBtn").addEventListener("click", openSettingsModal);
+  document.getElementById("openBackupModalBtn").addEventListener("click", openSettingsModal);
+  document.getElementById("exportAllCsvBtn").addEventListener("click", () => exportCSV(null));
+
+  document.getElementById("editCurrentPageBtn").addEventListener("click", () => {
+    if (state.view === "home") openSettingsModal();
+    else openSectionModal(state.view);
+  });
+
+  // Modal close handlers
   document.getElementById("closeRecordModal").addEventListener("click", closeRecordModal);
   document.getElementById("cancelRecordBtn").addEventListener("click", closeRecordModal);
-  recordModal.addEventListener("click", (e) => {
-    if (e.target === recordModal) closeRecordModal();
-  });
+  recordModal.addEventListener("click", (e) => { if (e.target === recordModal) closeRecordModal(); });
 
-  // Backup modal
-  const backupModal = document.getElementById("backupModal");
-  document.getElementById("openBackupModalBtn").addEventListener("click", () => {
-    backupModal.classList.remove("hidden");
-  });
-  document.getElementById("closeBackupModal").addEventListener("click", () => {
-    backupModal.classList.add("hidden");
-  });
-  backupModal.addEventListener("click", (e) => {
-    if (e.target === backupModal) backupModal.classList.add("hidden");
-  });
+  document.getElementById("closeSectionModal").addEventListener("click", closeSectionModal);
+  document.getElementById("cancelSectionBtn").addEventListener("click", closeSectionModal);
+  sectionModal.addEventListener("click", (e) => { if (e.target === sectionModal) closeSectionModal(); });
 
-  document.getElementById("exportAllCsvBtn").addEventListener("click", () => exportCSV(null));
+  document.getElementById("closeManageModal").addEventListener("click", () => manageModal.classList.add("hidden"));
+  document.getElementById("doneManageBtn").addEventListener("click", () => manageModal.classList.add("hidden"));
+  document.getElementById("manageAddNewBtn").addEventListener("click", () => openSectionModal(null));
+  manageModal.addEventListener("click", (e) => { if (e.target === manageModal) manageModal.classList.add("hidden"); });
+
+  document.getElementById("closeBackupModal").addEventListener("click", () => backupModal.classList.add("hidden"));
+  backupModal.addEventListener("click", (e) => { if (e.target === backupModal) backupModal.classList.add("hidden"); });
+
   document.getElementById("downloadJsonBtn").addEventListener("click", downloadJsonBackup);
 
   document.getElementById("restoreJsonInput").addEventListener("change", (e) => {
@@ -1059,10 +1507,19 @@
         const list = Array.isArray(data) ? data : data.records;
         if (!Array.isArray(list)) throw new Error("Invalid format");
         state.records = list;
-        saveRecords(state.records);
+        if (Array.isArray(data.sections) && data.sections.length) {
+          state.sections = data.sections;
+          saveJSON(STORAGE_KEY_SECTIONS, state.sections);
+        }
+        if (data.config && typeof data.config === "object") {
+          state.config = { ...getDefaultConfig(), ...data.config };
+          saveJSON(STORAGE_KEY_CONFIG, state.config);
+        }
+        saveJSON(STORAGE_KEY_RECORDS, state.records);
         backupModal.classList.add("hidden");
+        state.view = "home";
         render();
-        showToast(`Restored ${list.length} records from backup`);
+        showToast(`Restored ${list.length} records & settings`);
       } catch (_) {
         alert("Invalid backup file. Please select a valid ZF Employee Accounting JSON file.");
       }
@@ -1072,19 +1529,24 @@
   });
 
   document.getElementById("resetDemoBtn").addEventListener("click", () => {
-    if (confirm("Reset all sections back to the sample demo records?")) {
+    if (confirm("Reset buttons, settings, and records back to default demo data?")) {
+      state.config = getDefaultConfig();
+      state.sections = getDefaultSections();
       state.records = getDefaultRecords();
-      saveRecords(state.records);
+      saveJSON(STORAGE_KEY_CONFIG, state.config);
+      saveJSON(STORAGE_KEY_SECTIONS, state.sections);
+      saveJSON(STORAGE_KEY_RECORDS, state.records);
       backupModal.classList.add("hidden");
+      state.view = "home";
       render();
-      showToast("Demo data restored");
+      showToast("Default demo data restored");
     }
   });
 
   document.getElementById("clearAllBtn").addEventListener("click", () => {
-    if (confirm("Delete ALL records across Transfer, Visa, Issue Visa, and New Worker? This cannot be undone unless you have a backup.")) {
+    if (confirm("Delete ALL table records across all pages? (Your custom buttons and settings will stay intact.)")) {
       state.records = [];
-      saveRecords(state.records);
+      saveJSON(STORAGE_KEY_RECORDS, state.records);
       backupModal.classList.add("hidden");
       render();
       showToast("All records cleared");
@@ -1099,10 +1561,12 @@
   document.getElementById("closeSidebarBtn").addEventListener("click", closeMobileSidebar);
   document.getElementById("sidebarOverlay").addEventListener("click", closeMobileSidebar);
 
-  // ESC closes modals
+  // ESC closes open modals
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {
       closeRecordModal();
+      closeSectionModal();
+      manageModal.classList.add("hidden");
       backupModal.classList.add("hidden");
     }
   });

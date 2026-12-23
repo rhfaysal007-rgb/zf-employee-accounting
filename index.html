@@ -14,54 +14,23 @@
     <!-- Left Navigation Sidebar -->
     <aside id="sidebar" class="sidebar" aria-label="Primary Navigation">
       <div class="sidebar-brand">
-        <div class="brand-mark">ZF</div>
+        <div class="brand-mark" id="brandLogo">ZF</div>
         <div class="brand-text">
-          <div class="brand-name">ZF Employee</div>
-          <div class="brand-sub">Accounting • SAR</div>
+          <div class="brand-name" id="brandName">ZF Employee</div>
+          <div class="brand-sub" id="brandSub">Accounting • SAR</div>
         </div>
+        <button id="editBrandBtn" class="sidebar-mini-icon" title="Edit App Name & Settings" aria-label="App Settings">⚙</button>
         <button id="closeSidebarBtn" class="icon-btn sidebar-close" title="Close menu" aria-label="Close menu">✕</button>
       </div>
 
-      <nav class="sidebar-nav">
-        <button class="nav-item active" data-view="home">
-          <span class="nav-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V20a1 1 0 0 0 1 1h4v-6h4v6h4a1 1 0 0 0 1-1V9.5"/></svg>
-          </span>
-          <span class="nav-label">Home</span>
-        </button>
+      <!-- Dynamic Navigation List (Home + All Custom/Default Buttons) -->
+      <nav id="sidebarNav" class="sidebar-nav"></nav>
 
-        <button class="nav-item" data-view="transfer">
-          <span class="nav-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m17 2 4 4-4 4"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
-          </span>
-          <span class="nav-label">Transfer</span>
-          <span class="nav-badge" id="badge-transfer">0</span>
-        </button>
-
-        <button class="nav-item" data-view="visa">
-          <span class="nav-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="11" r="2.2"/><path d="M14 10h4"/><path d="M14 14h4"/><path d="M6.5 17a3.5 3.5 0 0 1 5 0"/></svg>
-          </span>
-          <span class="nav-label">Visa</span>
-          <span class="nav-badge" id="badge-visa">0</span>
-        </button>
-
-        <button class="nav-item" data-view="issue-visa">
-          <span class="nav-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="m9 15 2 2 4-4"/></svg>
-          </span>
-          <span class="nav-label">Issue Visa</span>
-          <span class="nav-badge" id="badge-issue-visa">0</span>
-        </button>
-
-        <button class="nav-item" data-view="new-worker">
-          <span class="nav-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" y1="8" x2="19" y2="14"/><line x1="22" y1="11" x2="16" y2="11"/></svg>
-          </span>
-          <span class="nav-label">New Worker</span>
-          <span class="nav-badge" id="badge-new-worker">0</span>
-        </button>
-      </nav>
+      <!-- Add New Sidebar Button -->
+      <button id="addSectionBtn" class="add-nav-btn" title="Add a new sidebar button & page">
+        <span class="add-nav-plus">+</span>
+        <span>Add New Button</span>
+      </button>
 
       <!-- Live Sidebar Due Card -->
       <div class="sidebar-summary">
@@ -72,13 +41,17 @@
 
       <!-- Sidebar Utility Tools -->
       <div class="sidebar-footer">
+        <button id="manageButtonsBtn" class="sidebar-tool-btn">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+          <span>Manage Buttons</span>
+        </button>
         <button id="exportAllCsvBtn" class="sidebar-tool-btn">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
           <span>Export Excel (CSV)</span>
         </button>
         <button id="openBackupModalBtn" class="sidebar-tool-btn">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
-          <span>Backup / Settings</span>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          <span>Settings & Backup</span>
         </button>
       </div>
     </aside>
@@ -92,7 +65,10 @@
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
           </button>
           <div>
-            <h1 id="pageTitle" class="page-title">Home View</h1>
+            <div class="title-row">
+              <h1 id="pageTitle" class="page-title">Home View</h1>
+              <button id="editCurrentPageBtn" class="title-edit-btn" title="Edit this page / button settings">✎ Edit Page</button>
+            </div>
             <p id="pageSubtitle" class="page-subtitle">ZF Employee Accounting — Live overview across all sections</p>
           </div>
         </div>
@@ -107,7 +83,7 @@
               <option value="2027">2027</option>
             </select>
           </div>
-          <span class="pill pill-blue">SAR</span>
+          <span class="pill pill-blue" id="currencyPill">SAR</span>
           <span class="pill pill-green">Status: Active</span>
           <button id="globalAddBtn" class="btn btn-primary">
             <span>+ Add Entry</span>
@@ -126,7 +102,7 @@
       <div class="modal-header">
         <div>
           <h2 id="modalTitle" class="modal-title">Add New Entry</h2>
-          <p class="modal-subtitle">Due balance calculates automatically in SAR</p>
+          <p class="modal-subtitle">Due balance calculates automatically</p>
         </div>
         <button id="closeRecordModal" class="icon-btn" aria-label="Close">✕</button>
       </div>
@@ -136,13 +112,8 @@
 
         <div class="form-grid">
           <div class="form-field">
-            <label for="fSection">Section</label>
-            <select id="fSection" required>
-              <option value="transfer">Transfer</option>
-              <option value="visa">Visa</option>
-              <option value="issue-visa">Issue Visa</option>
-              <option value="new-worker">New Worker</option>
-            </select>
+            <label for="fSection">Section / Page</label>
+            <select id="fSection" required></select>
           </div>
 
           <div class="form-field">
@@ -152,17 +123,18 @@
 
           <div class="form-field span-2">
             <label for="fName" id="lblName">Employee Name</label>
-            <input type="text" id="fName" placeholder="e.g., Mohammed Al-Harbi" required />
+            <input type="text" id="fName" placeholder="Enter name" required />
           </div>
 
           <div class="form-field">
             <label for="fDocNo" id="lblDocNo">Iqama / ID No.</label>
-            <input type="text" id="fDocNo" placeholder="e.g., 2489103421" />
+            <input type="text" id="fDocNo" placeholder="Optional ID / number" />
           </div>
 
           <div class="form-field">
-            <label for="fType" id="lblType">Transfer Type</label>
-            <select id="fType"></select>
+            <label for="fType" id="lblType">Category / Type</label>
+            <input type="text" id="fType" list="fTypeList" placeholder="Select or type custom..." />
+            <datalist id="fTypeList"></datalist>
           </div>
 
           <div class="form-field">
@@ -171,13 +143,13 @@
           </div>
 
           <div class="form-field">
-            <label for="fCost" id="lblCost">Total Fee (SAR)</label>
-            <input type="number" id="fCost" min="0" step="1" placeholder="0" required />
+            <label for="fCost" id="lblCost">Total Amount</label>
+            <input type="number" id="fCost" min="0" step="any" placeholder="0" required />
           </div>
 
           <div class="form-field">
-            <label for="fPaid">Paid (SAR)</label>
-            <input type="number" id="fPaid" min="0" step="1" placeholder="0" required />
+            <label for="fPaid">Paid</label>
+            <input type="number" id="fPaid" min="0" step="any" placeholder="0" required />
           </div>
 
           <div class="form-field">
@@ -199,22 +171,163 @@
     </div>
   </div>
 
-  <!-- Backup & Settings Modal -->
-  <div id="backupModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="backupModalTitle">
-    <div class="modal-card modal-sm">
+  <!-- Add / Edit Sidebar Button (Section) Modal -->
+  <div id="sectionModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="sectionModalTitle">
+    <div class="modal-card modal-lg">
       <div class="modal-header">
         <div>
-          <h2 id="backupModalTitle" class="modal-title">Backup & Data Settings</h2>
-          <p class="modal-subtitle">ZF Employee Accounting stores data safely in your browser</p>
+          <h2 id="sectionModalTitle" class="modal-title">Add New Sidebar Button</h2>
+          <p class="modal-subtitle">Customize button name, icon, column headers, and dropdown options</p>
+        </div>
+        <button id="closeSectionModal" class="icon-btn" aria-label="Close">✕</button>
+      </div>
+
+      <form id="sectionForm" class="modal-form">
+        <input type="hidden" id="editSectionKey" />
+
+        <div class="form-grid">
+          <div class="form-field">
+            <label for="sLabel">Button Name *</label>
+            <input type="text" id="sLabel" placeholder="e.g., Salary, Office Expense, Loan..." required />
+          </div>
+
+          <div class="form-field">
+            <label for="sTitle">Page Title</label>
+            <input type="text" id="sTitle" placeholder="e.g., Salary View (auto if blank)" />
+          </div>
+
+          <div class="form-field span-2">
+            <label>Choose Sidebar Icon</label>
+            <div id="iconPicker" class="icon-picker"></div>
+          </div>
+
+          <div class="form-field span-2">
+            <label for="sSubtitle">Page Subtitle / Description</label>
+            <input type="text" id="sSubtitle" placeholder="e.g., Track monthly employee salaries, advances, and balances" />
+          </div>
+
+          <div class="form-section-divider span-2">Column Header Names (Customize Like Excel)</div>
+
+          <div class="form-field">
+            <label for="sNameCol">Name Column Header</label>
+            <input type="text" id="sNameCol" placeholder="Employee Name" />
+          </div>
+
+          <div class="form-field">
+            <label for="sDocCol">ID / Reference Column Header</label>
+            <input type="text" id="sDocCol" placeholder="Iqama / Ref No." />
+          </div>
+
+          <div class="form-field">
+            <label for="sTypeCol">Category / Type Column Header</label>
+            <input type="text" id="sTypeCol" placeholder="Category" />
+          </div>
+
+          <div class="form-field">
+            <label for="sCostCol">Amount Column Header</label>
+            <input type="text" id="sCostCol" placeholder="Total Amount" />
+          </div>
+
+          <div class="form-field">
+            <label for="sNotesCol">Notes Column Header</label>
+            <input type="text" id="sNotesCol" placeholder="Notes" />
+          </div>
+
+          <div class="form-field">
+            <label for="sKpiLabel">Top Banner KPI Title</label>
+            <input type="text" id="sKpiLabel" placeholder="Total Amount (auto if blank)" />
+          </div>
+
+          <div class="form-section-divider span-2">Dropdown Options (Comma Separated)</div>
+
+          <div class="form-field span-2">
+            <label for="sTypes">Type / Category Options (comma separated)</label>
+            <input type="text" id="sTypes" placeholder="e.g., Monthly Salary, Overtime, Bonus, Advance, Other" />
+          </div>
+
+          <div class="form-field span-2">
+            <label for="sStatuses">Status Options (comma separated — 1st is Paid/Completed, "Pending" gets amber badge)</label>
+            <input type="text" id="sStatuses" placeholder="e.g., Completed, Processing, Pending, Cancelled" />
+          </div>
+        </div>
+
+        <div class="modal-actions modal-actions-split">
+          <button type="button" id="deleteSectionBtn" class="btn btn-danger hidden">Delete Button</button>
+          <div class="modal-actions-right">
+            <button type="button" id="cancelSectionBtn" class="btn btn-secondary">Cancel</button>
+            <button type="submit" class="btn btn-primary" id="saveSectionBtn">Create Button</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Manage All Buttons Modal -->
+  <div id="manageModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="manageModalTitle">
+    <div class="modal-card modal-md">
+      <div class="modal-header">
+        <div>
+          <h2 id="manageModalTitle" class="modal-title">Manage Sidebar Buttons</h2>
+          <p class="modal-subtitle">Add, rename, reorder (↑ ↓), edit columns, or remove any button</p>
+        </div>
+        <button id="closeManageModal" class="icon-btn" aria-label="Close">✕</button>
+      </div>
+      <div class="manage-body">
+        <div id="manageButtonsList" class="manage-list"></div>
+        <div class="manage-footer">
+          <button id="manageAddNewBtn" class="btn btn-primary">+ Add New Sidebar Button</button>
+          <button id="doneManageBtn" class="btn btn-secondary">Done</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Settings & Backup Modal -->
+  <div id="backupModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="backupModalTitle">
+    <div class="modal-card modal-md">
+      <div class="modal-header">
+        <div>
+          <h2 id="backupModalTitle" class="modal-title">App Settings & Backup</h2>
+          <p class="modal-subtitle">Customize app name, currency, and manage your saved data</p>
         </div>
         <button id="closeBackupModal" class="icon-btn" aria-label="Close">✕</button>
       </div>
 
       <div class="backup-body">
+        <!-- App Branding Customization -->
+        <form id="appSettingsForm" class="settings-box">
+          <div class="settings-box-title">App Branding & Currency</div>
+          <div class="form-grid">
+            <div class="form-field">
+              <label for="cfgAppName">App Name</label>
+              <input type="text" id="cfgAppName" required />
+            </div>
+            <div class="form-field">
+              <label for="cfgBrandLogo">Logo Short Text (2–3 chars)</label>
+              <input type="text" id="cfgBrandLogo" maxlength="3" required />
+            </div>
+            <div class="form-field">
+              <label for="cfgCurrency">Currency Symbol / Code</label>
+              <input type="text" id="cfgCurrency" placeholder="SAR, BDT, ৳, AED, $" maxlength="6" required />
+            </div>
+            <div class="form-field">
+              <label for="cfgHomeTitle">Home Page Title</label>
+              <input type="text" id="cfgHomeTitle" placeholder="Home View" />
+            </div>
+            <div class="form-field span-2">
+              <label for="cfgHomeSubtitle">Home Subtitle</label>
+              <input type="text" id="cfgHomeSubtitle" />
+            </div>
+          </div>
+          <div style="display:flex;justify-content:flex-end;margin-top:12px;">
+            <button type="submit" class="btn btn-primary btn-sm">Save App Settings</button>
+          </div>
+        </form>
+
         <div class="backup-item">
           <div>
-            <div class="backup-item-title">Download JSON Backup</div>
-            <div class="backup-item-desc">Save a full copy of all 4 sections to your computer.</div>
+            <div class="backup-item-title">Download Full Backup (JSON)</div>
+            <div class="backup-item-desc">Saves all records, custom sidebar buttons, and app settings.</div>
           </div>
           <button id="downloadJsonBtn" class="btn btn-secondary">Backup</button>
         </div>
@@ -222,7 +335,7 @@
         <div class="backup-item">
           <div>
             <div class="backup-item-title">Restore from Backup</div>
-            <div class="backup-item-desc">Import a previously saved ZF Employee Accounting JSON file.</div>
+            <div class="backup-item-desc">Import a saved ZF Employee Accounting JSON backup file.</div>
           </div>
           <label class="btn btn-secondary file-btn">
             Restore
@@ -232,18 +345,18 @@
 
         <div class="backup-item">
           <div>
-            <div class="backup-item-title">Reset Sample Data</div>
-            <div class="backup-item-desc">Restore the default demo entries across all sections.</div>
+            <div class="backup-item-title">Reset Default Demo Data</div>
+            <div class="backup-item-desc">Restore original 4 sections & sample records.</div>
           </div>
           <button id="resetDemoBtn" class="btn btn-secondary">Reset Demo</button>
         </div>
 
         <div class="backup-item backup-danger">
           <div>
-            <div class="backup-item-title">Clear All Records</div>
-            <div class="backup-item-desc">Start completely blank with 0 records in all tabs.</div>
+            <div class="backup-item-title">Clear All Records Only</div>
+            <div class="backup-item-desc">Deletes all table entries while keeping your custom buttons & settings.</div>
           </div>
-          <button id="clearAllBtn" class="btn btn-danger">Clear All</button>
+          <button id="clearAllBtn" class="btn btn-danger">Clear Records</button>
         </div>
       </div>
     </div>
