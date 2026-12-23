@@ -1,5 +1,5 @@
 {
   "projects": {
-    "default": "zf-accounting"
+    "default": "zf-employee-accounting"
   }
 }

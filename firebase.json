@@ -11,8 +11,8 @@
         "oAuthBrandDisplayName": "ZF Employee Accounting",
         "supportEmail": "rh.faysal007@gmail.com",
         "authorizedRedirectUris": [
-          "https://zf-accounting.firebaseapp.com/__/auth/handler",
-          "https://zf-accounting.web.app/__/auth/handler"
+          "https://zf-employee-accounting.firebaseapp.com/__/auth/handler",
+          "https://zf-employee-accounting.web.app/__/auth/handler"
         ]
       }
     }

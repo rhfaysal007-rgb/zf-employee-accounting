@@ -4,13 +4,13 @@
 
   // Self-heal if CDN/browser served a stale cached index.html alongside the updated app.js
   if (!document.getElementById("sectionForm") || !document.getElementById("sidebarNav") || !document.getElementById("shareModal") || !document.getElementById("notifBtn") || !document.getElementById("authOverlay") || !document.getElementById("importModal")) {
-    if (window.location.protocol.startsWith("http") && !window.location.search.includes("v=13")) {
-      window.location.replace(window.location.pathname + "?v=13" + window.location.hash);
+    if (window.location.protocol.startsWith("http") && !window.location.search.includes("v=14")) {
+      window.location.replace(window.location.pathname + "?v=14" + window.location.hash);
     }
     return;
   }
 
-  const CURRENT_APP_VERSION  = "2.3.0";
+  const CURRENT_APP_VERSION  = "2.4.0";
   const STORAGE_KEY_RECORDS  = "zf_employee_accounting_v1";
   const STORAGE_KEY_SECTIONS = "zf_employee_accounting_sections_v2";
   const STORAGE_KEY_CONFIG   = "zf_employee_accounting_config_v2";
@@ -320,10 +320,10 @@
         writer.close();
         const buf = await new Response(cs.readable).arrayBuffer();
         const token = bytesToBase64Url(new Uint8Array(buf));
-        return `${baseUrl}?v=13#vz=${token}`;
+        return `${baseUrl}?v=14#vz=${token}`;
       } catch (_) {}
     }
-    return `${baseUrl}?v=13#view=${bytesToBase64Url(jsonBytes)}`;
+    return `${baseUrl}?v=14#view=${bytesToBase64Url(jsonBytes)}`;
   }
 
   async function tryLoadSharedViewerHash() {
@@ -2605,7 +2605,7 @@
   const installAppBtn = document.getElementById("installAppBtn");
 
   if ("serviceWorker" in navigator && window.location.protocol.startsWith("http")) {
-    navigator.serviceWorker.register("./sw.js?v=13").catch(() => {});
+    navigator.serviceWorker.register("./sw.js?v=14").catch(() => {});
   }
 
   window.addEventListener("beforeinstallprompt", (e) => {
@@ -2836,6 +2836,19 @@
 
     cloud.onAuthChange(async (user) => {
       if (state.mode === "shared-viewer") return;
+
+      if (user && cloud.isAuthorizedUser && !cloud.isAuthorizedUser(user)) {
+        const wrongEmail = user.email || "this account";
+        await cloud.signOut().catch(() => {});
+        state.cloudUser = null;
+        activeCloudUid = null;
+        updateAccountCard(null);
+        setCloudStatus("signed-out", "Unauthorized Account");
+        setAuthGateVisible(true, false);
+        showAuthMsg(`Access denied for ${wrongEmail}. Please sign in with ${cloud.allowedOwnerEmail}.`, "error", false);
+        return;
+      }
+
       state.cloudUser = user || null;
       updateAccountCard(user);
 

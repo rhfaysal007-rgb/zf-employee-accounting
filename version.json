@@ -1,6 +1,6 @@
 {
-  "version": "2.3.0",
+  "version": "2.4.0",
   "releasedAt": "2026-12-23",
-  "title": "Smart Excel & PDF Auto-Import",
-  "notes": "Upload Microsoft Excel (.xlsx, .xls, .csv) or Employee PDF (.pdf) files to automatically extract, review, and save records directly to your sheets & cloud."
+  "title": "Dedicated Isolated Database (zf-employee-accounting)",
+  "notes": "Switched to a completely separate Firebase project & Firestore database (zf-employee-accounting) synced exclusively with rh.faysal007@gmail.com — zero overlap with zf-accounting."
 }

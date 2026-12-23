@@ -27,14 +27,15 @@ import {
   serverTimestamp,
 } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
 
+const ALLOWED_OWNER_EMAIL = "rh.faysal007@gmail.com";
+
 const firebaseConfig = {
-  apiKey: "AIzaSyCpRJAwdukMhQMRuolInpCahHpOegqjnys",
-  authDomain: "zf-accounting.firebaseapp.com",
-  projectId: "zf-accounting",
-  storageBucket: "zf-accounting.firebasestorage.app",
-  messagingSenderId: "1080469186303",
-  appId: "1:1080469186303:web:8806686d4faa1f047b8eca",
-  measurementId: "G-ZP2HCJQLTV",
+  apiKey: "AIzaSyDpaXEUIU9xQjvBzkpww6aG4kmCuRlKwkw",
+  authDomain: "zf-employee-accounting.firebaseapp.com",
+  projectId: "zf-employee-accounting",
+  storageBucket: "zf-employee-accounting.firebasestorage.app",
+  messagingSenderId: "799071353510",
+  appId: "1:799071353510:web:593cd3e34ffbf7d762d267",
 };
 
 const app = initializeApp(firebaseConfig);
@@ -152,6 +153,12 @@ function disconnectWorkspace() {
 const ZFCloud = {
   isReady: true,
   projectId: firebaseConfig.projectId,
+  allowedOwnerEmail: ALLOWED_OWNER_EMAIL,
+
+  isAuthorizedUser(user) {
+    if (!user || !user.email) return false;
+    return user.email.trim().toLowerCase() === ALLOWED_OWNER_EMAIL && user.emailVerified !== false;
+  },
 
   getCurrentUser() {
     return auth.currentUser;
@@ -163,9 +170,19 @@ const ZFCloud = {
 
   async signInWithGoogle() {
     const provider = new GoogleAuthProvider();
-    provider.setCustomParameters({ prompt: "select_account" });
+    provider.setCustomParameters({
+      prompt: "select_account",
+      login_hint: ALLOWED_OWNER_EMAIL,
+    });
     try {
       const res = await signInWithPopup(auth, provider);
+      if (res && res.user && !this.isAuthorizedUser(res.user)) {
+        const wrongEmail = res.user.email || "unknown account";
+        await firebaseSignOut(auth);
+        const err = new Error(`Access denied for ${wrongEmail}. Please sign in with ${ALLOWED_OWNER_EMAIL}.`);
+        err.code = "auth/unauthorized-email";
+        throw err;
+      }
       return res.user;
     } catch (err) {
       if (
@@ -340,8 +357,10 @@ const ZFCloud = {
         return "Google Sign-In window was closed. Click again to sign in.";
       case "auth/cancelled-popup-request":
         return "Sign-in request was interrupted. Please click Continue with Google again.";
+      case "auth/unauthorized-email":
+        return err.message || `Only ${ALLOWED_OWNER_EMAIL} is authorized to sign in.`;
       case "auth/unauthorized-domain":
-        return "This domain needs authorization for Google Sign-In. Add it in Firebase Console → Authorized domains, or sign in via zf-accounting.web.app.";
+        return "This domain needs authorization for Google Sign-In. Add it in Firebase Console → Authorized domains, or sign in via zf-employee-accounting.web.app.";
       case "auth/network-request-failed":
         return "Network error. Please check your internet connection.";
       case "auth/too-many-requests":

@@ -4,9 +4,12 @@ rules_version = '2';
 // Assumed Data Model
 // ===============================================================
 //
-// Project: zf-accounting (Cloud Firestore Standard edition, (default) database)
-// All data is strictly scoped per authenticated Firebase Auth user under /users/{userId}.
-// No public or unauthenticated reads/writes are permitted anywhere.
+// Project: zf-employee-accounting (Cloud Firestore Standard edition, (default) database)
+// Completely isolated from zf-accounting.
+// Single-owner strict access: ONLY the verified Google account rh.faysal007@gmail.com
+// (request.auth.token.email == 'rh.faysal007@gmail.com' && request.auth.token.email_verified == true)
+// accessing their own /users/{userId} scope (request.auth.uid == userId) can read or write any document.
+// No public, unauthenticated, or other-account reads/writes are permitted anywhere.
 //
 // Document: /users/{userId}/meta/workspace
 // Document ID: literal 'workspace' only (all other docIds under meta/ are denied)
@@ -48,9 +51,13 @@ service cloud.firestore {
       return request.auth != null;
     }
 
-    // Check if the authenticated user owns the target user-scoped path
+    // Check if the request is from the sole authorized verified Google account
+    // and matches the target user-scoped path
     function isOwner(userId) {
-      return isAuthenticated() && request.auth.uid == userId;
+      return isAuthenticated()
+        && request.auth.uid == userId
+        && request.auth.token.email == 'rh.faysal007@gmail.com'
+        && request.auth.token.email_verified == true;
     }
 
     // Enforce strict allowed field whitelist on a map
