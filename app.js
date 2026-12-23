@@ -4,13 +4,13 @@
 
   // Self-heal if CDN/browser served a stale cached index.html alongside the updated app.js
   if (!document.getElementById("sectionForm") || !document.getElementById("sidebarNav") || !document.getElementById("shareModal") || !document.getElementById("notifBtn") || !document.getElementById("authOverlay") || !document.getElementById("importModal") || !document.getElementById("addColModal")) {
-    if (window.location.protocol.startsWith("http") && !window.location.search.includes("v=18")) {
-      window.location.replace(window.location.pathname + "?v=18" + window.location.hash);
+    if (window.location.protocol.startsWith("http") && !window.location.search.includes("v=19")) {
+      window.location.replace(window.location.pathname + "?v=19" + window.location.hash);
     }
     return;
   }
 
-  const CURRENT_APP_VERSION  = "2.8.0";
+  const CURRENT_APP_VERSION  = "2.9.0";
   const STORAGE_KEY_RECORDS  = "zf_employee_accounting_v1";
   const STORAGE_KEY_SECTIONS = "zf_employee_accounting_sections_v2";
   const STORAGE_KEY_CONFIG   = "zf_employee_accounting_config_v2";
@@ -421,10 +421,10 @@
         writer.close();
         const buf = await new Response(cs.readable).arrayBuffer();
         const token = bytesToBase64Url(new Uint8Array(buf));
-        return `${baseUrl}?v=18#vz=${token}`;
+        return `${baseUrl}?v=19#vz=${token}`;
       } catch (_) {}
     }
-    return `${baseUrl}?v=18#view=${bytesToBase64Url(jsonBytes)}`;
+    return `${baseUrl}?v=19#view=${bytesToBase64Url(jsonBytes)}`;
   }
 
   async function tryLoadSharedViewerHash() {
@@ -3182,13 +3182,43 @@
     }
   });
 
-  // Mobile sidebar
+  // Mobile sidebar & Desktop collapsible sidebar arrow toggle
   document.getElementById("openSidebarBtn").addEventListener("click", () => {
     document.getElementById("sidebar").classList.add("open");
     document.getElementById("sidebarOverlay").classList.add("open");
   });
   document.getElementById("closeSidebarBtn").addEventListener("click", closeMobileSidebar);
   document.getElementById("sidebarOverlay").addEventListener("click", closeMobileSidebar);
+
+  const SIDEBAR_COLLAPSE_KEY = "zf_sidebar_collapsed_v1";
+  const appShellEl = document.querySelector(".app-shell");
+  const toggleSidebarCollapseBtn = document.getElementById("toggleSidebarCollapseBtn");
+
+  function setSidebarCollapsed(collapsed) {
+    if (!appShellEl) return;
+    appShellEl.classList.toggle("sidebar-collapsed", Boolean(collapsed));
+    if (toggleSidebarCollapseBtn) {
+      toggleSidebarCollapseBtn.setAttribute("aria-expanded", String(!collapsed));
+      toggleSidebarCollapseBtn.title = collapsed
+        ? "Show sidebar"
+        : "Hide sidebar for wider Excel view";
+    }
+    try {
+      localStorage.setItem(SIDEBAR_COLLAPSE_KEY, collapsed ? "1" : "0");
+    } catch (_) {}
+  }
+
+  if (toggleSidebarCollapseBtn) {
+    try {
+      if (localStorage.getItem(SIDEBAR_COLLAPSE_KEY) === "1") {
+        setSidebarCollapsed(true);
+      }
+    } catch (_) {}
+    toggleSidebarCollapseBtn.addEventListener("click", () => {
+      const isNowCollapsed = !(appShellEl && appShellEl.classList.contains("sidebar-collapsed"));
+      setSidebarCollapsed(isNowCollapsed);
+    });
+  }
 
   // ==================== NOTIFICATIONS & UPDATE CENTER ====================
   const notifBtn = document.getElementById("notifBtn");
@@ -3824,7 +3854,7 @@
   const installAppBtn = document.getElementById("installAppBtn");
 
   if ("serviceWorker" in navigator && window.location.protocol.startsWith("http")) {
-    navigator.serviceWorker.register("./sw.js?v=18").catch(() => {});
+    navigator.serviceWorker.register("./sw.js?v=19").catch(() => {});
   }
 
   window.addEventListener("beforeinstallprompt", (e) => {

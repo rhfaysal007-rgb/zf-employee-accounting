@@ -73,7 +73,64 @@ html, body {
   height: 100vh;
   z-index: 40;
   overflow-y: auto;
-  transition: transform 0.25s ease;
+  transition: margin-left 0.24s cubic-bezier(0.4, 0, 0.2, 1), transform 0.25s ease;
+}
+
+.app-shell.sidebar-collapsed .sidebar {
+  margin-left: -266px;
+}
+
+.sidebar-collapse-arrow {
+  position: fixed;
+  top: 22px;
+  left: 251px;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 1.5px solid #cbd5e1;
+  background: #ffffff;
+  color: var(--sidebar-bg);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  z-index: 55;
+  box-shadow: 0 3px 10px rgba(15, 23, 42, 0.18);
+  transition: left 0.24s cubic-bezier(0.4, 0, 0.2, 1), background 0.16s ease, color 0.16s ease, border-color 0.16s ease, transform 0.16s ease;
+}
+
+.sidebar-collapse-arrow svg {
+  width: 16px;
+  height: 16px;
+  transition: transform 0.24s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.sidebar-collapse-arrow:hover {
+  background: var(--teal);
+  border-color: var(--teal-dark);
+  color: #ffffff;
+  transform: scale(1.08);
+}
+
+.app-shell.sidebar-collapsed .sidebar-collapse-arrow {
+  left: 10px;
+  background: var(--sidebar-bg);
+  border-color: var(--teal);
+  color: #5eead4;
+}
+
+.app-shell.sidebar-collapsed .sidebar-collapse-arrow:hover {
+  background: var(--teal);
+  color: #ffffff;
+}
+
+.app-shell.sidebar-collapsed .sidebar-collapse-arrow svg {
+  transform: rotate(180deg);
+}
+
+.app-shell.sidebar-collapsed .main-content {
+  padding-left: 48px;
+  padding-right: 18px;
 }
 
 .sidebar-brand {
@@ -2313,9 +2370,11 @@ table.import-preview-table td {
 }
 
 @media (max-width: 860px) {
-  .sidebar { position: fixed; left: 0; top: 0; transform: translateX(-100%); }
+  .sidebar { position: fixed; left: 0; top: 0; transform: translateX(-100%); margin-left: 0 !important; }
   .sidebar.open { transform: translateX(0); }
   .sidebar-overlay.open { display: block; }
+  .sidebar-collapse-arrow { display: none !important; }
+  .app-shell.sidebar-collapsed .main-content { padding-left: 14px; padding-right: 14px; }
   .icon-btn.sidebar-close, .icon-btn.mobile-menu-btn { display: inline-flex; }
   .main-content { padding: 16px 14px 28px; }
   .kpi-grid { grid-template-columns: 1fr; }
@@ -2325,7 +2384,7 @@ table.import-preview-table td {
 }
 
 @media print {
-  .sidebar, .topbar-right, .tracker-toolbar, .row-actions, .open-sheet-btn, .title-edit-btn {
+  .sidebar, .sidebar-collapse-arrow, .topbar-right, .tracker-toolbar, .row-actions, .open-sheet-btn, .title-edit-btn {
     display: none !important;
   }
   .main-content { padding: 0; }

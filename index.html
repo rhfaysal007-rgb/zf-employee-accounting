@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>ZF Employee Accounting</title>
-  <link rel="manifest" href="manifest.json?v=18" />
+  <link rel="manifest" href="manifest.json?v=19" />
   <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png?v=9" />
   <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png?v=9" />
   <link rel="icon" type="image/png" sizes="192x192" href="icons/zf-icon-192.png?v=9" />
@@ -13,7 +13,7 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="ZF Employee Accounting" />
-  <link rel="stylesheet" href="styles.css?v=18" />
+  <link rel="stylesheet" href="styles.css?v=19" />
 </head>
 <body>
   <div class="app-shell">
@@ -94,6 +94,11 @@
       </div>
     </aside>
 
+    <!-- Desktop Sidebar Collapse / Expand Arrow Button -->
+    <button id="toggleSidebarCollapseBtn" class="sidebar-collapse-arrow" type="button" title="Hide sidebar for wider Excel view" aria-label="Hide or show sidebar" aria-expanded="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+    </button>
+
     <!-- Main Workspace -->
     <main class="main-content">
       <!-- Top Header -->
@@ -140,7 +145,7 @@
               <div class="notif-panel-header">
                 <div>
                   <div class="notif-panel-title">Notifications & Updates</div>
-                  <div class="notif-panel-sub" id="notifVersionLabel">Version 2.8.0</div>
+                  <div class="notif-panel-sub" id="notifVersionLabel">Version 2.9.0</div>
                 </div>
                 <button id="checkUpdatesBtn" class="btn btn-secondary btn-sm" title="Check for new app updates">↻ Check</button>
               </div>
@@ -646,8 +651,8 @@
   <!-- Toast Container -->
   <div id="toastContainer" class="toast-container" aria-live="polite"></div>
 
-  <script defer src="importer.js?v=18"></script>
-  <script type="module" src="firebase-cloud.js?v=18"></script>
-  <script defer src="app.js?v=18"></script>
+  <script defer src="importer.js?v=19"></script>
+  <script type="module" src="firebase-cloud.js?v=19"></script>
+  <script defer src="app.js?v=19"></script>
 </body>
 </html>
