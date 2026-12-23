@@ -1,6 +1,6 @@
 {
-  "version": "2.5.0",
+  "version": "2.6.0",
   "releasedAt": "2026-12-23",
-  "title": "Add Column & Row Controls + 21 Columns on Visa Page",
-  "notes": "Added + Add Row, + Add Column, inline header renaming, and Tab cell navigation across all accounting pages, with 21 editable columns (A–U) pre-configured on the Visa page and full cloud sync."
+  "title": "Issue Visa 21-Column Color-Coded Excel Sheet",
+  "notes": "Redesigned the Issue Visa page to match the 21-column bilingual grouped Excel layout (Facility Data, Visa Data, Customer, Wakalah) with inline cell editing, 1-click checkboxes, payment badges, + Add Row, + Add Column, and live cloud sync."
 }

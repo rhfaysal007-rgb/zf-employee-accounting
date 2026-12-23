@@ -1164,6 +1164,218 @@ table.excel-table tfoot td.excel-foot-sticky {
   font-weight: 700;
 }
 
+/* ==================== ISSUE VISA 21-COLUMN GROUPED EXCEL PATTERN ==================== */
+.iv-sheet-banner {
+  background: #0f172a;
+  color: #4ade80;
+  text-align: center;
+  padding: 7px 14px;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.3px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border-bottom: 1.5px solid #334155;
+}
+
+.iv-banner-edit-btn {
+  border: 1px solid rgba(74, 222, 128, 0.35);
+  background: rgba(74, 222, 128, 0.12);
+  color: #86efac;
+  border-radius: 5px;
+  padding: 2px 7px;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.iv-banner-edit-btn:hover {
+  background: rgba(74, 222, 128, 0.25);
+}
+
+table.excel-table.iv-excel-table {
+  min-width: 2450px;
+  font-size: 12.5px;
+}
+
+table.excel-table.iv-excel-table th,
+table.excel-table.iv-excel-table td {
+  border: 1px solid #64748b;
+  padding: 7px 9px;
+}
+
+table.excel-table.iv-excel-table thead tr.iv-group-row th {
+  text-align: center;
+  font-size: 12px;
+  font-weight: 800;
+  padding: 7px 10px;
+  border-bottom: 1.5px solid #475569;
+  text-transform: none;
+  letter-spacing: 0.2px;
+}
+
+table.excel-table.iv-excel-table thead tr.iv-col-header-row th {
+  text-align: center;
+  vertical-align: middle;
+  font-size: 11.5px;
+  font-weight: 800;
+  line-height: 1.3;
+  padding: 8px 8px;
+  text-transform: none;
+  white-space: normal;
+  min-width: 110px;
+  border-bottom: 2px solid #334155;
+}
+
+.iv-th-ar {
+  display: block;
+  font-size: 11px;
+  font-weight: 700;
+  opacity: 0.92;
+  margin-bottom: 2px;
+}
+
+.iv-th-en {
+  display: block;
+  font-size: 11.5px;
+  font-weight: 800;
+}
+
+/* Exact Group & Column Header Colors Matching User Excel Pattern */
+.iv-grp-facility, .iv-hd-facility { background: #d9e1f2 !important; color: #0f172a !important; }
+.iv-hd-qiwa { background: #d9d9d9 !important; color: #0f172a !important; }
+.iv-grp-visa, .iv-hd-visa { background: #e6a8e2 !important; color: #0f172a !important; }
+.iv-grp-customer, .iv-hd-customer { background: #74c7ec !important; color: #0f172a !important; }
+.iv-hd-invoice { background: #fff200 !important; color: #0f172a !important; }
+.iv-hd-payment { background: #ef4444 !important; color: #ffffff !important; }
+.iv-grp-wakalah, .iv-hd-wakalah { background: #f4b183 !important; color: #0f172a !important; }
+.iv-hd-status { background: #ed7d31 !important; color: #0f172a !important; }
+.iv-hd-broker { background: #ff1e1e !important; color: #0f172a !important; }
+.iv-hd-authority { background: #7030a0 !important; color: #ffffff !important; }
+.iv-grp-extra, .iv-hd-extra { background: #ccfbf1 !important; color: #0f766e !important; }
+
+.iv-hd-payment .col-mini-btn,
+.iv-hd-authority .col-mini-btn {
+  color: rgba(255, 255, 255, 0.85);
+}
+
+/* Exact Data Cell Highlights Matching User Excel Pattern */
+table.excel-table.iv-excel-table tbody tr:nth-child(even) td {
+  background: #e9edf4;
+}
+
+table.excel-table.iv-excel-table tbody tr:nth-child(odd) td {
+  background: #ffffff;
+}
+
+table.excel-table.iv-excel-table tbody tr:hover td {
+  filter: brightness(0.97);
+}
+
+table.excel-table.iv-excel-table td.iv-cell-occupation {
+  background: #e87a30 !important;
+  color: #111827 !important;
+  font-weight: 700;
+  text-align: center;
+}
+
+table.excel-table.iv-excel-table td.iv-cell-invoice {
+  background: #fff200 !important;
+  color: #0f172a !important;
+  font-weight: 800;
+  text-align: center;
+}
+
+table.excel-table.iv-excel-table td.iv-cell-paid-full {
+  background: #00b050 !important;
+  color: #ffffff !important;
+  font-weight: 700;
+  text-align: center;
+}
+
+table.excel-table.iv-excel-table td.iv-cell-paid-part {
+  background: #fef3c7 !important;
+  color: #92400e !important;
+  font-weight: 700;
+  text-align: center;
+}
+
+table.excel-table.iv-excel-table td.iv-cell-paid-unpaid {
+  background: #fee2e2 !important;
+  color: #991b1b !important;
+  font-weight: 700;
+  text-align: center;
+}
+
+.iv-pay-select {
+  width: 100%;
+  min-width: 118px;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 800;
+  text-align: center;
+  cursor: pointer;
+  outline: none;
+  padding: 2px 2px;
+}
+
+.iv-pay-select option {
+  background: #ffffff;
+  color: #0f172a;
+}
+
+.iv-check-btn {
+  width: 24px;
+  height: 24px;
+  border-radius: 5px;
+  border: 1.5px solid #475569;
+  background: #ffffff;
+  color: #0f172a;
+  font-size: 14px;
+  font-weight: 900;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.12s ease;
+}
+
+.iv-check-btn.checked {
+  background: #107c41;
+  border-color: #065f46;
+  color: #ffffff;
+}
+
+.iv-check-btn:disabled {
+  cursor: default;
+  opacity: 0.85;
+}
+
+.iv-wakalah-tick {
+  border: none;
+  background: transparent;
+  font-size: 16px;
+  font-weight: 900;
+  color: #0f172a;
+  cursor: pointer;
+  padding: 2px 8px;
+  border-radius: 5px;
+}
+
+.iv-wakalah-tick:hover {
+  background: rgba(16, 124, 65, 0.14);
+}
+
+.iv-wakalah-tick.empty {
+  color: #cbd5e1;
+}
+
 table.excel-table thead th.sortable { cursor: pointer; }
 table.excel-table thead th.sortable:hover { color: #107c41; background: #e2e8f0; }
 

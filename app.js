@@ -4,13 +4,13 @@
 
   // Self-heal if CDN/browser served a stale cached index.html alongside the updated app.js
   if (!document.getElementById("sectionForm") || !document.getElementById("sidebarNav") || !document.getElementById("shareModal") || !document.getElementById("notifBtn") || !document.getElementById("authOverlay") || !document.getElementById("importModal") || !document.getElementById("addColModal")) {
-    if (window.location.protocol.startsWith("http") && !window.location.search.includes("v=15")) {
-      window.location.replace(window.location.pathname + "?v=15" + window.location.hash);
+    if (window.location.protocol.startsWith("http") && !window.location.search.includes("v=16")) {
+      window.location.replace(window.location.pathname + "?v=16" + window.location.hash);
     }
     return;
   }
 
-  const CURRENT_APP_VERSION  = "2.5.0";
+  const CURRENT_APP_VERSION  = "2.6.0";
   const STORAGE_KEY_RECORDS  = "zf_employee_accounting_v1";
   const STORAGE_KEY_SECTIONS = "zf_employee_accounting_sections_v2";
   const STORAGE_KEY_CONFIG   = "zf_employee_accounting_config_v2";
@@ -55,6 +55,67 @@
 
   const BUILTIN_DATA_COLS = 9;
   const DEFAULT_TOTAL_DATA_COLS = 21;
+
+  const ISSUE_VISA_PAYMENT_OPTIONS = [
+    "",
+    "Fully Paid - مدفوع بالكامل",
+    "Partial Paid - مدفوع جزئي",
+    "Pending - قيد الانتظار",
+    "Unpaid - غير مدفوع",
+  ];
+
+  const ISSUE_VISA_BASE_COLS = [
+    // Group 1: Facility Data - بيانات المنشأة (3 cols)
+    { key: "unn",                 storage: "extra", label: "UNN Number",            sub: "الرقم الموحد",        group: "facility", hdCls: "iv-hd-facility",  kind: "text",    align: "center" },
+    { key: "gosi",                storage: "extra", label: "GOSI",                  sub: "رقم التأمينات",       group: "facility", hdCls: "iv-hd-facility",  kind: "text",    align: "center" },
+    { key: "qiwa",                storage: "extra", label: "Qiwa",                  sub: "رقم قوى",             group: "facility", hdCls: "iv-hd-qiwa",      kind: "text",    align: "center" },
+    // Group 2: Visa Data - بيانات التأشيرة (6 cols)
+    { key: "date",                storage: "core",  label: "Visa Date",             sub: "تاريخ التأشيرة",      group: "visa",     hdCls: "iv-hd-visa",      kind: "date",    align: "center" },
+    { key: "docNo",               storage: "core",  label: "Visa Number",           sub: "رقم التأشيرة",        group: "visa",     hdCls: "iv-hd-visa",      kind: "text",    align: "center" },
+    { key: "borderNo",            storage: "extra", label: "Border Number",         sub: "رقم الحدود",          group: "visa",     hdCls: "iv-hd-visa",      kind: "text",    align: "center" },
+    { key: "nationality",         storage: "extra", label: "Nationality",           sub: "الجنسية",             group: "visa",     hdCls: "iv-hd-visa",      kind: "text",    align: "center" },
+    { key: "embassy",             storage: "extra", label: "Embassy",               sub: "السفارة",             group: "visa",     hdCls: "iv-hd-visa",      kind: "text",    align: "center" },
+    { key: "type",                storage: "core",  label: "Occupation",            sub: "المهنة",              group: "visa",     hdCls: "iv-hd-visa",      kind: "text",    align: "center", cellCls: "iv-cell-occupation" },
+    // Group 3: Customer - العميل (4 cols)
+    { key: "invoiceNo",           storage: "extra", label: "Invoice No",            sub: "رقم الفاتورة",        group: "customer", hdCls: "iv-hd-invoice",   kind: "text",    align: "center", cellCls: "iv-cell-invoice" },
+    { key: "name",                storage: "core",  label: "Customer Name",         sub: "اسم العميل",          group: "customer", hdCls: "iv-hd-customer",  kind: "text",    align: "left" },
+    { key: "customerPhone",       storage: "extra", label: "Customer Phone",        sub: "جوال العميل",         group: "customer", hdCls: "iv-hd-customer",  kind: "text",    align: "center" },
+    { key: "initialPayment",      storage: "extra", label: "Initial Payment",       sub: "القسط الأولي",        group: "customer", hdCls: "iv-hd-payment",   kind: "payment", align: "center" },
+    // Group 4: Wakalah - الوكالة (8 cols)
+    { key: "notes",               storage: "core",  label: "Delegated Office",      sub: "مكتب التفويض",        group: "wakalah",  hdCls: "iv-hd-wakalah",   kind: "text",    align: "center" },
+    { key: "wakalahDone",         storage: "extra", label: "Wakalah Accomplished",  sub: "إنجاز الوكالة",       group: "wakalah",  hdCls: "iv-hd-wakalah",   kind: "tick",    align: "center" },
+    { key: "wakalahDate",         storage: "extra", label: "Wakalah Date",          sub: "تاريخ الوكالة",       group: "wakalah",  hdCls: "iv-hd-wakalah",   kind: "date",    align: "center" },
+    { key: "cost",                storage: "core",  label: "Wakalah Amount",        sub: "مبلغ الوكالة",        group: "wakalah",  hdCls: "iv-hd-wakalah",   kind: "money",   align: "right" },
+    { key: "afterWakalahPayment", storage: "extra", label: "After Wakalah Payment", sub: "القسط ما بعد الوكالة", group: "wakalah",  hdCls: "iv-hd-payment",   kind: "payment", align: "center" },
+    { key: "status",              storage: "core",  label: "STATUS",                sub: "الحالة",              group: "wakalah",  hdCls: "iv-hd-status",    kind: "text",    align: "center" },
+    { key: "broker",              storage: "extra", label: "Broker",                sub: "দলাল",                group: "wakalah",  hdCls: "iv-hd-broker",    kind: "text",    align: "center" },
+    { key: "issuingAuthority",    storage: "extra", label: "Visa Issuing Authority", sub: "",                   group: "wakalah",  hdCls: "iv-hd-authority", kind: "check",   align: "center" },
+  ];
+
+  function isIssueVisaSheet(sec) {
+    return Boolean(sec && (sec.key === "issue-visa" || sec.sheetLayout === "issue-visa-excel"));
+  }
+
+  function getIvColLabel(sec, col) {
+    if (sec && sec.ivLabels && typeof sec.ivLabels[col.key] === "string" && sec.ivLabels[col.key].trim()) {
+      return sec.ivLabels[col.key].trim();
+    }
+    return col.label;
+  }
+
+  function getIvCellValue(rec, col) {
+    if (!rec) return "";
+    if (col.storage === "core") return rec[col.key] ?? "";
+    return (rec.extra && rec.extra[col.key] != null) ? rec.extra[col.key] : "";
+  }
+
+  function ivPaymentCellClass(val) {
+    const s = String(val || "").toLowerCase();
+    if (!s) return "";
+    if (s.includes("full") || s.includes("بالكامل")) return "iv-cell-paid-full";
+    if (s.includes("unpaid") || s.includes("غير مدفوع")) return "iv-cell-paid-unpaid";
+    return "iv-cell-paid-part";
+  }
 
   function getDefaultExtraColumns() {
     const cols = [];
@@ -360,10 +421,10 @@
         writer.close();
         const buf = await new Response(cs.readable).arrayBuffer();
         const token = bytesToBase64Url(new Uint8Array(buf));
-        return `${baseUrl}?v=15#vz=${token}`;
+        return `${baseUrl}?v=16#vz=${token}`;
       } catch (_) {}
     }
-    return `${baseUrl}?v=15#view=${bytesToBase64Url(jsonBytes)}`;
+    return `${baseUrl}?v=16#view=${bytesToBase64Url(jsonBytes)}`;
   }
 
   async function tryLoadSharedViewerHash() {
@@ -973,7 +1034,288 @@
   }
 
   // ==================== DETAIL VIEW (WITH INLINE EXCEL CELL EDITING & DYNAMIC COLUMNS/ROWS) ====================
+  function renderIssueVisaExcelHTML(sec) {
+    const extraCols = getExtraCols(sec);
+    const totalDataCols = ISSUE_VISA_BASE_COLS.length + extraCols.length;
+    const sectionAll = getYearRecords().filter((r) => r.section === sec.key);
+    const fullStats = calcStats(sectionAll);
+    const cur = state.config.currency || "SAR";
+    const ro = isViewerMode();
+
+    const q = state.search.trim().toLowerCase();
+    let filtered = sectionAll.filter((r) => {
+      if (state.statusFilter !== "all" && r.status !== state.statusFilter) return false;
+      if (!q) return true;
+      if (
+        (r.name || "").toLowerCase().includes(q) ||
+        (r.docNo || "").toLowerCase().includes(q) ||
+        (r.type || "").toLowerCase().includes(q) ||
+        (r.notes || "").toLowerCase().includes(q) ||
+        (r.date || "").toLowerCase().includes(q) ||
+        (r.status || "").toLowerCase().includes(q)
+      ) return true;
+      if (r.extra && typeof r.extra === "object") {
+        return Object.values(r.extra).some((v) => String(v == null ? "" : v).toLowerCase().includes(q));
+      }
+      return false;
+    });
+
+    filtered = sortRecords(filtered);
+    const shownStats = calcStats(filtered);
+    const sortArrow = (field) =>
+      state.sortField === field ? (state.sortDir === "asc" ? " ▲" : " ▼") : "";
+
+    const totalHeaderCols = totalDataCols + 1; // +1 for Actions
+    const letterCells = [];
+    for (let i = 0; i < totalHeaderCols; i++) {
+      letterCells.push(`<th>${colIndexToLetter(i)}</th>`);
+    }
+
+    const sheetBannerTitle = sec.bannerTitle || "VISAs Aljubail Office 5 - تأشيرات مكتب الجبيل 5";
+
+    return `
+      <section class="card detail-banner">
+        <div>
+          <div class="banner-hero-label">${escapeHtml(sec.kpiLabel || ("Total " + sec.label))} (${escapeHtml(cur)})</div>
+          <div class="banner-hero-value">${fmtMoney(fullStats.cost)}</div>
+          <div class="banner-hero-sub">${fullStats.count} Visas • ${totalDataCols} Columns (A–${colIndexToLetter(totalDataCols - 1)})</div>
+        </div>
+        <div class="banner-stats">
+          <div class="banner-box paid">
+            <div class="banner-box-label">Total Paid</div>
+            <div class="banner-box-val">${fmtMoney(fullStats.paid)}</div>
+          </div>
+          <div class="banner-box due">
+            <div class="banner-box-label">Total Due</div>
+            <div class="banner-box-val">${fmtMoney(fullStats.due)}</div>
+          </div>
+          <div class="banner-box">
+            <div class="banner-box-label">Pending Items</div>
+            <div class="banner-box-val">${fullStats.pending}</div>
+          </div>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-header">
+          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+            <h2 class="card-title">${escapeHtml(sec.trackerTitle || "Issue Visa Sheet")}</h2>
+            <span class="col-count-badge">${totalDataCols} Columns (${colIndexToLetter(0)}–${colIndexToLetter(totalDataCols - 1)})</span>
+          </div>
+          <span class="card-hint">${ro ? "👁 Read-Only Mode" : "💡 Click any cell to edit • Tab moves across all columns • Click ✓ / ☑ to toggle • + Add Row / + Add Column anytime!"}</span>
+        </div>
+
+        <div class="tracker-toolbar">
+          <div class="toolbar-left">
+            <div class="search-box">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+              <input type="text" id="tableSearch" value="${escapeHtml(state.search)}" placeholder="Search UNN, Visa No, Border No, Invoice, Customer, Broker..." />
+            </div>
+            <select id="statusFilterSelect" class="filter-select" aria-label="Filter by status">
+              <option value="all" ${state.statusFilter === "all" ? "selected" : ""}>All Statuses</option>
+              ${sec.statuses
+                .map((st) => `<option value="${escapeHtml(st)}" ${state.statusFilter === st ? "selected" : ""}>${escapeHtml(st)}</option>`)
+                .join("")}
+            </select>
+          </div>
+          <div class="toolbar-right">
+            ${ro ? "" : `<button id="sheetAddRowBtn" class="btn btn-sheet-quick btn-sm" title="Insert a new blank row directly into the sheet">+ Add Row</button>`}
+            ${ro ? "" : `<button id="sheetAddColBtn" class="btn btn-sheet-quick btn-sm" title="Add 1 or more new columns to this sheet">+ Add Column</button>`}
+            ${ro ? "" : `<button id="sheetImportBtn" class="btn btn-secondary btn-sm">📥 Import Excel / PDF</button>`}
+            ${ro ? "" : `<button id="customizeColsBtn" class="btn btn-secondary btn-sm">⚙ Sheet Settings</button>`}
+            <button id="copySectionTableBtn" class="btn btn-secondary btn-sm">📋 Copy Table</button>
+            <button id="exportSectionCsvBtn" class="btn btn-secondary btn-sm">Export CSV</button>
+            <button id="printSheetBtn" class="btn btn-secondary btn-sm">Print / PDF</button>
+            ${ro ? "" : `<button id="sheetAddBtn" class="btn btn-primary btn-sm">+ Add Form Entry</button>`}
+          </div>
+        </div>
+
+        <div class="table-scroll" id="excelTableScroll">
+          <div class="iv-sheet-banner">
+            <span>${escapeHtml(sheetBannerTitle)}</span>
+            ${ro ? "" : `<button type="button" id="editIvBannerBtn" class="iv-banner-edit-btn" title="Rename sheet title banner">✎ Edit Title</button>`}
+          </div>
+          <table class="excel-table iv-excel-table">
+            <thead>
+              <tr class="excel-col-letters">
+                <th class="excel-corner">#</th>
+                ${letterCells.join("")}
+                ${ro ? "" : `<th class="excel-add-col-th" id="headerQuickAddCol" title="Add a new column">+</th>`}
+              </tr>
+              <tr class="iv-group-row">
+                <th class="row-num-col" rowspan="2">#</th>
+                <th colspan="3" class="iv-grp-facility">Facility Data - بيانات المنشأة</th>
+                <th colspan="6" class="iv-grp-visa">Visa Data - بيانات التأشيرة</th>
+                <th colspan="4" class="iv-grp-customer">Customer - العميل</th>
+                <th colspan="8" class="iv-grp-wakalah">Wakalah - الوكالة</th>
+                ${extraCols.length ? `<th colspan="${extraCols.length}" class="iv-grp-extra">Custom Columns (+${extraCols.length})</th>` : ""}
+                <th class="center" rowspan="2">${ro ? "Copy" : "Actions"}</th>
+                ${ro ? "" : `<th class="center" rowspan="2" style="width:44px;min-width:44px;padding:6px;"><button type="button" class="row-btn" id="headerAddColBtn2" title="Add new column">+</button></th>`}
+              </tr>
+              <tr class="iv-col-header-row">
+                ${ISSUE_VISA_BASE_COLS.map((col) => {
+                  const lbl = getIvColLabel(sec, col);
+                  const sortKey = col.storage === "core" ? col.key : ("extra:" + col.key);
+                  return `
+                    <th class="${col.hdCls} sortable" data-sort="${escapeHtml(sortKey)}">
+                      ${col.sub ? `<span class="iv-th-ar">${escapeHtml(col.sub)}</span>` : ""}
+                      <span class="col-th-inner" style="justify-content:center;">
+                        <span class="iv-th-en">${escapeHtml(lbl)}${sortArrow(sortKey)}</span>
+                        ${ro ? "" : `<span class="col-th-tools"><button type="button" class="col-mini-btn" data-rename-iv-col="${escapeHtml(col.key)}" data-cur-label="${escapeHtml(lbl)}" title="Rename column">✎</button></span>`}
+                      </span>
+                    </th>
+                  `;
+                }).join("")}
+                ${extraCols.map((col) => {
+                  const sortKey = "extra:" + col.id;
+                  return `
+                    <th class="iv-hd-extra extra-col-th sortable${col.type === "number" ? " num" : ""}" data-sort="${escapeHtml(sortKey)}">
+                      <span class="col-th-inner" style="justify-content:center;">
+                        <span class="iv-th-en">${escapeHtml(col.label)}${sortArrow(sortKey)}</span>
+                        ${
+                          ro
+                            ? ""
+                            : `<span class="col-th-tools">
+                                 <button type="button" class="col-mini-btn" data-rename-col="${escapeHtml(col.id)}" title="Rename column">✎</button>
+                                 <button type="button" class="col-mini-btn del" data-del-col="${escapeHtml(col.id)}" title="Delete column">×</button>
+                               </span>`
+                        }
+                      </span>
+                    </th>
+                  `;
+                }).join("")}
+              </tr>
+            </thead>
+            <tbody>
+              ${filtered
+                .map((r, rowIdx) => {
+                  const edCls = ro ? "" : " editable-cell";
+                  const ex = (r.extra && typeof r.extra === "object") ? r.extra : {};
+                  const baseTds = ISSUE_VISA_BASE_COLS.map((col) => {
+                    const val = getIvCellValue(r, col);
+                    if (col.kind === "payment") {
+                      const pCls = ivPaymentCellClass(val);
+                      const opts = ISSUE_VISA_PAYMENT_OPTIONS.includes(String(val || ""))
+                        ? ISSUE_VISA_PAYMENT_OPTIONS
+                        : [String(val), ...ISSUE_VISA_PAYMENT_OPTIONS];
+                      return `
+                        <td class="${pCls} center">
+                          ${
+                            ro
+                              ? escapeHtml(String(val || ""))
+                              : `<select class="iv-pay-select" data-iv-payment="${r.id}" data-iv-col="${col.key}" aria-label="${escapeHtml(col.label)}">
+                                   ${opts.map((o) => `<option value="${escapeHtml(o)}" ${String(val || "") === o ? "selected" : ""}>${escapeHtml(o || "— Select —")}</option>`).join("")}
+                                 </select>`
+                          }
+                        </td>
+                      `;
+                    }
+                    if (col.kind === "tick") {
+                      const isDone = val === true || val === "1" || val === "✓" || String(val).toLowerCase() === "yes";
+                      return `
+                        <td class="center">
+                          <button type="button" class="iv-wakalah-tick ${isDone ? "" : "empty"}" ${ro ? "disabled" : `data-iv-toggle="${r.id}" data-iv-col="${col.key}"`} title="Toggle Wakalah Accomplished">${isDone ? "✓" : "○"}</button>
+                        </td>
+                      `;
+                    }
+                    if (col.kind === "check") {
+                      const isChecked = val === true || val === "1" || val === "✓" || String(val).toLowerCase() === "yes";
+                      return `
+                        <td class="center">
+                          <button type="button" class="iv-check-btn ${isChecked ? "checked" : ""}" ${ro ? "disabled" : `data-iv-toggle="${r.id}" data-iv-col="${col.key}"`} title="Toggle Visa Issuing Authority">${isChecked ? "✓" : ""}</button>
+                        </td>
+                      `;
+                    }
+                    if (col.kind === "money") {
+                      const numVal = Number(val) || 0;
+                      const formatted = numVal ? `${cur} ${numVal.toLocaleString("en-US", { minimumFractionDigits: 1, maximumFractionDigits: 2 })}` : "";
+                      return `<td class="num cell-strong${edCls}" ${ro ? "" : `data-inline-edit="${r.id}" data-field="cost" data-kind="number"`}>${escapeHtml(formatted)}</td>`;
+                    }
+                    const extraCls = col.cellCls && String(val || "").trim() ? ` ${col.cellCls}` : "";
+                    const alignCls = col.align === "center" ? " center" : col.align === "right" ? " num" : "";
+                    const dataAttr = col.storage === "core"
+                      ? `data-field="${col.key}"`
+                      : `data-extra-col="${col.key}"`;
+                    return `<td class="${(extraCls + alignCls + edCls).trim()}" ${ro ? "" : `data-inline-edit="${r.id}" ${dataAttr} data-kind="${col.kind}"`}>${escapeHtml(String(val || ""))}</td>`;
+                  }).join("");
+
+                  const extraTds = extraCols
+                    .map((col) => {
+                      const rawVal = ex[col.id];
+                      const isNum = col.type === "number";
+                      const displayVal = rawVal != null && rawVal !== ""
+                        ? (isNum ? Number(rawVal).toLocaleString("en-US", { maximumFractionDigits: 2 }) : escapeHtml(String(rawVal)))
+                        : "";
+                      return `<td class="extra-col-td${isNum ? " num" : " center"}${edCls}" ${ro ? "" : `data-inline-edit="${r.id}" data-extra-col="${escapeHtml(col.id)}" data-kind="${escapeHtml(col.type || "text")}"`}>${displayVal}</td>`;
+                    })
+                    .join("");
+
+                  return `
+                    <tr>
+                      <td class="excel-row-num">${rowIdx + 1}</td>
+                      ${baseTds}
+                      ${extraTds}
+                      <td class="center">
+                        <div class="row-actions">
+                          <button class="row-btn copy" data-copy-row="${r.id}" title="Copy row details">📋</button>
+                          ${ro ? "" : `<button class="row-btn" data-edit="${r.id}" title="Edit in form">✎</button>`}
+                          ${ro ? "" : `<button class="row-btn del" data-delete="${r.id}" title="Delete row">🗑</button>`}
+                        </div>
+                      </td>
+                      ${ro ? "" : `<td></td>`}
+                    </tr>
+                  `;
+                })
+                .join("")}
+              ${
+                ro
+                  ? (filtered.length === 0
+                      ? `<tr><td colspan="${totalHeaderCols + 1}" class="center cell-muted" style="padding:24px;">No visa rows yet.</td></tr>`
+                      : "")
+                  : [0, 1, 2]
+                      .map((offset) => `
+                        <tr class="excel-blank-row" data-quick-add-row="1" title="Click to add a new Issue Visa row">
+                          <td class="excel-row-num">${filtered.length + offset + 1}</td>
+                          <td>${offset === 0 ? "+ Click to add new row..." : ""}</td>
+                          ${Array.from({ length: totalDataCols - 1 }, () => `<td></td>`).join("")}
+                          <td></td>
+                          <td></td>
+                        </tr>
+                      `)
+                      .join("")
+              }
+            </tbody>
+            <tfoot>
+              <tr>
+                <td class="center excel-foot-sticky">Σ</td>
+                <td colspan="3">Total: ${shownStats.count} Rows</td>
+                <td colspan="6"></td>
+                <td colspan="4"></td>
+                <td colspan="3" class="num">Total Wakalah:</td>
+                <td class="num">${fmtMoney(shownStats.cost)}</td>
+                <td colspan="4"></td>
+                ${extraCols
+                  .map((col) => {
+                    if (col.type !== "number") return `<td></td>`;
+                    const sum = filtered.reduce((acc, r) => acc + (Number(r.extra && r.extra[col.id]) || 0), 0);
+                    return `<td class="num">${sum.toLocaleString("en-US", { maximumFractionDigits: 2 })}</td>`;
+                  })
+                  .join("")}
+                <td colspan="${ro ? 1 : 2}" class="num">
+                  <button class="open-sheet-btn" data-jump="home">← Home</button>
+                </td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      </section>
+    `;
+  }
+
   function renderDetailHTML(sec) {
+    if (isIssueVisaSheet(sec)) {
+      return renderIssueVisaExcelHTML(sec);
+    }
     const extraCols = getExtraCols(sec);
     const totalDataCols = BUILTIN_DATA_COLS + extraCols.length;
     const sectionAll = getYearRecords().filter((r) => r.section === sec.key);
@@ -1381,18 +1723,36 @@
   function addQuickBlankRow(sec) {
     if (isViewerMode() || !sec) return;
     const countInSec = state.records.filter((r) => r.section === sec.key).length;
+    const isIv = isIssueVisaSheet(sec);
     const newRec = {
       id: "rec-" + Date.now() + "-" + Math.random().toString(36).slice(2, 6),
       section: sec.key,
       date: todayISO(),
-      name: `New Row ${countInSec + 1}`,
+      name: isIv ? `Customer ${countInSec + 1}` : `New Row ${countInSec + 1}`,
       docNo: "",
-      type: (sec.types && sec.types[0]) || "",
-      status: (sec.statuses && sec.statuses[0]) || "Pending",
-      cost: 0,
+      type: isIv ? "" : ((sec.types && sec.types[0]) || ""),
+      status: isIv ? "6 - Month" : ((sec.statuses && sec.statuses[0]) || "Pending"),
+      cost: isIv ? 75 : 0,
       paid: 0,
       notes: "",
-      extra: {},
+      extra: isIv
+        ? {
+            unn: "",
+            gosi: "",
+            qiwa: "",
+            borderNo: "",
+            nationality: "",
+            embassy: "",
+            invoiceNo: "",
+            customerPhone: "",
+            initialPayment: "",
+            wakalahDone: "",
+            wakalahDate: "",
+            afterWakalahPayment: "",
+            broker: "",
+            issuingAuthority: "",
+          }
+        : {},
     };
     state.records.unshift(newRec);
     if (state.year !== "all" && !newRec.date.startsWith(state.year)) {
@@ -1405,7 +1765,10 @@
     saveJSON(STORAGE_KEY_RECORDS, state.records);
     syncRecordToCloud(newRec);
     showToast("New row added — start typing!");
-    renderPreservingTableScroll(`td.editable-cell[data-inline-edit="${newRec.id}"][data-field="name"]`);
+    const focusSel = isIv
+      ? `td.editable-cell[data-inline-edit="${newRec.id}"][data-extra-col="unn"]`
+      : `td.editable-cell[data-inline-edit="${newRec.id}"][data-field="name"]`;
+    renderPreservingTableScroll(focusSel);
   }
 
   // ==================== ADD COLUMN MODAL ====================
@@ -1421,9 +1784,10 @@
     const sec = getSection(secKey);
     if (!sec) return;
     addColTargetSecKey = sec.key;
-    const nextNum = BUILTIN_DATA_COLS + getExtraCols(sec).length + 1;
+    const baseCount = isIssueVisaSheet(sec) ? ISSUE_VISA_BASE_COLS.length : BUILTIN_DATA_COLS;
+    const nextNum = baseCount + getExtraCols(sec).length + 1;
     newColLabel.value = "";
-    newColLabel.placeholder = `e.g., Mobile, Sponsor, Salary (blank = Column ${nextNum})`;
+    newColLabel.placeholder = `e.g., Mobile, Sponsor, Remarks (blank = Column ${nextNum})`;
     newColType.value = "text";
     newColCount.value = "1";
     addColModal.classList.remove("hidden");
@@ -1441,16 +1805,19 @@
       const sec = getSection(addColTargetSecKey);
       if (!sec) return;
       const extras = getExtraCols(sec);
+      const isIv = isIssueVisaSheet(sec);
+      const baseCount = isIv ? ISSUE_VISA_BASE_COLS.length : BUILTIN_DATA_COLS;
+      const maxExtras = isIv ? 42 : 55;
       const count = Math.max(1, Math.min(20, parseInt(newColCount.value, 10) || 1));
-      if (extras.length + count > 55) {
-        alert("Maximum 64 columns per sheet allowed.");
+      if (extras.length + count > maxExtras) {
+        alert(`Maximum ${baseCount + maxExtras} columns per sheet allowed.`);
         return;
       }
       const baseLabel = newColLabel.value.trim();
       const type = newColType.value || "text";
       const now = Date.now();
       for (let i = 0; i < count; i++) {
-        const colNum = BUILTIN_DATA_COLS + extras.length + 1;
+        const colNum = baseCount + extras.length + 1;
         const label = baseLabel
           ? (count === 1 ? baseLabel : `${baseLabel} ${i + 1}`)
           : `Column ${colNum}`;
@@ -1463,7 +1830,7 @@
       saveJSON(STORAGE_KEY_SECTIONS, state.sections);
       syncWorkspaceToCloud();
       closeAddColModal();
-      showToast(`Added ${count} column${count > 1 ? "s" : ""} (Total: ${BUILTIN_DATA_COLS + extras.length} columns)`);
+      showToast(`Added ${count} column${count > 1 ? "s" : ""} (Total: ${baseCount + extras.length} columns)`);
       render();
       const scrollEl = document.getElementById("excelTableScroll");
       if (scrollEl) scrollEl.scrollLeft = scrollEl.scrollWidth;
@@ -1510,6 +1877,84 @@
 
     const headerAddColBtn2 = document.getElementById("headerAddColBtn2");
     if (headerAddColBtn2) headerAddColBtn2.addEventListener("click", () => openAddColModal(sec.key));
+
+    const editIvBannerBtn = document.getElementById("editIvBannerBtn");
+    if (editIvBannerBtn) {
+      editIvBannerBtn.addEventListener("click", () => {
+        if (isViewerMode()) return;
+        const curTitle = sec.bannerTitle || "VISAs Aljubail Office 5 - تأشيرات مكتب الجبيل 5";
+        const nextTitle = prompt("Edit sheet top banner title:", curTitle);
+        if (nextTitle === null) return;
+        const trimmed = nextTitle.trim().slice(0, 140);
+        if (!trimmed) return;
+        sec.bannerTitle = trimmed;
+        saveJSON(STORAGE_KEY_SECTIONS, state.sections);
+        syncWorkspaceToCloud();
+        showToast("Sheet title updated");
+        renderPreservingTableScroll(null);
+      });
+    }
+
+    document.querySelectorAll("[data-rename-iv-col]").forEach((btn) => {
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        if (isViewerMode()) return;
+        const colKey = btn.dataset.renameIvCol;
+        const curLabel = btn.dataset.curLabel || "";
+        const nextName = prompt("Rename column header:", curLabel);
+        if (nextName === null) return;
+        const trimmed = nextName.trim().slice(0, 60);
+        if (!trimmed || trimmed === curLabel) return;
+        if (!sec.ivLabels || typeof sec.ivLabels !== "object") sec.ivLabels = {};
+        sec.ivLabels[colKey] = trimmed;
+        saveJSON(STORAGE_KEY_SECTIONS, state.sections);
+        syncWorkspaceToCloud();
+        showToast(`Renamed column to "${trimmed}"`);
+        renderPreservingTableScroll(null);
+      });
+    });
+
+    document.querySelectorAll("[data-iv-payment]").forEach((sel) => {
+      sel.addEventListener("change", (e) => {
+        if (isViewerMode()) return;
+        const rec = state.records.find((r) => r.id === sel.dataset.ivPayment);
+        const colKey = sel.dataset.ivCol;
+        if (!rec || !colKey) return;
+        if (!rec.extra || typeof rec.extra !== "object") rec.extra = {};
+        const val = e.target.value;
+        if (val) rec.extra[colKey] = val;
+        else delete rec.extra[colKey];
+        if (colKey === "afterWakalahPayment") {
+          const lower = val.toLowerCase();
+          if (lower.includes("full") || lower.includes("بالكامل")) {
+            rec.paid = Number(rec.cost) || 0;
+          } else if (lower.includes("unpaid") || lower.includes("غير مدفوع")) {
+            rec.paid = 0;
+          }
+        }
+        saveJSON(STORAGE_KEY_RECORDS, state.records);
+        syncRecordToCloud(rec);
+        showToast("Payment updated");
+        renderPreservingTableScroll(null);
+      });
+    });
+
+    document.querySelectorAll("[data-iv-toggle]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        if (isViewerMode()) return;
+        const rec = state.records.find((r) => r.id === btn.dataset.ivToggle);
+        const colKey = btn.dataset.ivCol;
+        if (!rec || !colKey) return;
+        if (!rec.extra || typeof rec.extra !== "object") rec.extra = {};
+        const curVal = rec.extra[colKey];
+        const isNowOn = !(curVal === true || curVal === "1" || curVal === "✓" || String(curVal || "").toLowerCase() === "yes");
+        if (isNowOn) rec.extra[colKey] = "1";
+        else delete rec.extra[colKey];
+        saveJSON(STORAGE_KEY_RECORDS, state.records);
+        syncRecordToCloud(rec);
+        renderPreservingTableScroll(null);
+      });
+    });
 
     document.querySelectorAll("[data-rename-col]").forEach((btn) => {
       btn.addEventListener("click", (e) => {
@@ -1597,6 +2042,23 @@
           })
         );
         const st = calcStats(list);
+        if (isIssueVisaSheet(sec)) {
+          const header = [
+            ...ISSUE_VISA_BASE_COLS.map((c) => getIvColLabel(sec, c)),
+            ...extraCols.map((c) => c.label),
+          ].join("\t");
+          const rows = list.map((r) => {
+            const ex = (r.extra && typeof r.extra === "object") ? r.extra : {};
+            const baseVals = ISSUE_VISA_BASE_COLS.map((c) => {
+              const v = getIvCellValue(r, c);
+              if (c.kind === "tick" || c.kind === "check") return (v === "1" || v === true || v === "✓") ? "✓" : "";
+              return v;
+            });
+            return [...baseVals, ...extraCols.map((c) => (ex[c.id] != null ? ex[c.id] : ""))].join("\t");
+          });
+          copyToClipboard([header, ...rows].join("\n"), `Copied ${sec.label} table (${list.length} rows, ${ISSUE_VISA_BASE_COLS.length + extraCols.length} cols)`);
+          return;
+        }
         const header = [
           "Date", sec.nameLabel, sec.docLabel, sec.typeLabel, "Status",
           `${sec.costLabel} (${cur})`, `Paid (${cur})`, `Due (${cur})`, sec.notesLabel,
@@ -1622,6 +2084,21 @@
       btn.addEventListener("click", () => {
         const rec = state.records.find((r) => r.id === btn.dataset.copyRow);
         if (!rec) return;
+        if (isIssueVisaSheet(sec)) {
+          const ex = (rec.extra && typeof rec.extra === "object") ? rec.extra : {};
+          const lines = ISSUE_VISA_BASE_COLS.map((c) => {
+            const v = getIvCellValue(rec, c);
+            if (c.kind === "tick" || c.kind === "check") {
+              return (v === "1" || v === true || v === "✓") ? `${getIvColLabel(sec, c)}: ✓` : null;
+            }
+            return v != null && String(v).trim() !== "" ? `${getIvColLabel(sec, c)}: ${v}` : null;
+          }).filter(Boolean);
+          extraCols.forEach((c) => {
+            if (ex[c.id] != null && String(ex[c.id]).trim() !== "") lines.push(`${c.label}: ${ex[c.id]}`);
+          });
+          copyToClipboard(lines.join("\n"), `Copied "${rec.name}" details`);
+          return;
+        }
         const due = Math.max(0, (Number(rec.cost) || 0) - (Number(rec.paid) || 0));
         const ex = (rec.extra && typeof rec.extra === "object") ? rec.extra : {};
         const extraLines = extraCols
@@ -1760,15 +2237,24 @@
     const extraWrap = document.getElementById("fExtraColumnsWrap");
     if (extraWrap) {
       const extraCols = getExtraCols(sec);
-      if (!extraCols.length) {
+      const ivExtraBase = isIssueVisaSheet(sec)
+        ? ISSUE_VISA_BASE_COLS.filter((c) => c.storage === "extra").map((c) => ({
+            id: c.key,
+            label: getIvColLabel(sec, c),
+            type: c.kind === "date" ? "date" : (c.kind === "tick" || c.kind === "check") ? "text" : "text",
+            hint: (c.kind === "tick" || c.kind === "check") ? "1 = Checked, blank = Unchecked" : (c.kind === "payment" ? "e.g., Fully Paid - مدفوع بالكامل" : "Optional"),
+          }))
+        : [];
+      const modalExtraFields = [...ivExtraBase, ...extraCols.map((c) => ({ id: c.id, label: c.label, type: c.type || "text", hint: "Optional" }))];
+      if (!modalExtraFields.length) {
         extraWrap.innerHTML = "";
         extraWrap.classList.add("hidden");
       } else {
         const ex = (existingExtra && typeof existingExtra === "object") ? existingExtra : {};
         extraWrap.classList.remove("hidden");
         extraWrap.innerHTML =
-          `<div class="form-section-divider span-2">Extra Columns (${extraCols.length})</div>` +
-          extraCols
+          `<div class="form-section-divider span-2">${isIssueVisaSheet(sec) ? "Issue Visa Columns" : "Extra Columns"} (${modalExtraFields.length})</div>` +
+          modalExtraFields
             .map((col) => {
               const val = ex[col.id] != null ? String(ex[col.id]) : "";
               const inputType = col.type === "number" ? "number" : col.type === "date" ? "date" : "text";
@@ -1776,7 +2262,7 @@
               return `
                 <div class="form-field">
                   <label for="fExtra_${escapeHtml(col.id)}">${escapeHtml(col.label)}</label>
-                  <input type="${inputType}" ${stepAttr} id="fExtra_${escapeHtml(col.id)}" data-modal-extra="${escapeHtml(col.id)}" data-extra-type="${escapeHtml(col.type || "text")}" value="${escapeHtml(val)}" placeholder="Optional" />
+                  <input type="${inputType}" ${stepAttr} id="fExtra_${escapeHtml(col.id)}" data-modal-extra="${escapeHtml(col.id)}" data-extra-type="${escapeHtml(col.type || "text")}" value="${escapeHtml(val)}" placeholder="${escapeHtml(col.hint || "Optional")}" />
                 </div>
               `;
             })
@@ -2019,6 +2505,8 @@
       types: parseCsvList(sTypes.value, ["General", "Other"]),
       statuses: parseCsvList(sStatuses.value, ["Completed", "Processing", "Pending", "Cancelled"]),
       extraColumns: prevSec && Array.isArray(prevSec.extraColumns) ? prevSec.extraColumns : getDefaultExtraColumnsForSection(existingKey || slugify(label)),
+      ...(prevSec && prevSec.bannerTitle ? { bannerTitle: prevSec.bannerTitle } : {}),
+      ...(prevSec && prevSec.ivLabels ? { ivLabels: prevSec.ivLabels } : {}),
     };
 
     if (existingKey) {
@@ -2330,6 +2818,36 @@
       : getYearRecords();
     const cur = state.config.currency || "SAR";
     const targetSec = sectionKey ? getSection(sectionKey) : null;
+    if (targetSec && isIssueVisaSheet(targetSec)) {
+      const ivExtras = getExtraCols(targetSec);
+      const headers = [
+        ...ISSUE_VISA_BASE_COLS.map((c) => getIvColLabel(targetSec, c)),
+        ...ivExtras.map((c) => c.label),
+      ];
+      const rows = list.map((r) => {
+        const ex = (r.extra && typeof r.extra === "object") ? r.extra : {};
+        const baseVals = ISSUE_VISA_BASE_COLS.map((c) => {
+          const v = getIvCellValue(r, c);
+          if (c.kind === "tick" || c.kind === "check") return (v === "1" || v === true || v === "✓") ? "Yes" : "";
+          return v;
+        });
+        return [...baseVals, ...ivExtras.map((c) => (ex[c.id] != null ? ex[c.id] : ""))]
+          .map(csvCell)
+          .join(",");
+      });
+      const csvContent = "\uFEFF" + [headers.map(csvCell).join(","), ...rows].join("\r\n");
+      const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `ZF_Issue_Visa_${todayISO()}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      showToast("Exported Issue Visa Excel CSV file");
+      return;
+    }
     let exportExtraCols = [];
     if (targetSec) {
       exportExtraCols = getExtraCols(targetSec);
@@ -3028,7 +3546,7 @@
   const installAppBtn = document.getElementById("installAppBtn");
 
   if ("serviceWorker" in navigator && window.location.protocol.startsWith("http")) {
-    navigator.serviceWorker.register("./sw.js?v=15").catch(() => {});
+    navigator.serviceWorker.register("./sw.js?v=16").catch(() => {});
   }
 
   window.addEventListener("beforeinstallprompt", (e) => {
