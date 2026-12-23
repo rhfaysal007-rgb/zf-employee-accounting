@@ -1,6 +1,6 @@
 {
-  "version": "2.4.0",
+  "version": "2.5.0",
   "releasedAt": "2026-12-23",
-  "title": "Dedicated Isolated Database (zf-employee-accounting)",
-  "notes": "Switched to a completely separate Firebase project & Firestore database (zf-employee-accounting) synced exclusively with rh.faysal007@gmail.com — zero overlap with zf-accounting."
+  "title": "Add Column & Row Controls + 21 Columns on Visa Page",
+  "notes": "Added + Add Row, + Add Column, inline header renaming, and Tab cell navigation across all accounting pages, with 21 editable columns (A–U) pre-configured on the Visa page and full cloud sync."
 }

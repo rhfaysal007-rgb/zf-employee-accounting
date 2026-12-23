@@ -24,7 +24,7 @@ rules_version = '2';
 //
 // Collection: /users/{userId}/records/{recordId}
 // Document ID: recordId (must match the document's `id` field)
-// Fields (all required on create and update; no extraneous fields allowed):
+// Fields (no extraneous fields allowed):
 //   - id: string (required, immutable on update, == recordId, 1..120 chars)
 //   - section: string (required, 1..80 chars)
 //   - date: string (required, 0..20 chars)
@@ -35,6 +35,7 @@ rules_version = '2';
 //   - cost: number (required, int or float, 0..1000000000000)
 //   - paid: number (required, int or float, 0..1000000000000)
 //   - notes: string (required, 0..1000 chars)
+//   - extra: map (optional, max 60 keys) - dynamic custom column values per record
 //   - updatedAt: timestamp (required)
 //
 // ===============================================================
@@ -133,6 +134,7 @@ service cloud.firestore {
           'cost',
           'paid',
           'notes',
+          'extra',
           'updatedAt'
         ])
         && hasRequiredFields(data, [
@@ -159,6 +161,7 @@ service cloud.firestore {
         && isNonNegativeNumber(data.cost)
         && isNonNegativeNumber(data.paid)
         && isStringInRange(data.notes, 0, 1000)
+        && (!('extra' in data) || (data.extra is map && data.extra.size() <= 60))
         && data.updatedAt is timestamp;
     }
 

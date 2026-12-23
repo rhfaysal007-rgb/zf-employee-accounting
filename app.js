@@ -3,14 +3,14 @@
   "use strict";
 
   // Self-heal if CDN/browser served a stale cached index.html alongside the updated app.js
-  if (!document.getElementById("sectionForm") || !document.getElementById("sidebarNav") || !document.getElementById("shareModal") || !document.getElementById("notifBtn") || !document.getElementById("authOverlay") || !document.getElementById("importModal")) {
-    if (window.location.protocol.startsWith("http") && !window.location.search.includes("v=14")) {
-      window.location.replace(window.location.pathname + "?v=14" + window.location.hash);
+  if (!document.getElementById("sectionForm") || !document.getElementById("sidebarNav") || !document.getElementById("shareModal") || !document.getElementById("notifBtn") || !document.getElementById("authOverlay") || !document.getElementById("importModal") || !document.getElementById("addColModal")) {
+    if (window.location.protocol.startsWith("http") && !window.location.search.includes("v=15")) {
+      window.location.replace(window.location.pathname + "?v=15" + window.location.hash);
     }
     return;
   }
 
-  const CURRENT_APP_VERSION  = "2.4.0";
+  const CURRENT_APP_VERSION  = "2.5.0";
   const STORAGE_KEY_RECORDS  = "zf_employee_accounting_v1";
   const STORAGE_KEY_SECTIONS = "zf_employee_accounting_sections_v2";
   const STORAGE_KEY_CONFIG   = "zf_employee_accounting_config_v2";
@@ -53,6 +53,42 @@
     };
   }
 
+  const BUILTIN_DATA_COLS = 9;
+  const DEFAULT_TOTAL_DATA_COLS = 21;
+
+  function getDefaultExtraColumns() {
+    const cols = [];
+    for (let n = BUILTIN_DATA_COLS + 1; n <= DEFAULT_TOTAL_DATA_COLS; n++) {
+      cols.push({ id: "col_" + n, label: "Column " + n, type: "text" });
+    }
+    return cols;
+  }
+
+  function colIndexToLetter(index) {
+    let n = index;
+    let out = "";
+    while (n >= 0) {
+      out = String.fromCharCode((n % 26) + 65) + out;
+      n = Math.floor(n / 26) - 1;
+    }
+    return out;
+  }
+
+  function getDefaultExtraColumnsForSection(secKey) {
+    if (secKey === "visa") {
+      return getDefaultExtraColumns();
+    }
+    return [];
+  }
+
+  function getExtraCols(sec) {
+    if (!sec) return [];
+    if (!Array.isArray(sec.extraColumns)) {
+      sec.extraColumns = getDefaultExtraColumnsForSection(sec.key);
+    }
+    return sec.extraColumns;
+  }
+
   function getDefaultSections() {
     return [
       {
@@ -70,6 +106,7 @@
         notesLabel: "Notes",
         types: ["Kafala Transfer", "Branch Transfer", "Sponsor Change", "Iqama Transfer", "Other"],
         statuses: ["Completed", "In Progress", "Pending", "Cancelled"],
+        extraColumns: [],
       },
       {
         key: "visa",
@@ -86,6 +123,7 @@
         notesLabel: "Expiry / Notes",
         types: ["Work Visa", "Visa Renewal", "Exit / Re-Entry", "Final Exit", "Family Visit"],
         statuses: ["Approved", "Processing", "Pending", "Expired"],
+        extraColumns: getDefaultExtraColumns(),
       },
       {
         key: "issue-visa",
@@ -102,6 +140,7 @@
         notesLabel: "Notes",
         types: ["Driver - BD", "Technician - IN", "Cleaner - PK", "Helper - BD", "Electrician - NP", "Sales - EG", "Other"],
         statuses: ["Issued", "Processing", "Pending", "Rejected"],
+        extraColumns: [],
       },
       {
         key: "new-worker",
@@ -118,6 +157,7 @@
         notesLabel: "Notes",
         types: ["Driver", "Technician", "General Worker", "Cleaner", "Electrician", "Supervisor", "Office Staff"],
         statuses: ["Active", "Onboarding", "Pending", "Left"],
+        extraColumns: [],
       },
     ];
   }
@@ -320,10 +360,10 @@
         writer.close();
         const buf = await new Response(cs.readable).arrayBuffer();
         const token = bytesToBase64Url(new Uint8Array(buf));
-        return `${baseUrl}?v=14#vz=${token}`;
+        return `${baseUrl}?v=15#vz=${token}`;
       } catch (_) {}
     }
-    return `${baseUrl}?v=14#view=${bytesToBase64Url(jsonBytes)}`;
+    return `${baseUrl}?v=15#view=${bytesToBase64Url(jsonBytes)}`;
   }
 
   async function tryLoadSharedViewerHash() {
@@ -390,6 +430,21 @@
     state.sections = getDefaultSections();
     saveJSON(STORAGE_KEY_SECTIONS, state.sections);
   }
+  function ensureAllSectionsHaveColumns(syncCloud) {
+    let changed = false;
+    state.sections.forEach((sec) => {
+      if (!Array.isArray(sec.extraColumns)) {
+        sec.extraColumns = getDefaultExtraColumnsForSection(sec.key);
+        changed = true;
+      }
+    });
+    if (changed) {
+      saveJSON(STORAGE_KEY_SECTIONS, state.sections);
+      if (syncCloud) syncWorkspaceToCloud();
+    }
+    return changed;
+  }
+  ensureAllSectionsHaveColumns(false);
   if (!Array.isArray(state.records)) {
     state.records = getDefaultRecords();
     saveJSON(STORAGE_KEY_RECORDS, state.records);
@@ -917,23 +972,32 @@
     tip.style.top = y + "px";
   }
 
-  // ==================== DETAIL VIEW (WITH INLINE EXCEL CELL EDITING) ====================
+  // ==================== DETAIL VIEW (WITH INLINE EXCEL CELL EDITING & DYNAMIC COLUMNS/ROWS) ====================
   function renderDetailHTML(sec) {
+    const extraCols = getExtraCols(sec);
+    const totalDataCols = BUILTIN_DATA_COLS + extraCols.length;
     const sectionAll = getYearRecords().filter((r) => r.section === sec.key);
     const fullStats = calcStats(sectionAll);
     const cur = state.config.currency || "SAR";
+    const ro = isViewerMode();
 
     const q = state.search.trim().toLowerCase();
     let filtered = sectionAll.filter((r) => {
       if (state.statusFilter !== "all" && r.status !== state.statusFilter) return false;
       if (!q) return true;
-      return (
+      if (
         (r.name || "").toLowerCase().includes(q) ||
         (r.docNo || "").toLowerCase().includes(q) ||
         (r.type || "").toLowerCase().includes(q) ||
         (r.notes || "").toLowerCase().includes(q) ||
         (r.date || "").toLowerCase().includes(q)
-      );
+      ) {
+        return true;
+      }
+      if (r.extra && typeof r.extra === "object") {
+        return Object.values(r.extra).some((v) => String(v == null ? "" : v).toLowerCase().includes(q));
+      }
+      return false;
     });
 
     filtered = sortRecords(filtered);
@@ -941,12 +1005,21 @@
     const sortArrow = (field) =>
       state.sortField === field ? (state.sortDir === "asc" ? " ▲" : " ▼") : "";
 
+    const totalHeaderCols = totalDataCols + 1; // +1 for Actions
+    const letterCells = [];
+    for (let i = 0; i < totalHeaderCols; i++) {
+      letterCells.push(`<th>${colIndexToLetter(i)}</th>`);
+    }
+
+    const builtinRenameBtn = (prop, currentLbl) =>
+      ro ? "" : `<span class="col-th-tools"><button type="button" class="col-mini-btn" data-rename-builtin="${prop}" data-cur-label="${escapeHtml(currentLbl)}" title="Rename column">✎</button></span>`;
+
     return `
       <section class="card detail-banner">
         <div>
           <div class="banner-hero-label">${escapeHtml(sec.kpiLabel || ("Total " + sec.label))} (${escapeHtml(cur)})</div>
           <div class="banner-hero-value">${fmtMoney(fullStats.cost)}</div>
-          <div class="banner-hero-sub">${fullStats.count} Records • ${fullStats.paidPct.toFixed(0)}% Settled</div>
+          <div class="banner-hero-sub">${fullStats.count} Records • ${fullStats.paidPct.toFixed(0)}% Settled • ${totalDataCols} Columns</div>
         </div>
         <div class="banner-stats">
           <div class="banner-box paid">
@@ -966,15 +1039,18 @@
 
       <section class="card">
         <div class="card-header">
-          <h2 class="card-title">${escapeHtml(sec.trackerTitle || (sec.label + " Tracker"))}</h2>
-          <span class="card-hint">${isViewerMode() ? "👁 Read-Only Mode — You can view, search, filter, copy & export" : "💡 Click any cell directly to edit like Excel — auto-saves immediately!"}</span>
+          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+            <h2 class="card-title">${escapeHtml(sec.trackerTitle || (sec.label + " Tracker"))}</h2>
+            <span class="col-count-badge">${totalDataCols} Columns (${colIndexToLetter(0)}–${colIndexToLetter(totalDataCols - 1)})</span>
+          </div>
+          <span class="card-hint">${ro ? "👁 Read-Only Mode — You can view, search, filter, copy & export" : "💡 Click any cell to edit • Tab moves to next column • Click ✎ on headers to rename!"}</span>
         </div>
 
         <div class="tracker-toolbar">
           <div class="toolbar-left">
             <div class="search-box">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-              <input type="text" id="tableSearch" value="${escapeHtml(state.search)}" placeholder="Search name, ID, category, notes..." />
+              <input type="text" id="tableSearch" value="${escapeHtml(state.search)}" placeholder="Search across all ${totalDataCols} columns..." />
             </div>
             <select id="statusFilterSelect" class="filter-select" aria-label="Filter by status">
               <option value="all" ${state.statusFilter === "all" ? "selected" : ""}>All Statuses</option>
@@ -984,137 +1060,166 @@
             </select>
           </div>
           <div class="toolbar-right">
-            ${isViewerMode() ? "" : `<button id="sheetImportBtn" class="btn btn-secondary btn-sm">📥 Import Excel / PDF</button>`}
-            ${isViewerMode() ? "" : `<button id="customizeColsBtn" class="btn btn-secondary btn-sm">⚙ Edit Columns</button>`}
+            ${ro ? "" : `<button id="sheetAddRowBtn" class="btn btn-sheet-quick btn-sm" title="Insert a new blank row directly into the sheet">+ Add Row</button>`}
+            ${ro ? "" : `<button id="sheetAddColBtn" class="btn btn-sheet-quick btn-sm" title="Add 1 or more new columns to this sheet">+ Add Column</button>`}
+            ${ro ? "" : `<button id="sheetImportBtn" class="btn btn-secondary btn-sm">📥 Import Excel / PDF</button>`}
+            ${ro ? "" : `<button id="customizeColsBtn" class="btn btn-secondary btn-sm">⚙ Sheet Settings</button>`}
             <button id="copySectionTableBtn" class="btn btn-secondary btn-sm">📋 Copy Table</button>
             <button id="exportSectionCsvBtn" class="btn btn-secondary btn-sm">Export CSV</button>
             <button id="printSheetBtn" class="btn btn-secondary btn-sm">Print / PDF</button>
-            ${isViewerMode() ? "" : `<button id="sheetAddBtn" class="btn btn-primary btn-sm">+ Add ${escapeHtml(sec.label)}</button>`}
+            ${ro ? "" : `<button id="sheetAddBtn" class="btn btn-primary btn-sm">+ Add ${escapeHtml(sec.label)}</button>`}
           </div>
         </div>
 
-        <div class="table-scroll">
-          ${
-            filtered.length === 0
-              ? `
-              <div class="empty-state">
-                <strong>No records found in ${escapeHtml(sec.label)}</strong>
-                ${isViewerMode() ? `<p>Try clearing your search or status filter.</p>` : `<p>Click "+ Add ${escapeHtml(sec.label)}" to add your first entry.</p><button class="btn btn-primary btn-sm" id="emptyAddBtn">+ Add ${escapeHtml(sec.label)} Entry</button>`}
-              </div>
-            `
-              : `
-              <table class="excel-table">
-                <thead>
-                  <tr class="excel-col-letters">
-                    <th class="excel-corner"></th>
-                    <th>A</th>
-                    <th>B</th>
-                    <th>C</th>
-                    <th>D</th>
-                    <th>E</th>
-                    <th>F</th>
-                    <th>G</th>
-                    <th>H</th>
-                    <th>I</th>
-                    <th>J</th>
-                  </tr>
-                  <tr>
-                    <th class="row-num-col">#</th>
-                    <th class="sortable" data-sort="date">Date${sortArrow("date")}</th>
-                    <th class="sortable" data-sort="name">${escapeHtml(sec.nameLabel || "Name")}${sortArrow("name")}</th>
-                    <th>${escapeHtml(sec.docLabel || "ID / Ref")}</th>
-                    <th class="sortable" data-sort="type">${escapeHtml(sec.typeLabel || "Category")}${sortArrow("type")}</th>
-                    <th class="center sortable" data-sort="status">Status${sortArrow("status")}</th>
-                    <th class="num sortable" data-sort="cost">${escapeHtml(sec.costLabel || "Total")}${sortArrow("cost")}</th>
-                    <th class="num sortable" data-sort="paid">Paid${sortArrow("paid")}</th>
-                    <th class="num sortable" data-sort="due">Due${sortArrow("due")}</th>
-                    <th>${escapeHtml(sec.notesLabel || "Notes")}</th>
-                    <th class="center">${isViewerMode() ? "Copy" : "Actions"}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  ${filtered
-                    .map((r, rowIdx) => {
-                      const due = Math.max(0, (Number(r.cost) || 0) - (Number(r.paid) || 0));
-                      const stClass = statusBadgeClass(r.status, sec);
-                      const statusOpts = sec.statuses.includes(r.status) ? sec.statuses : [r.status, ...sec.statuses];
-                      const ro = isViewerMode();
-                      const edCls = ro ? "" : " editable-cell";
-                      return `
-                        <tr>
-                          <td class="excel-row-num">${rowIdx + 1}</td>
-                          <td class="cell-muted${edCls}" ${ro ? "" : `data-inline-edit="${r.id}" data-field="date" data-kind="date"`}>${escapeHtml(r.date || "")}</td>
-                          <td class="cell-strong${edCls}" ${ro ? "" : `data-inline-edit="${r.id}" data-field="name" data-kind="text"`}>${escapeHtml(r.name)}</td>
-                          <td class="cell-muted${edCls}" ${ro ? "" : `data-inline-edit="${r.id}" data-field="docNo" data-kind="text"`}>${escapeHtml(r.docNo || "—")}</td>
-                          <td class="${edCls.trim()}" ${ro ? "" : `data-inline-edit="${r.id}" data-field="type" data-kind="type"`}>${escapeHtml(r.type || "—")}</td>
-                          <td class="center">
-                            ${
-                              ro
-                                ? `<span class="status-pill ${stClass}">${escapeHtml(r.status || "")}</span>`
-                                : `<select class="status-select ${stClass}" data-inline-status="${r.id}" aria-label="Change status">
-                                    ${statusOpts
-                                      .map((st) => `<option value="${escapeHtml(st)}" ${r.status === st ? "selected" : ""}>${escapeHtml(st)}</option>`)
-                                      .join("")}
-                                   </select>`
-                            }
-                          </td>
-                          <td class="num cell-strong${edCls}" ${ro ? "" : `data-inline-edit="${r.id}" data-field="cost" data-kind="number"`}>${fmtMoney(r.cost)}</td>
-                          <td class="num cell-green${edCls}" ${ro ? "" : `data-inline-edit="${r.id}" data-field="paid" data-kind="number"`}>${fmtMoney(r.paid)}</td>
-                          <td class="num ${due > 0 ? "cell-red" : "cell-zero"}">${fmtMoney(due)}</td>
-                          <td class="cell-muted${edCls}" ${ro ? "" : `data-inline-edit="${r.id}" data-field="notes" data-kind="text"`}>${escapeHtml(r.notes || "")}</td>
-                          <td class="center">
-                            <div class="row-actions">
-                              <button class="row-btn copy" data-copy-row="${r.id}" title="Copy row details">📋${ro ? " Copy" : ""}</button>
-                              ${ro ? "" : (due > 0 ? `<button class="row-btn pay" data-pay-full="${r.id}" title="Mark fully paid">✓ Paid</button>` : "")}
-                              ${ro ? "" : `<button class="row-btn" data-edit="${r.id}" title="Edit in form">✎</button>`}
-                              ${ro ? "" : `<button class="row-btn del" data-delete="${r.id}" title="Delete row">🗑</button>`}
-                            </div>
-                          </td>
-                        </tr>
-                      `;
+        <div class="table-scroll" id="excelTableScroll">
+          <table class="excel-table">
+            <thead>
+              <tr class="excel-col-letters">
+                <th class="excel-corner">#</th>
+                ${letterCells.join("")}
+                ${ro ? "" : `<th class="excel-add-col-th" id="headerQuickAddCol" title="Add a new column">+</th>`}
+              </tr>
+              <tr>
+                <th class="row-num-col">#</th>
+                <th class="sortable" data-sort="date">Date${sortArrow("date")}</th>
+                <th class="sortable" data-sort="name"><span class="col-th-inner"><span>${escapeHtml(sec.nameLabel || "Name")}${sortArrow("name")}</span>${builtinRenameBtn("nameLabel", sec.nameLabel || "Name")}</span></th>
+                <th><span class="col-th-inner"><span>${escapeHtml(sec.docLabel || "ID / Ref")}</span>${builtinRenameBtn("docLabel", sec.docLabel || "ID / Ref")}</span></th>
+                <th class="sortable" data-sort="type"><span class="col-th-inner"><span>${escapeHtml(sec.typeLabel || "Category")}${sortArrow("type")}</span>${builtinRenameBtn("typeLabel", sec.typeLabel || "Category")}</span></th>
+                <th class="center sortable" data-sort="status">Status${sortArrow("status")}</th>
+                <th class="num sortable" data-sort="cost"><span class="col-th-inner"><span>${escapeHtml(sec.costLabel || "Total")}${sortArrow("cost")}</span>${builtinRenameBtn("costLabel", sec.costLabel || "Total")}</span></th>
+                <th class="num sortable" data-sort="paid">Paid${sortArrow("paid")}</th>
+                <th class="num sortable" data-sort="due">Due${sortArrow("due")}</th>
+                <th><span class="col-th-inner"><span>${escapeHtml(sec.notesLabel || "Notes")}</span>${builtinRenameBtn("notesLabel", sec.notesLabel || "Notes")}</span></th>
+                ${extraCols
+                  .map((col) => {
+                    const sortKey = "extra:" + col.id;
+                    const isNum = col.type === "number";
+                    return `
+                      <th class="extra-col-th sortable${isNum ? " num" : ""}" data-sort="${escapeHtml(sortKey)}">
+                        <span class="col-th-inner">
+                          <span>${escapeHtml(col.label)}${sortArrow(sortKey)}</span>
+                          ${
+                            ro
+                              ? ""
+                              : `<span class="col-th-tools">
+                                   <button type="button" class="col-mini-btn" data-rename-col="${escapeHtml(col.id)}" title="Rename column">✎</button>
+                                   <button type="button" class="col-mini-btn del" data-del-col="${escapeHtml(col.id)}" title="Delete column">×</button>
+                                 </span>`
+                          }
+                        </span>
+                      </th>
+                    `;
+                  })
+                  .join("")}
+                <th class="center">${ro ? "Copy" : "Actions"}</th>
+                ${ro ? "" : `<th class="center" style="width:44px;min-width:44px;padding:6px;"><button type="button" class="row-btn" id="headerAddColBtn2" title="Add new column">+</button></th>`}
+              </tr>
+            </thead>
+            <tbody>
+              ${filtered
+                .map((r, rowIdx) => {
+                  const due = Math.max(0, (Number(r.cost) || 0) - (Number(r.paid) || 0));
+                  const stClass = statusBadgeClass(r.status, sec);
+                  const statusOpts = sec.statuses.includes(r.status) ? sec.statuses : [r.status, ...sec.statuses];
+                  const edCls = ro ? "" : " editable-cell";
+                  const extraMap = (r.extra && typeof r.extra === "object") ? r.extra : {};
+                  const extraTds = extraCols
+                    .map((col) => {
+                      const rawVal = extraMap[col.id];
+                      const isNum = col.type === "number";
+                      const displayVal = rawVal != null && rawVal !== ""
+                        ? (isNum ? Number(rawVal).toLocaleString("en-US", { maximumFractionDigits: 2 }) : escapeHtml(String(rawVal)))
+                        : "";
+                      return `<td class="extra-col-td${isNum ? " num" : ""}${edCls}" ${ro ? "" : `data-inline-edit="${r.id}" data-extra-col="${escapeHtml(col.id)}" data-kind="${escapeHtml(col.type || "text")}"`}>${displayVal}</td>`;
                     })
-                    .join("")}
-                  ${
-                    isViewerMode()
-                      ? ""
-                      : [0, 1, 2]
-                          .map((offset) => `
-                            <tr class="excel-blank-row" data-quick-add-row="1" title="Click to add a new employee entry">
-                              <td class="excel-row-num">${filtered.length + offset + 1}</td>
-                              <td></td>
-                              <td>${offset === 0 ? "+ Click to add new row..." : ""}</td>
-                              <td></td>
-                              <td></td>
-                              <td></td>
-                              <td></td>
-                              <td></td>
-                              <td></td>
-                              <td></td>
-                              <td></td>
-                            </tr>
-                          `)
-                          .join("")
-                  }
-                </tbody>
-                <tfoot>
-                  <tr>
-                    <td class="center">Σ</td>
-                    <td>Total</td>
-                    <td>${shownStats.count} Entries</td>
-                    <td></td>
-                    <td></td>
-                    <td></td>
-                    <td class="num">${fmtMoney(shownStats.cost)}</td>
-                    <td class="num cell-green">${fmtMoney(shownStats.paid)}</td>
-                    <td class="num ${shownStats.due > 0 ? "cell-red" : "cell-zero"}">${fmtMoney(shownStats.due)}</td>
-                    <td colspan="2" class="num">
-                      <button class="open-sheet-btn" data-jump="home">← Back to Home</button>
-                    </td>
-                  </tr>
-                </tfoot>
-              </table>
-            `
-          }
+                    .join("");
+                  return `
+                    <tr>
+                      <td class="excel-row-num">${rowIdx + 1}</td>
+                      <td class="cell-muted${edCls}" ${ro ? "" : `data-inline-edit="${r.id}" data-field="date" data-kind="date"`}>${escapeHtml(r.date || "")}</td>
+                      <td class="cell-strong${edCls}" ${ro ? "" : `data-inline-edit="${r.id}" data-field="name" data-kind="text"`}>${escapeHtml(r.name)}</td>
+                      <td class="cell-muted${edCls}" ${ro ? "" : `data-inline-edit="${r.id}" data-field="docNo" data-kind="text"`}>${escapeHtml(r.docNo || "")}</td>
+                      <td class="${edCls.trim()}" ${ro ? "" : `data-inline-edit="${r.id}" data-field="type" data-kind="type"`}>${escapeHtml(r.type || "")}</td>
+                      <td class="center">
+                        ${
+                          ro
+                            ? `<span class="status-pill ${stClass}">${escapeHtml(r.status || "")}</span>`
+                            : `<select class="status-select ${stClass}" data-inline-status="${r.id}" aria-label="Change status">
+                                ${statusOpts
+                                  .map((st) => `<option value="${escapeHtml(st)}" ${r.status === st ? "selected" : ""}>${escapeHtml(st)}</option>`)
+                                  .join("")}
+                               </select>`
+                        }
+                      </td>
+                      <td class="num cell-strong${edCls}" ${ro ? "" : `data-inline-edit="${r.id}" data-field="cost" data-kind="number"`}>${fmtMoney(r.cost)}</td>
+                      <td class="num cell-green${edCls}" ${ro ? "" : `data-inline-edit="${r.id}" data-field="paid" data-kind="number"`}>${fmtMoney(r.paid)}</td>
+                      <td class="num ${due > 0 ? "cell-red" : "cell-zero"}">${fmtMoney(due)}</td>
+                      <td class="cell-muted${edCls}" ${ro ? "" : `data-inline-edit="${r.id}" data-field="notes" data-kind="text"`}>${escapeHtml(r.notes || "")}</td>
+                      ${extraTds}
+                      <td class="center">
+                        <div class="row-actions">
+                          <button class="row-btn copy" data-copy-row="${r.id}" title="Copy row details">📋${ro ? " Copy" : ""}</button>
+                          ${ro ? "" : (due > 0 ? `<button class="row-btn pay" data-pay-full="${r.id}" title="Mark fully paid">✓ Paid</button>` : "")}
+                          ${ro ? "" : `<button class="row-btn" data-edit="${r.id}" title="Edit in form">✎</button>`}
+                          ${ro ? "" : `<button class="row-btn del" data-delete="${r.id}" title="Delete row">🗑</button>`}
+                        </div>
+                      </td>
+                      ${ro ? "" : `<td></td>`}
+                    </tr>
+                  `;
+                })
+                .join("")}
+              ${
+                ro
+                  ? (filtered.length === 0
+                      ? `<tr><td colspan="${totalHeaderCols + 1}" class="center cell-muted" style="padding:24px;">No records found in ${escapeHtml(sec.label)}.</td></tr>`
+                      : "")
+                  : [0, 1, 2]
+                      .map((offset) => `
+                        <tr class="excel-blank-row" data-quick-add-row="1" title="Click to add a new row directly into the sheet">
+                          <td class="excel-row-num">${filtered.length + offset + 1}</td>
+                          <td></td>
+                          <td>${offset === 0 ? "+ Click to add new row..." : ""}</td>
+                          <td></td>
+                          <td></td>
+                          <td></td>
+                          <td></td>
+                          <td></td>
+                          <td></td>
+                          <td></td>
+                          ${extraCols.map(() => `<td></td>`).join("")}
+                          <td></td>
+                          <td></td>
+                        </tr>
+                      `)
+                      .join("")
+              }
+            </tbody>
+            <tfoot>
+              <tr>
+                <td class="center excel-foot-sticky">Σ</td>
+                <td>Total</td>
+                <td>${shownStats.count} Rows</td>
+                <td></td>
+                <td></td>
+                <td></td>
+                <td class="num">${fmtMoney(shownStats.cost)}</td>
+                <td class="num cell-green">${fmtMoney(shownStats.paid)}</td>
+                <td class="num ${shownStats.due > 0 ? "cell-red" : "cell-zero"}">${fmtMoney(shownStats.due)}</td>
+                <td></td>
+                ${extraCols
+                  .map((col) => {
+                    if (col.type !== "number") return `<td></td>`;
+                    const sum = filtered.reduce((acc, r) => acc + (Number(r.extra && r.extra[col.id]) || 0), 0);
+                    return `<td class="num">${sum.toLocaleString("en-US", { maximumFractionDigits: 2 })}</td>`;
+                  })
+                  .join("")}
+                <td colspan="${ro ? 1 : 2}" class="num">
+                  <button class="open-sheet-btn" data-jump="home">← Home</button>
+                </td>
+              </tr>
+            </tfoot>
+          </table>
         </div>
       </section>
     `;
@@ -1129,20 +1234,49 @@
       if (state.sortField === "cost" || state.sortField === "paid") {
         return ((Number(a[state.sortField]) || 0) - (Number(b[state.sortField]) || 0)) * dir;
       }
+      if (String(state.sortField || "").startsWith("extra:")) {
+        const colId = state.sortField.slice(6);
+        const va = (a.extra && a.extra[colId]) ?? "";
+        const vb = (b.extra && b.extra[colId]) ?? "";
+        const na = Number(va);
+        const nb = Number(vb);
+        if (va !== "" && vb !== "" && !Number.isNaN(na) && !Number.isNaN(nb)) {
+          return (na - nb) * dir;
+        }
+        return String(va).toLowerCase().localeCompare(String(vb).toLowerCase()) * dir;
+      }
       return String(a[state.sortField] || "").toLowerCase().localeCompare(String(b[state.sortField] || "").toLowerCase()) * dir;
     });
+  }
+
+  function renderPreservingTableScroll(focusSelector) {
+    const scrollEl = document.getElementById("excelTableScroll");
+    const prevLeft = scrollEl ? scrollEl.scrollLeft : 0;
+    render();
+    const nextScrollEl = document.getElementById("excelTableScroll");
+    if (nextScrollEl) nextScrollEl.scrollLeft = prevLeft;
+    if (focusSelector) {
+      const nextTd = document.querySelector(focusSelector);
+      if (nextTd) {
+        const sec = getSection(state.view);
+        if (sec) startInlineCellEdit(nextTd, sec);
+      }
+    }
   }
 
   function startInlineCellEdit(td, sec) {
     if (isViewerMode()) return;
     if (td.querySelector("input, select")) return;
     const recId = td.dataset.inlineEdit;
-    const field = td.dataset.field;
-    const kind = td.dataset.kind;
+    const field = td.dataset.field || "";
+    const extraColId = td.dataset.extraCol || "";
+    const kind = td.dataset.kind || "text";
     const rec = state.records.find((r) => r.id === recId);
     if (!rec) return;
 
-    const currentVal = rec[field] ?? "";
+    const currentVal = extraColId
+      ? ((rec.extra && rec.extra[extraColId] != null) ? rec.extra[extraColId] : "")
+      : (rec[field] ?? "");
     let editor;
 
     if (kind === "type") {
@@ -1164,7 +1298,7 @@
       editor.type = kind === "number" ? "number" : kind === "date" ? "date" : "text";
       editor.className = "inline-input" + (kind === "number" ? " num-input" : "");
       if (kind === "number") {
-        editor.min = "0";
+        if (!extraColId) editor.min = "0";
         editor.step = "any";
       }
       editor.value = currentVal;
@@ -1176,41 +1310,174 @@
     if (editor.select) editor.select();
 
     let committed = false;
-    const commit = () => {
+    const commit = (tabDir) => {
       if (committed) return;
       committed = true;
+
+      let nextSelector = null;
+      if (tabDir) {
+        const rowTds = Array.from(td.parentElement.querySelectorAll("td.editable-cell"));
+        const curIdx = rowTds.indexOf(td);
+        const targetTd = rowTds[curIdx + tabDir];
+        if (targetTd) {
+          if (targetTd.dataset.extraCol) {
+            nextSelector = `td.editable-cell[data-inline-edit="${recId}"][data-extra-col="${targetTd.dataset.extraCol}"]`;
+          } else if (targetTd.dataset.field) {
+            nextSelector = `td.editable-cell[data-inline-edit="${recId}"][data-field="${targetTd.dataset.field}"]`;
+          }
+        }
+      }
+
       let newVal = editor.value;
       if (kind === "number") {
-        newVal = Math.max(0, Number(newVal) || 0);
+        if (extraColId && String(newVal).trim() === "") {
+          newVal = "";
+        } else {
+          const parsed = Number(newVal) || 0;
+          newVal = extraColId ? parsed : Math.max(0, parsed);
+        }
       } else {
         newVal = newVal.trim();
         if (field === "name" && !newVal) {
-          render();
+          renderPreservingTableScroll(nextSelector);
           return;
         }
       }
-      if (rec[field] !== newVal) {
+
+      if (extraColId) {
+        if (!rec.extra || typeof rec.extra !== "object") rec.extra = {};
+        const prevVal = rec.extra[extraColId] ?? "";
+        if (prevVal !== newVal) {
+          if (newVal === "") delete rec.extra[extraColId];
+          else rec.extra[extraColId] = newVal;
+          saveJSON(STORAGE_KEY_RECORDS, state.records);
+          syncRecordToCloud(rec);
+          showToast("Saved");
+        }
+      } else if (rec[field] !== newVal) {
         rec[field] = newVal;
         saveJSON(STORAGE_KEY_RECORDS, state.records);
         syncRecordToCloud(rec);
         showToast("Saved");
       }
-      render();
+      renderPreservingTableScroll(nextSelector);
     };
 
-    editor.addEventListener("blur", commit);
+    editor.addEventListener("blur", () => commit(0));
     editor.addEventListener("keydown", (e) => {
       if (e.key === "Enter") {
         e.preventDefault();
-        commit();
+        commit(0);
+      } else if (e.key === "Tab") {
+        e.preventDefault();
+        commit(e.shiftKey ? -1 : 1);
       } else if (e.key === "Escape") {
         committed = true;
-        render();
+        renderPreservingTableScroll(null);
       }
     });
   }
 
+  function addQuickBlankRow(sec) {
+    if (isViewerMode() || !sec) return;
+    const countInSec = state.records.filter((r) => r.section === sec.key).length;
+    const newRec = {
+      id: "rec-" + Date.now() + "-" + Math.random().toString(36).slice(2, 6),
+      section: sec.key,
+      date: todayISO(),
+      name: `New Row ${countInSec + 1}`,
+      docNo: "",
+      type: (sec.types && sec.types[0]) || "",
+      status: (sec.statuses && sec.statuses[0]) || "Pending",
+      cost: 0,
+      paid: 0,
+      notes: "",
+      extra: {},
+    };
+    state.records.unshift(newRec);
+    if (state.year !== "all" && !newRec.date.startsWith(state.year)) {
+      state.year = "all";
+      const yrSel = document.getElementById("yearFilter");
+      if (yrSel) yrSel.value = "all";
+    }
+    if (state.statusFilter !== "all") state.statusFilter = "all";
+    if (state.search) state.search = "";
+    saveJSON(STORAGE_KEY_RECORDS, state.records);
+    syncRecordToCloud(newRec);
+    showToast("New row added — start typing!");
+    renderPreservingTableScroll(`td.editable-cell[data-inline-edit="${newRec.id}"][data-field="name"]`);
+  }
+
+  // ==================== ADD COLUMN MODAL ====================
+  const addColModal = document.getElementById("addColModal");
+  const addColForm = document.getElementById("addColForm");
+  const newColLabel = document.getElementById("newColLabel");
+  const newColType = document.getElementById("newColType");
+  const newColCount = document.getElementById("newColCount");
+  let addColTargetSecKey = "";
+
+  function openAddColModal(secKey) {
+    if (isViewerMode()) return;
+    const sec = getSection(secKey);
+    if (!sec) return;
+    addColTargetSecKey = sec.key;
+    const nextNum = BUILTIN_DATA_COLS + getExtraCols(sec).length + 1;
+    newColLabel.value = "";
+    newColLabel.placeholder = `e.g., Mobile, Sponsor, Salary (blank = Column ${nextNum})`;
+    newColType.value = "text";
+    newColCount.value = "1";
+    addColModal.classList.remove("hidden");
+    setTimeout(() => newColLabel.focus(), 50);
+  }
+
+  function closeAddColModal() {
+    if (addColModal) addColModal.classList.add("hidden");
+  }
+
+  if (addColForm) {
+    addColForm.addEventListener("submit", (e) => {
+      e.preventDefault();
+      if (isViewerMode()) return;
+      const sec = getSection(addColTargetSecKey);
+      if (!sec) return;
+      const extras = getExtraCols(sec);
+      const count = Math.max(1, Math.min(20, parseInt(newColCount.value, 10) || 1));
+      if (extras.length + count > 55) {
+        alert("Maximum 64 columns per sheet allowed.");
+        return;
+      }
+      const baseLabel = newColLabel.value.trim();
+      const type = newColType.value || "text";
+      const now = Date.now();
+      for (let i = 0; i < count; i++) {
+        const colNum = BUILTIN_DATA_COLS + extras.length + 1;
+        const label = baseLabel
+          ? (count === 1 ? baseLabel : `${baseLabel} ${i + 1}`)
+          : `Column ${colNum}`;
+        extras.push({
+          id: `col_${now}_${i}_${Math.random().toString(36).slice(2, 5)}`,
+          label: label.slice(0, 60),
+          type,
+        });
+      }
+      saveJSON(STORAGE_KEY_SECTIONS, state.sections);
+      syncWorkspaceToCloud();
+      closeAddColModal();
+      showToast(`Added ${count} column${count > 1 ? "s" : ""} (Total: ${BUILTIN_DATA_COLS + extras.length} columns)`);
+      render();
+      const scrollEl = document.getElementById("excelTableScroll");
+      if (scrollEl) scrollEl.scrollLeft = scrollEl.scrollWidth;
+    });
+  }
+
+  const closeAddColBtn = document.getElementById("closeAddColModal");
+  if (closeAddColBtn) closeAddColBtn.addEventListener("click", closeAddColModal);
+  const cancelAddColBtn = document.getElementById("cancelAddColBtn");
+  if (cancelAddColBtn) cancelAddColBtn.addEventListener("click", closeAddColModal);
+  if (addColModal) addColModal.addEventListener("click", (e) => { if (e.target === addColModal) closeAddColModal(); });
+
   function bindDetailEvents(sec) {
+    const extraCols = getExtraCols(sec);
     const searchInput = document.getElementById("tableSearch");
     if (searchInput) {
       searchInput.addEventListener("input", (e) => {
@@ -1232,11 +1499,73 @@
       });
     }
 
+    const addRowBtn = document.getElementById("sheetAddRowBtn");
+    if (addRowBtn) addRowBtn.addEventListener("click", () => addQuickBlankRow(sec));
+
+    const addColBtn = document.getElementById("sheetAddColBtn");
+    if (addColBtn) addColBtn.addEventListener("click", () => openAddColModal(sec.key));
+
+    const headerQuickAddCol = document.getElementById("headerQuickAddCol");
+    if (headerQuickAddCol) headerQuickAddCol.addEventListener("click", () => openAddColModal(sec.key));
+
+    const headerAddColBtn2 = document.getElementById("headerAddColBtn2");
+    if (headerAddColBtn2) headerAddColBtn2.addEventListener("click", () => openAddColModal(sec.key));
+
+    document.querySelectorAll("[data-rename-col]").forEach((btn) => {
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        if (isViewerMode()) return;
+        const col = extraCols.find((c) => c.id === btn.dataset.renameCol);
+        if (!col) return;
+        const nextName = prompt("Rename column header:", col.label);
+        if (nextName === null) return;
+        const trimmed = nextName.trim().slice(0, 60);
+        if (!trimmed || trimmed === col.label) return;
+        col.label = trimmed;
+        saveJSON(STORAGE_KEY_SECTIONS, state.sections);
+        syncWorkspaceToCloud();
+        showToast(`Renamed column to "${trimmed}"`);
+        renderPreservingTableScroll(null);
+      });
+    });
+
+    document.querySelectorAll("[data-rename-builtin]").forEach((btn) => {
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        if (isViewerMode()) return;
+        const prop = btn.dataset.renameBuiltin;
+        const curLabel = btn.dataset.curLabel || "";
+        const nextName = prompt("Rename column header:", curLabel);
+        if (nextName === null) return;
+        const trimmed = nextName.trim().slice(0, 60);
+        if (!trimmed || trimmed === curLabel) return;
+        sec[prop] = trimmed;
+        saveJSON(STORAGE_KEY_SECTIONS, state.sections);
+        syncWorkspaceToCloud();
+        showToast(`Renamed column to "${trimmed}"`);
+        renderPreservingTableScroll(null);
+      });
+    });
+
+    document.querySelectorAll("[data-del-col]").forEach((btn) => {
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        if (isViewerMode()) return;
+        const colId = btn.dataset.delCol;
+        const col = extraCols.find((c) => c.id === colId);
+        if (!col) return;
+        if (!confirm(`Delete column "${col.label}" from ${sec.label}?`)) return;
+        sec.extraColumns = extraCols.filter((c) => c.id !== colId);
+        if (state.sortField === "extra:" + colId) state.sortField = "date";
+        saveJSON(STORAGE_KEY_SECTIONS, state.sections);
+        syncWorkspaceToCloud();
+        showToast(`Deleted column "${col.label}"`);
+        renderPreservingTableScroll(null);
+      });
+    });
+
     const addBtn = document.getElementById("sheetAddBtn");
     if (addBtn) addBtn.addEventListener("click", () => openRecordModal(sec.key));
-
-    const emptyAddBtn = document.getElementById("emptyAddBtn");
-    if (emptyAddBtn) emptyAddBtn.addEventListener("click", () => openRecordModal(sec.key));
 
     const sheetImportBtn = document.getElementById("sheetImportBtn");
     if (sheetImportBtn) sheetImportBtn.addEventListener("click", () => openImportModal(sec.key));
@@ -1254,23 +1583,38 @@
             if (r.section !== sec.key) return false;
             if (state.statusFilter !== "all" && r.status !== state.statusFilter) return false;
             if (!q) return true;
-            return (
+            if (
               (r.name || "").toLowerCase().includes(q) ||
               (r.docNo || "").toLowerCase().includes(q) ||
               (r.type || "").toLowerCase().includes(q) ||
               (r.notes || "").toLowerCase().includes(q) ||
               (r.date || "").toLowerCase().includes(q)
-            );
+            ) return true;
+            if (r.extra && typeof r.extra === "object") {
+              return Object.values(r.extra).some((v) => String(v == null ? "" : v).toLowerCase().includes(q));
+            }
+            return false;
           })
         );
         const st = calcStats(list);
-        const header = ["Date", sec.nameLabel, sec.docLabel, sec.typeLabel, "Status", `${sec.costLabel} (${cur})`, `Paid (${cur})`, `Due (${cur})`, sec.notesLabel].join("\t");
+        const header = [
+          "Date", sec.nameLabel, sec.docLabel, sec.typeLabel, "Status",
+          `${sec.costLabel} (${cur})`, `Paid (${cur})`, `Due (${cur})`, sec.notesLabel,
+          ...extraCols.map((c) => c.label),
+        ].join("\t");
         const rows = list.map((r) => {
           const due = Math.max(0, (Number(r.cost) || 0) - (Number(r.paid) || 0));
-          return [r.date, r.name, r.docNo, r.type, r.status, r.cost, r.paid, due, r.notes].join("\t");
+          const ex = (r.extra && typeof r.extra === "object") ? r.extra : {};
+          return [
+            r.date, r.name, r.docNo, r.type, r.status, r.cost, r.paid, due, r.notes,
+            ...extraCols.map((c) => (ex[c.id] != null ? ex[c.id] : "")),
+          ].join("\t");
         });
-        const total = ["Total", `${st.count} Entries`, "", "", "", st.cost, st.paid, st.due, ""].join("\t");
-        copyToClipboard([header, ...rows, total].join("\n"), `Copied ${sec.label} table (${list.length} rows)`);
+        const total = [
+          "Total", `${st.count} Entries`, "", "", "", st.cost, st.paid, st.due, "",
+          ...extraCols.map((c) => c.type === "number" ? list.reduce((acc, r) => acc + (Number(r.extra && r.extra[c.id]) || 0), 0) : ""),
+        ].join("\t");
+        copyToClipboard([header, ...rows, total].join("\n"), `Copied ${sec.label} table (${list.length} rows, ${BUILTIN_DATA_COLS + extraCols.length} cols)`);
       });
     }
 
@@ -1279,6 +1623,10 @@
         const rec = state.records.find((r) => r.id === btn.dataset.copyRow);
         if (!rec) return;
         const due = Math.max(0, (Number(rec.cost) || 0) - (Number(rec.paid) || 0));
+        const ex = (rec.extra && typeof rec.extra === "object") ? rec.extra : {};
+        const extraLines = extraCols
+          .filter((c) => ex[c.id] != null && String(ex[c.id]).trim() !== "")
+          .map((c) => `${c.label}: ${ex[c.id]}`);
         const text = [
           `${sec.label}: ${rec.name}`,
           rec.docNo ? `${sec.docLabel}: ${rec.docNo}` : null,
@@ -1286,6 +1634,7 @@
           `Date: ${rec.date} | Status: ${rec.status}`,
           `${sec.costLabel}: ${fmtMoney(rec.cost)} | Paid: ${fmtMoney(rec.paid)} | Due: ${fmtMoney(due)}`,
           rec.notes ? `Notes: ${rec.notes}` : null,
+          ...extraLines,
         ].filter(Boolean).join("\n");
         copyToClipboard(text, `Copied "${rec.name}" details`);
       });
@@ -1298,7 +1647,8 @@
     if (printBtn) printBtn.addEventListener("click", () => window.print());
 
     document.querySelectorAll("th.sortable").forEach((th) => {
-      th.addEventListener("click", () => {
+      th.addEventListener("click", (e) => {
+        if (e.target.closest("button")) return;
         const field = th.dataset.sort;
         if (state.sortField === field) {
           state.sortDir = state.sortDir === "asc" ? "desc" : "asc";
@@ -1306,7 +1656,7 @@
           state.sortField = field;
           state.sortDir = "asc";
         }
-        render();
+        renderPreservingTableScroll(null);
       });
     });
 
@@ -1315,9 +1665,9 @@
       td.addEventListener("click", () => startInlineCellEdit(td, sec));
     });
 
-    // Click any blank Excel grid row to add a new entry
+    // Click any blank Excel grid row to instantly insert a new editable row!
     document.querySelectorAll("tr[data-quick-add-row]").forEach((tr) => {
-      tr.addEventListener("click", () => openRecordModal(sec.key));
+      tr.addEventListener("click", () => addQuickBlankRow(sec));
     });
 
     document.querySelectorAll("[data-inline-status]").forEach((sel) => {
@@ -1387,7 +1737,7 @@
   const fNotes = document.getElementById("fNotes");
   const editRecordId = document.getElementById("editRecordId");
 
-  function syncModalFieldsForSection(sectionKey, selectedType, selectedStatus) {
+  function syncModalFieldsForSection(sectionKey, selectedType, selectedStatus, existingExtra) {
     const sec = getSection(sectionKey) || state.sections[0];
     if (!sec) return;
     const cur = state.config.currency || "SAR";
@@ -1406,6 +1756,33 @@
     fStatus.innerHTML = statusOpts
       .map((s) => `<option value="${escapeHtml(s)}" ${s === selectedStatus ? "selected" : ""}>${escapeHtml(s)}</option>`)
       .join("");
+
+    const extraWrap = document.getElementById("fExtraColumnsWrap");
+    if (extraWrap) {
+      const extraCols = getExtraCols(sec);
+      if (!extraCols.length) {
+        extraWrap.innerHTML = "";
+        extraWrap.classList.add("hidden");
+      } else {
+        const ex = (existingExtra && typeof existingExtra === "object") ? existingExtra : {};
+        extraWrap.classList.remove("hidden");
+        extraWrap.innerHTML =
+          `<div class="form-section-divider span-2">Extra Columns (${extraCols.length})</div>` +
+          extraCols
+            .map((col) => {
+              const val = ex[col.id] != null ? String(ex[col.id]) : "";
+              const inputType = col.type === "number" ? "number" : col.type === "date" ? "date" : "text";
+              const stepAttr = col.type === "number" ? `step="any"` : "";
+              return `
+                <div class="form-field">
+                  <label for="fExtra_${escapeHtml(col.id)}">${escapeHtml(col.label)}</label>
+                  <input type="${inputType}" ${stepAttr} id="fExtra_${escapeHtml(col.id)}" data-modal-extra="${escapeHtml(col.id)}" data-extra-type="${escapeHtml(col.type || "text")}" value="${escapeHtml(val)}" placeholder="Optional" />
+                </div>
+              `;
+            })
+            .join("");
+      }
+    }
   }
 
   function updateDuePreview() {
@@ -1445,7 +1822,7 @@
       fCost.value = existingRecord.cost ?? 0;
       fPaid.value = existingRecord.paid ?? 0;
       fNotes.value = existingRecord.notes || "";
-      syncModalFieldsForSection(secKey, existingRecord.type, existingRecord.status);
+      syncModalFieldsForSection(secKey, existingRecord.type, existingRecord.status, existingRecord.extra);
     } else {
       document.getElementById("modalTitle").textContent = `Add ${sec.label} Entry`;
       document.getElementById("saveRecordBtn").textContent = "Save Entry";
@@ -1456,7 +1833,7 @@
       fCost.value = "";
       fPaid.value = "";
       fNotes.value = "";
-      syncModalFieldsForSection(secKey, sec.types[0] || "", sec.statuses[0] || "Pending");
+      syncModalFieldsForSection(secKey, sec.types[0] || "", sec.statuses[0] || "Pending", {});
     }
 
     updateDuePreview();
@@ -1478,6 +1855,19 @@
 
   document.getElementById("recordForm").addEventListener("submit", (e) => {
     e.preventDefault();
+    const extraObj = {};
+    document.querySelectorAll("[data-modal-extra]").forEach((inp) => {
+      const colId = inp.dataset.modalExtra;
+      const colType = inp.dataset.extraType || "text";
+      const raw = inp.value;
+      if (colType === "number") {
+        if (String(raw).trim() !== "") extraObj[colId] = Number(raw) || 0;
+      } else {
+        const trimmed = String(raw || "").trim();
+        if (trimmed) extraObj[colId] = trimmed;
+      }
+    });
+
     const payload = {
       id: editRecordId.value || "rec-" + Date.now() + "-" + Math.random().toString(36).slice(2, 6),
       section: fSection.value,
@@ -1489,6 +1879,7 @@
       cost: Math.max(0, Number(fCost.value) || 0),
       paid: Math.max(0, Number(fPaid.value) || 0),
       notes: fNotes.value.trim(),
+      extra: extraObj,
     };
 
     if (!payload.name) return;
@@ -1611,6 +2002,7 @@
     if (!label) return;
 
     const existingKey = editSectionKey.value;
+    const prevSec = existingKey ? getSection(existingKey) : null;
     const secData = {
       key: existingKey || slugify(label),
       label,
@@ -1626,6 +2018,7 @@
       notesLabel: sNotesCol.value.trim() || "Notes",
       types: parseCsvList(sTypes.value, ["General", "Other"]),
       statuses: parseCsvList(sStatuses.value, ["Completed", "Processing", "Pending", "Cancelled"]),
+      extraColumns: prevSec && Array.isArray(prevSec.extraColumns) ? prevSec.extraColumns : getDefaultExtraColumnsForSection(existingKey || slugify(label)),
     };
 
     if (existingKey) {
@@ -1936,11 +2329,40 @@
       ? getYearRecords().filter((r) => r.section === sectionKey)
       : getYearRecords();
     const cur = state.config.currency || "SAR";
-    const headers = ["Section", "Date", "Name", "ID / Ref No.", "Category / Type", "Status", `Total (${cur})`, `Paid (${cur})`, `Due (${cur})`, "Notes"];
+    const targetSec = sectionKey ? getSection(sectionKey) : null;
+    let exportExtraCols = [];
+    if (targetSec) {
+      exportExtraCols = getExtraCols(targetSec);
+    } else {
+      const seen = new Set();
+      state.sections.forEach((s) => {
+        getExtraCols(s).forEach((c) => {
+          if (!seen.has(c.id)) {
+            seen.add(c.id);
+            exportExtraCols.push(c);
+          }
+        });
+      });
+    }
+    const headers = [
+      "Section", "Date",
+      targetSec ? (targetSec.nameLabel || "Name") : "Name",
+      targetSec ? (targetSec.docLabel || "ID / Ref No.") : "ID / Ref No.",
+      targetSec ? (targetSec.typeLabel || "Category / Type") : "Category / Type",
+      "Status",
+      `${targetSec ? (targetSec.costLabel || "Total") : "Total"} (${cur})`,
+      `Paid (${cur})`, `Due (${cur})`,
+      targetSec ? (targetSec.notesLabel || "Notes") : "Notes",
+      ...exportExtraCols.map((c) => c.label),
+    ];
     const rows = list.map((r) => {
       const due = Math.max(0, (Number(r.cost) || 0) - (Number(r.paid) || 0));
       const sec = getSection(r.section);
-      return [sec ? sec.label : r.section, r.date, r.name, r.docNo, r.type, r.status, r.cost, r.paid, due, r.notes]
+      const ex = (r.extra && typeof r.extra === "object") ? r.extra : {};
+      return [
+        sec ? sec.label : r.section, r.date, r.name, r.docNo, r.type, r.status, r.cost, r.paid, due, r.notes,
+        ...exportExtraCols.map((c) => (ex[c.id] != null ? ex[c.id] : "")),
+      ]
         .map(csvCell)
         .join(",");
     });
@@ -2586,6 +3008,7 @@
       closeRecordModal();
       closeSectionModal();
       closeImportModal();
+      closeAddColModal();
       manageModal.classList.add("hidden");
       backupModal.classList.add("hidden");
       shareModal.classList.add("hidden");
@@ -2605,7 +3028,7 @@
   const installAppBtn = document.getElementById("installAppBtn");
 
   if ("serviceWorker" in navigator && window.location.protocol.startsWith("http")) {
-    navigator.serviceWorker.register("./sw.js?v=14").catch(() => {});
+    navigator.serviceWorker.register("./sw.js?v=15").catch(() => {});
   }
 
   window.addEventListener("beforeinstallprompt", (e) => {
@@ -2771,7 +3194,9 @@
     }
     if (Array.isArray(ws.sections) && ws.sections.length) {
       state.sections = ws.sections;
+      const upgradedCols = ensureAllSectionsHaveColumns(false);
       saveJSON(STORAGE_KEY_SECTIONS, state.sections);
+      if (upgradedCols) syncWorkspaceToCloud();
       if (state.view !== "home" && !getSection(state.view)) {
         state.view = "home";
       }

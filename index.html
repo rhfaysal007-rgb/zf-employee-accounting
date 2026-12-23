@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>ZF Employee Accounting</title>
-  <link rel="manifest" href="manifest.json?v=14" />
+  <link rel="manifest" href="manifest.json?v=15" />
   <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png?v=9" />
   <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png?v=9" />
   <link rel="icon" type="image/png" sizes="192x192" href="icons/zf-icon-192.png?v=9" />
@@ -13,7 +13,7 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="ZF Employee Accounting" />
-  <link rel="stylesheet" href="styles.css?v=14" />
+  <link rel="stylesheet" href="styles.css?v=15" />
 </head>
 <body>
   <div class="app-shell">
@@ -140,7 +140,7 @@
               <div class="notif-panel-header">
                 <div>
                   <div class="notif-panel-title">Notifications & Updates</div>
-                  <div class="notif-panel-sub" id="notifVersionLabel">Version 2.4.0</div>
+                  <div class="notif-panel-sub" id="notifVersionLabel">Version 2.5.0</div>
                 </div>
                 <button id="checkUpdatesBtn" class="btn btn-secondary btn-sm" title="Check for new app updates">↻ Check</button>
               </div>
@@ -225,6 +225,8 @@
             <label for="fNotes" id="lblNotes">Notes</label>
             <input type="text" id="fNotes" placeholder="Optional remarks or expiry info" />
           </div>
+
+          <div id="fExtraColumnsWrap" class="extra-cols-modal-wrap span-2 hidden"></div>
         </div>
 
         <div class="modal-actions">
@@ -588,14 +590,55 @@
     </div>
   </div>
 
+  <!-- Add Column Modal (Quick Add 1 or Multiple Columns on Accounting Page) -->
+  <div id="addColModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="addColModalTitle">
+    <div class="modal-card modal-md">
+      <div class="modal-header">
+        <div>
+          <h2 id="addColModalTitle" class="modal-title">Add Column(s) to Sheet</h2>
+          <p class="modal-subtitle">Add one named column or multiple blank columns at once</p>
+        </div>
+        <button id="closeAddColModal" class="icon-btn" aria-label="Close">✕</button>
+      </div>
+
+      <form id="addColForm" class="modal-form">
+        <div class="form-grid">
+          <div class="form-field span-2">
+            <label for="newColLabel">Column Name</label>
+            <input type="text" id="newColLabel" placeholder="e.g., Mobile No., Sponsor, Nationality, Advance..." />
+          </div>
+
+          <div class="form-field">
+            <label for="newColType">Data Type</label>
+            <select id="newColType">
+              <option value="text" selected>Text (General)</option>
+              <option value="number">Number (Auto-Sum in Total)</option>
+              <option value="date">Date</option>
+            </select>
+          </div>
+
+          <div class="form-field">
+            <label for="newColCount">How Many Columns?</label>
+            <input type="number" id="newColCount" min="1" max="20" value="1" required />
+          </div>
+        </div>
+
+        <div class="modal-actions">
+          <button type="button" id="cancelAddColBtn" class="btn btn-secondary">Cancel</button>
+          <button type="submit" class="btn btn-primary">+ Add Column</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- Floating Chart Tooltip -->
   <div id="chartTooltip" class="chart-tooltip hidden"></div>
 
   <!-- Toast Container -->
   <div id="toastContainer" class="toast-container" aria-live="polite"></div>
 
-  <script defer src="importer.js?v=14"></script>
-  <script type="module" src="firebase-cloud.js?v=14"></script>
-  <script defer src="app.js?v=14"></script>
+  <script defer src="importer.js?v=15"></script>
+  <script type="module" src="firebase-cloud.js?v=15"></script>
+  <script defer src="app.js?v=15"></script>
 </body>
 </html>

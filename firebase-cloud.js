@@ -58,6 +58,22 @@ getRedirectResult(auth).catch((err) => {
   lastRedirectError = err;
 });
 
+function normalizeExtraForCloud(extra) {
+  if (!extra || typeof extra !== "object" || Array.isArray(extra)) return {};
+  const out = {};
+  const entries = Object.entries(extra).slice(0, 60);
+  for (const [k, v] of entries) {
+    const cleanKey = String(k || "").trim().slice(0, 60);
+    if (!cleanKey) continue;
+    if (typeof v === "number" && Number.isFinite(v)) {
+      out[cleanKey] = Math.max(-1000000000000, Math.min(1000000000000, v));
+    } else if (v != null && String(v).trim() !== "") {
+      out[cleanKey] = String(v).slice(0, 500);
+    }
+  }
+  return out;
+}
+
 function normalizeRecordForCloud(r) {
   const rawId = String(r && r.id ? r.id : "rec-" + Date.now() + "-" + Math.random().toString(36).slice(2, 6));
   const id = rawId.replace(/\//g, "-").slice(0, 120);
@@ -72,6 +88,7 @@ function normalizeRecordForCloud(r) {
     cost: Math.min(1000000000000, Math.max(0, Number(r && r.cost) || 0)),
     paid: Math.min(1000000000000, Math.max(0, Number(r && r.paid) || 0)),
     notes: String((r && r.notes) || "").slice(0, 1000),
+    extra: normalizeExtraForCloud(r && r.extra),
     updatedAt: serverTimestamp(),
   };
 }
@@ -138,6 +155,7 @@ function stripServerFields(data, docId) {
     cost: Number(data.cost) || 0,
     paid: Number(data.paid) || 0,
     notes: data.notes || "",
+    extra: data.extra && typeof data.extra === "object" && !Array.isArray(data.extra) ? { ...data.extra } : {},
   };
 }
 
