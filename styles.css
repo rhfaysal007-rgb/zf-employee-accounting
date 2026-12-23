@@ -489,6 +489,11 @@ html, body {
   transition: background 0.15s ease;
 }
 
+.icon-btn.sidebar-close,
+.icon-btn.mobile-menu-btn {
+  display: none;
+}
+
 .icon-btn:hover { background: var(--surface-subtle); }
 .icon-btn svg { width: 18px; height: 18px; }
 
@@ -1178,7 +1183,7 @@ table.excel-table tfoot td {
   .sidebar { position: fixed; left: 0; top: 0; transform: translateX(-100%); }
   .sidebar.open { transform: translateX(0); }
   .sidebar-overlay.open { display: block; }
-  .sidebar-close, .mobile-menu-btn { display: inline-flex; }
+  .icon-btn.sidebar-close, .icon-btn.mobile-menu-btn { display: inline-flex; }
   .main-content { padding: 16px 14px 28px; }
   .kpi-grid { grid-template-columns: 1fr; }
   .form-grid { grid-template-columns: 1fr; }
