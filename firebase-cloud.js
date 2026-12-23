@@ -6,9 +6,6 @@ import {
   signInWithPopup,
   signInWithRedirect,
   getRedirectResult,
-  signInWithEmailAndPassword,
-  createUserWithEmailAndPassword,
-  sendPasswordResetEmail,
   signOut as firebaseSignOut,
   onAuthStateChanged,
 } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
@@ -54,8 +51,11 @@ try {
   db = getFirestore(app);
 }
 
-// Complete any pending Google redirect login silently
-getRedirectResult(auth).catch(() => {});
+// Complete any pending Google redirect login and record error if any
+let lastRedirectError = null;
+getRedirectResult(auth).catch((err) => {
+  lastRedirectError = err;
+});
 
 function normalizeRecordForCloud(r) {
   const rawId = String(r && r.id ? r.id : "rec-" + Date.now() + "-" + Math.random().toString(36).slice(2, 6));
@@ -180,18 +180,10 @@ const ZFCloud = {
     }
   },
 
-  async signInWithEmail(email, password) {
-    const res = await signInWithEmailAndPassword(auth, email.trim(), password);
-    return res.user;
-  },
-
-  async signUpWithEmail(email, password) {
-    const res = await createUserWithEmailAndPassword(auth, email.trim(), password);
-    return res.user;
-  },
-
-  async resetPassword(email) {
-    await sendPasswordResetEmail(auth, email.trim());
+  getLastRedirectError() {
+    const err = lastRedirectError;
+    lastRedirectError = null;
+    return err;
   },
 
   async signOut() {
@@ -342,28 +334,20 @@ const ZFCloud = {
   formatAuthError(err) {
     const code = (err && err.code) || "";
     switch (code) {
-      case "auth/invalid-email":
-        return "Invalid email address.";
       case "auth/user-disabled":
-        return "This account has been disabled.";
-      case "auth/user-not-found":
-      case "auth/wrong-password":
-      case "auth/invalid-credential":
-        return "Incorrect email or password.";
-      case "auth/email-already-in-use":
-        return "An account with this email already exists. Please Sign In instead.";
-      case "auth/weak-password":
-        return "Password should be at least 6 characters.";
+        return "This Google account has been disabled.";
       case "auth/popup-closed-by-user":
-        return "Sign-in popup was closed before completing.";
+        return "Google Sign-In window was closed. Click again to sign in.";
+      case "auth/cancelled-popup-request":
+        return "Sign-in request was interrupted. Please click Continue with Google again.";
       case "auth/unauthorized-domain":
-        return "This domain is not yet authorized for Google Sign-In. Please open zf-accounting.web.app or use Email & Password.";
+        return "This domain needs authorization for Google Sign-In. Add it in Firebase Console → Authorized domains, or sign in via zf-accounting.web.app.";
       case "auth/network-request-failed":
         return "Network error. Please check your internet connection.";
       case "auth/too-many-requests":
         return "Too many attempts. Please wait a moment and try again.";
       default:
-        return (err && err.message) || "Authentication failed. Please try again.";
+        return (err && err.message) || "Google Sign-In failed. Please try again.";
     }
   },
 };

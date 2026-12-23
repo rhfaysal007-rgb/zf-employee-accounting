@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>ZF Employee Accounting</title>
-  <link rel="manifest" href="manifest.json?v=11" />
+  <link rel="manifest" href="manifest.json?v=12" />
   <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png?v=9" />
   <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png?v=9" />
   <link rel="icon" type="image/png" sizes="192x192" href="icons/zf-icon-192.png?v=9" />
@@ -13,7 +13,7 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="ZF Employee Accounting" />
-  <link rel="stylesheet" href="styles.css?v=11" />
+  <link rel="stylesheet" href="styles.css?v=12" />
 </head>
 <body>
   <div class="app-shell">
@@ -136,7 +136,7 @@
               <div class="notif-panel-header">
                 <div>
                   <div class="notif-panel-title">Notifications & Updates</div>
-                  <div class="notif-panel-sub" id="notifVersionLabel">Version 2.1.0</div>
+                  <div class="notif-panel-sub" id="notifVersionLabel">Version 2.2.0</div>
                 </div>
                 <button id="checkUpdatesBtn" class="btn btn-secondary btn-sm" title="Check for new app updates">↻ Check</button>
               </div>
@@ -474,7 +474,7 @@
     </div>
   </div>
 
-  <!-- Cloud Authentication Gate Overlay -->
+  <!-- Cloud Authentication Gate Overlay (Google Sign-In Only) -->
   <div id="authOverlay" class="auth-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="authTitle">
     <div class="auth-card">
       <div class="auth-brand">
@@ -482,7 +482,7 @@
           <img src="icons/zf-logo-wide.png?v=9" alt="ZF Accounting Logo" class="zf-logo-img" />
         </div>
         <h2 id="authTitle" class="auth-title">ZF Employee Accounting</h2>
-        <p class="auth-subtitle">Sign in to save & sync all your data live across mobile, laptop, and every device.</p>
+        <p class="auth-subtitle">Sign in with Google to save & sync all your accounting data live across mobile, laptop, and every device.</p>
       </div>
 
       <div id="authLoadingState" class="auth-loading hidden">
@@ -490,43 +490,23 @@
         <span>Connecting to Cloud...</span>
       </div>
 
-      <div id="authFormWrap">
+      <div id="authFormWrap" class="auth-google-only">
         <button id="googleSignInBtn" type="button" class="btn-google">
-          <svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="21" height="21" aria-hidden="true">
             <path fill="#4285F4" d="M23.745 12.27c0-.79-.07-1.54-.19-2.27h-11.3v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z"/>
             <path fill="#34A853" d="M12.255 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96h-3.98v3.09C3.515 21.3 7.565 24 12.255 24z"/>
             <path fill="#FBBC05" d="M5.525 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62h-3.98a11.86 11.86 0 0 0 0 10.76l3.98-3.09z"/>
             <path fill="#EA4335" d="M12.255 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C18.205 1.19 15.495 0 12.255 0c-4.69 0-8.74 2.7-10.71 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z"/>
           </svg>
-          <span>Continue with Google</span>
+          <span id="googleSignInLabel">Continue with Google</span>
         </button>
 
-        <div class="auth-divider"><span>or use Email & Password</span></div>
-
-        <div class="auth-tabs" role="tablist">
-          <button id="authTabSignIn" type="button" class="auth-tab active" role="tab" aria-selected="true">Sign In</button>
-          <button id="authTabSignUp" type="button" class="auth-tab" role="tab" aria-selected="false">Create Account</button>
-        </div>
-
-        <form id="emailAuthForm" class="auth-form">
-          <div class="form-field">
-            <label for="authEmail">Email Address</label>
-            <input type="email" id="authEmail" placeholder="you@example.com" autocomplete="email" required />
-          </div>
-          <div class="form-field">
-            <label for="authPassword">Password</label>
-            <input type="password" id="authPassword" placeholder="Minimum 6 characters" autocomplete="current-password" minlength="6" required />
-          </div>
-
-          <div id="authMessage" class="auth-message hidden"></div>
-
-          <button type="submit" id="emailAuthSubmitBtn" class="btn btn-primary auth-submit-btn">Sign In & Sync Cloud</button>
-          <button type="button" id="forgotPasswordBtn" class="auth-forgot-btn">Forgot password?</button>
-        </form>
+        <div id="authMessage" class="auth-message hidden"></div>
+        <a id="authFallbackLink" class="auth-fallback-link hidden" href="https://zf-accounting.web.app" rel="noopener">Open zf-accounting.web.app for instant Google Sign-In →</a>
       </div>
 
       <div class="auth-footer-note">
-        🔒 End-to-end secured with Firebase Cloud. Only your signed-in account can access your records.
+        🔒 Protected by Google Sign-In & Firebase Cloud. Only your Google account can view or edit your records.
       </div>
     </div>
   </div>
@@ -537,7 +517,7 @@
   <!-- Toast Container -->
   <div id="toastContainer" class="toast-container" aria-live="polite"></div>
 
-  <script type="module" src="firebase-cloud.js?v=11"></script>
-  <script defer src="app.js?v=11"></script>
+  <script type="module" src="firebase-cloud.js?v=12"></script>
+  <script defer src="app.js?v=12"></script>
 </body>
 </html>

@@ -4,13 +4,13 @@
 
   // Self-heal if CDN/browser served a stale cached index.html alongside the updated app.js
   if (!document.getElementById("sectionForm") || !document.getElementById("sidebarNav") || !document.getElementById("shareModal") || !document.getElementById("notifBtn") || !document.getElementById("authOverlay")) {
-    if (window.location.protocol.startsWith("http") && !window.location.search.includes("v=11")) {
-      window.location.replace(window.location.pathname + "?v=11" + window.location.hash);
+    if (window.location.protocol.startsWith("http") && !window.location.search.includes("v=12")) {
+      window.location.replace(window.location.pathname + "?v=12" + window.location.hash);
     }
     return;
   }
 
-  const CURRENT_APP_VERSION  = "2.1.0";
+  const CURRENT_APP_VERSION  = "2.2.0";
   const STORAGE_KEY_RECORDS  = "zf_employee_accounting_v1";
   const STORAGE_KEY_SECTIONS = "zf_employee_accounting_sections_v2";
   const STORAGE_KEY_CONFIG   = "zf_employee_accounting_config_v2";
@@ -320,10 +320,10 @@
         writer.close();
         const buf = await new Response(cs.readable).arrayBuffer();
         const token = bytesToBase64Url(new Uint8Array(buf));
-        return `${baseUrl}?v=11#vz=${token}`;
+        return `${baseUrl}?v=12#vz=${token}`;
       } catch (_) {}
     }
-    return `${baseUrl}?v=11#view=${bytesToBase64Url(jsonBytes)}`;
+    return `${baseUrl}?v=12#view=${bytesToBase64Url(jsonBytes)}`;
   }
 
   async function tryLoadSharedViewerHash() {
@@ -2326,7 +2326,7 @@
   const installAppBtn = document.getElementById("installAppBtn");
 
   if ("serviceWorker" in navigator && window.location.protocol.startsWith("http")) {
-    navigator.serviceWorker.register("./sw.js?v=11").catch(() => {});
+    navigator.serviceWorker.register("./sw.js?v=12").catch(() => {});
   }
 
   window.addEventListener("beforeinstallprompt", (e) => {
@@ -2360,17 +2360,14 @@
     });
   }
 
-  // ==================== CLOUD AUTH & REAL-TIME SYNC WIRING ====================
+  // ==================== CLOUD AUTH & REAL-TIME SYNC WIRING (GOOGLE ONLY) ====================
   const authOverlay = document.getElementById("authOverlay");
   const authLoadingState = document.getElementById("authLoadingState");
   const authFormWrap = document.getElementById("authFormWrap");
   const authMessage = document.getElementById("authMessage");
-  const authTabSignIn = document.getElementById("authTabSignIn");
-  const authTabSignUp = document.getElementById("authTabSignUp");
-  const emailAuthForm = document.getElementById("emailAuthForm");
-  const emailAuthSubmitBtn = document.getElementById("emailAuthSubmitBtn");
+  const authFallbackLink = document.getElementById("authFallbackLink");
   const googleSignInBtn = document.getElementById("googleSignInBtn");
-  const forgotPasswordBtn = document.getElementById("forgotPasswordBtn");
+  const googleSignInLabel = document.getElementById("googleSignInLabel");
   const cloudAccountCard = document.getElementById("cloudAccountCard");
   const accountAvatar = document.getElementById("accountAvatar");
   const accountName = document.getElementById("accountName");
@@ -2379,10 +2376,12 @@
   const signOutBtn = document.getElementById("signOutBtn");
   const cloudSyncPill = document.getElementById("cloudSyncPill");
 
-  let authMode = "signin"; // "signin" | "signup"
   let activeCloudUid = null;
 
-  function showAuthMsg(text, kind) {
+  function showAuthMsg(text, kind, showFallbackUrl) {
+    if (authFallbackLink) {
+      authFallbackLink.classList.toggle("hidden", !showFallbackUrl);
+    }
     if (!authMessage) return;
     if (!text) {
       authMessage.classList.add("hidden");
@@ -2394,29 +2393,6 @@
     authMessage.className = "auth-message " + (kind === "success" ? "success" : "error");
   }
 
-  function setAuthTab(mode) {
-    authMode = mode;
-    if (authTabSignIn) {
-      authTabSignIn.classList.toggle("active", mode === "signin");
-      authTabSignIn.setAttribute("aria-selected", String(mode === "signin"));
-    }
-    if (authTabSignUp) {
-      authTabSignUp.classList.toggle("active", mode === "signup");
-      authTabSignUp.setAttribute("aria-selected", String(mode === "signup"));
-    }
-    if (emailAuthSubmitBtn) {
-      emailAuthSubmitBtn.textContent = mode === "signup" ? "Create Account & Sync Cloud" : "Sign In & Sync Cloud";
-    }
-    const pwdInput = document.getElementById("authPassword");
-    if (pwdInput) {
-      pwdInput.setAttribute("autocomplete", mode === "signup" ? "new-password" : "current-password");
-    }
-    showAuthMsg("");
-  }
-
-  if (authTabSignIn) authTabSignIn.addEventListener("click", () => setAuthTab("signin"));
-  if (authTabSignUp) authTabSignUp.addEventListener("click", () => setAuthTab("signup"));
-
   function updateAccountCard(user) {
     if (!cloudAccountCard) return;
     if (!user) {
@@ -2425,9 +2401,9 @@
     }
     cloudAccountCard.classList.remove("hidden");
     const email = user.email || "";
-    const name = user.displayName || (email ? email.split("@")[0] : "Account");
+    const name = user.displayName || (email ? email.split("@")[0] : "Google Account");
     if (accountName) accountName.textContent = name;
-    if (accountEmail) accountEmail.textContent = email || "Signed In";
+    if (accountEmail) accountEmail.textContent = email || "Signed In with Google";
     if (accountAvatar) {
       if (user.photoURL) {
         accountAvatar.innerHTML = `<img src="${escapeHtml(user.photoURL)}" alt="${escapeHtml(name)}" referrerpolicy="no-referrer" />`;
@@ -2451,55 +2427,17 @@
   if (googleSignInBtn) {
     googleSignInBtn.addEventListener("click", async () => {
       if (!window.ZFCloud) return;
-      showAuthMsg("");
+      showAuthMsg("", "error", false);
       googleSignInBtn.disabled = true;
+      if (googleSignInLabel) googleSignInLabel.textContent = "Signing in with Google...";
       try {
         await window.ZFCloud.signInWithGoogle();
       } catch (err) {
-        showAuthMsg(window.ZFCloud.formatAuthError(err), "error");
+        const isUnauthDomain = Boolean(err && err.code === "auth/unauthorized-domain");
+        showAuthMsg(window.ZFCloud.formatAuthError(err), "error", isUnauthDomain);
       } finally {
         googleSignInBtn.disabled = false;
-      }
-    });
-  }
-
-  if (emailAuthForm) {
-    emailAuthForm.addEventListener("submit", async (e) => {
-      e.preventDefault();
-      if (!window.ZFCloud) return;
-      const email = document.getElementById("authEmail").value.trim();
-      const password = document.getElementById("authPassword").value;
-      if (!email || !password) return;
-      showAuthMsg("");
-      emailAuthSubmitBtn.disabled = true;
-      try {
-        if (authMode === "signup") {
-          await window.ZFCloud.signUpWithEmail(email, password);
-        } else {
-          await window.ZFCloud.signInWithEmail(email, password);
-        }
-      } catch (err) {
-        showAuthMsg(window.ZFCloud.formatAuthError(err), "error");
-      } finally {
-        emailAuthSubmitBtn.disabled = false;
-      }
-    });
-  }
-
-  if (forgotPasswordBtn) {
-    forgotPasswordBtn.addEventListener("click", async () => {
-      if (!window.ZFCloud) return;
-      const email = document.getElementById("authEmail").value.trim();
-      if (!email) {
-        showAuthMsg("Enter your email address first, then click Forgot password.", "error");
-        document.getElementById("authEmail").focus();
-        return;
-      }
-      try {
-        await window.ZFCloud.resetPassword(email);
-        showAuthMsg("Password reset email sent! Check your inbox.", "success");
-      } catch (err) {
-        showAuthMsg(window.ZFCloud.formatAuthError(err), "error");
+        if (googleSignInLabel) googleSignInLabel.textContent = "Continue with Google";
       }
     });
   }
@@ -2626,6 +2564,10 @@
         activeCloudUid = null;
         setCloudStatus("signed-out", "Sign In Required");
         setAuthGateVisible(true, false);
+        const redirectErr = cloud.getLastRedirectError && cloud.getLastRedirectError();
+        if (redirectErr) {
+          showAuthMsg(cloud.formatAuthError(redirectErr), "error", redirectErr.code === "auth/unauthorized-domain");
+        }
         return;
       }
 

@@ -7,7 +7,6 @@
   },
   "auth": {
     "providers": {
-      "emailPassword": true,
       "googleSignIn": {
         "oAuthBrandDisplayName": "ZF Employee Accounting",
         "supportEmail": "rh.faysal007@gmail.com",

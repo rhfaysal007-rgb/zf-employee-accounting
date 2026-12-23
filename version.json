@@ -1,6 +1,6 @@
 {
-  "version": "2.1.0",
+  "version": "2.2.0",
   "releasedAt": "2026-12-23",
-  "title": "Online Cloud Sync & Secure Login",
-  "notes": "All accounting data now saves live to Firebase Cloud Firestore and syncs automatically across every device (phone, laptop, tablet) with Google & Email login."
+  "title": "1-Click Google Sign-In & Cloud Sync",
+  "notes": "Streamlined login screen to fast 1-click Google Sign-In with live Firebase Cloud Firestore sync across all devices."
 }
