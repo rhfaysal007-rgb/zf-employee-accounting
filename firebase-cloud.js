@@ -1,0 +1,372 @@
+/* ZF Employee Accounting — Firebase Auth & Cloud Firestore Real-Time Sync */
+import { initializeApp } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js";
+import {
+  getAuth,
+  GoogleAuthProvider,
+  signInWithPopup,
+  signInWithRedirect,
+  getRedirectResult,
+  signInWithEmailAndPassword,
+  createUserWithEmailAndPassword,
+  sendPasswordResetEmail,
+  signOut as firebaseSignOut,
+  onAuthStateChanged,
+} from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
+import {
+  getFirestore,
+  initializeFirestore,
+  persistentLocalCache,
+  persistentMultipleTabManager,
+  doc,
+  collection,
+  getDoc,
+  getDocs,
+  getDocFromServer,
+  getDocsFromServer,
+  setDoc,
+  deleteDoc,
+  writeBatch,
+  onSnapshot,
+  serverTimestamp,
+} from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyCpRJAwdukMhQMRuolInpCahHpOegqjnys",
+  authDomain: "zf-accounting.firebaseapp.com",
+  projectId: "zf-accounting",
+  storageBucket: "zf-accounting.firebasestorage.app",
+  messagingSenderId: "1080469186303",
+  appId: "1:1080469186303:web:8806686d4faa1f047b8eca",
+  measurementId: "G-ZP2HCJQLTV",
+};
+
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+
+let db;
+try {
+  db = initializeFirestore(app, {
+    localCache: persistentLocalCache({
+      tabManager: persistentMultipleTabManager(),
+    }),
+  });
+} catch (_) {
+  db = getFirestore(app);
+}
+
+// Complete any pending Google redirect login silently
+getRedirectResult(auth).catch(() => {});
+
+function normalizeRecordForCloud(r) {
+  const rawId = String(r && r.id ? r.id : "rec-" + Date.now() + "-" + Math.random().toString(36).slice(2, 6));
+  const id = rawId.replace(/\//g, "-").slice(0, 120);
+  return {
+    id,
+    section: String((r && r.section) || "transfer").slice(0, 80),
+    date: String((r && r.date) || "").slice(0, 20),
+    name: String((r && r.name) || "Untitled").trim().slice(0, 200) || "Untitled",
+    docNo: String((r && r.docNo) || "").slice(0, 100),
+    type: String((r && r.type) || "").slice(0, 120),
+    status: String((r && r.status) || "Pending").slice(0, 60),
+    cost: Math.min(1000000000000, Math.max(0, Number(r && r.cost) || 0)),
+    paid: Math.min(1000000000000, Math.max(0, Number(r && r.paid) || 0)),
+    notes: String((r && r.notes) || "").slice(0, 1000),
+    updatedAt: serverTimestamp(),
+  };
+}
+
+function normalizeWorkspaceForCloud(meta) {
+  const cfg = (meta && meta.config) || {};
+  const sections = Array.isArray(meta && meta.sections) && meta.sections.length
+    ? meta.sections.slice(0, 60)
+    : [{ key: "transfer", label: "Transfer", icon: "transfer", title: "Transfer View", subtitle: "", kpiLabel: "Total Transfer Fees", trackerTitle: "Transfer Tracker", nameLabel: "Employee Name", docLabel: "Iqama / ID No.", typeLabel: "Transfer Type", costLabel: "Total Fee", notesLabel: "Notes", types: ["Other"], statuses: ["Completed", "Pending"] }];
+  const viewers = Array.isArray(meta && meta.viewers) ? meta.viewers.slice(0, 200) : [];
+  return {
+    config: {
+      appName: String(cfg.appName || "ZF Employee Accounting").slice(0, 120),
+      brandLogo: String(cfg.brandLogo || "ZF").slice(0, 10),
+      currency: String(cfg.currency || "SAR").slice(0, 12),
+      homeTitle: String(cfg.homeTitle || "Home View").slice(0, 120),
+      homeSubtitle: String(cfg.homeSubtitle || "ZF Employee Accounting — Live overview across all sections").slice(0, 300),
+    },
+    sections,
+    viewers,
+    adminPin: String((meta && meta.adminPin) || "").slice(0, 20),
+    schemaVersion: 2,
+    updatedAt: serverTimestamp(),
+  };
+}
+
+function workspaceDocRef(uid) {
+  return doc(db, "users", uid, "meta", "workspace");
+}
+
+function recordsColRef(uid) {
+  return collection(db, "users", uid, "records");
+}
+
+function recordDocRef(uid, recordId) {
+  return doc(db, "users", uid, "records", String(recordId).replace(/\//g, "-").slice(0, 120));
+}
+
+async function commitBatchedOps(ops) {
+  const CHUNK = 400;
+  for (let i = 0; i < ops.length; i += CHUNK) {
+    const batch = writeBatch(db);
+    const slice = ops.slice(i, i + CHUNK);
+    for (const op of slice) {
+      if (op.type === "set") {
+        batch.set(op.ref, op.data);
+      } else if (op.type === "delete") {
+        batch.delete(op.ref);
+      }
+    }
+    await batch.commit();
+  }
+}
+
+function stripServerFields(data, docId) {
+  return {
+    id: data.id || docId,
+    section: data.section || "transfer",
+    date: data.date || "",
+    name: data.name || "",
+    docNo: data.docNo || "",
+    type: data.type || "",
+    status: data.status || "Pending",
+    cost: Number(data.cost) || 0,
+    paid: Number(data.paid) || 0,
+    notes: data.notes || "",
+  };
+}
+
+let activeUnsubs = [];
+
+function disconnectWorkspace() {
+  for (const unsub of activeUnsubs) {
+    try { unsub(); } catch (_) {}
+  }
+  activeUnsubs = [];
+}
+
+const ZFCloud = {
+  isReady: true,
+  projectId: firebaseConfig.projectId,
+
+  getCurrentUser() {
+    return auth.currentUser;
+  },
+
+  onAuthChange(cb) {
+    return onAuthStateChanged(auth, cb);
+  },
+
+  async signInWithGoogle() {
+    const provider = new GoogleAuthProvider();
+    provider.setCustomParameters({ prompt: "select_account" });
+    try {
+      const res = await signInWithPopup(auth, provider);
+      return res.user;
+    } catch (err) {
+      if (
+        err &&
+        (err.code === "auth/popup-blocked" ||
+          err.code === "auth/operation-not-supported-in-this-environment")
+      ) {
+        await signInWithRedirect(auth, provider);
+        return null;
+      }
+      throw err;
+    }
+  },
+
+  async signInWithEmail(email, password) {
+    const res = await signInWithEmailAndPassword(auth, email.trim(), password);
+    return res.user;
+  },
+
+  async signUpWithEmail(email, password) {
+    const res = await createUserWithEmailAndPassword(auth, email.trim(), password);
+    return res.user;
+  },
+
+  async resetPassword(email) {
+    await sendPasswordResetEmail(auth, email.trim());
+  },
+
+  async signOut() {
+    disconnectWorkspace();
+    await firebaseSignOut(auth);
+  },
+
+  async saveWorkspaceMeta(uid, meta) {
+    if (!uid) return;
+    await setDoc(workspaceDocRef(uid), normalizeWorkspaceForCloud(meta));
+  },
+
+  async saveRecord(uid, record) {
+    if (!uid || !record) return;
+    const normalized = normalizeRecordForCloud(record);
+    await setDoc(recordDocRef(uid, normalized.id), normalized);
+  },
+
+  async deleteRecord(uid, recordId) {
+    if (!uid || !recordId) return;
+    await deleteDoc(recordDocRef(uid, recordId));
+  },
+
+  async deleteRecordsByIds(uid, ids) {
+    if (!uid || !Array.isArray(ids) || !ids.length) return;
+    const ops = ids.map((id) => ({ type: "delete", ref: recordDocRef(uid, id) }));
+    await commitBatchedOps(ops);
+  },
+
+  async replaceAllRecords(uid, newRecords) {
+    if (!uid) return;
+    const existingSnap = await getDocs(recordsColRef(uid));
+    const keepIds = new Set();
+    const ops = [];
+
+    for (const rec of newRecords || []) {
+      const normalized = normalizeRecordForCloud(rec);
+      keepIds.add(normalized.id);
+      ops.push({ type: "set", ref: recordDocRef(uid, normalized.id), data: normalized });
+    }
+
+    existingSnap.forEach((d) => {
+      if (!keepIds.has(d.id)) {
+        ops.push({ type: "delete", ref: d.ref });
+      }
+    });
+
+    if (ops.length) {
+      await commitBatchedOps(ops);
+    }
+  },
+
+  async ensureInitialMigration(uid, localBundle) {
+    const wsRef = workspaceDocRef(uid);
+    let snap = null;
+    try {
+      snap = await getDocFromServer(wsRef);
+    } catch (_) {
+      snap = await getDoc(wsRef);
+    }
+    if (snap && snap.exists()) {
+      return { migrated: false };
+    }
+
+    // First-time cloud setup for this user: upload current local workspace & records
+    const wsPayload = normalizeWorkspaceForCloud({
+      config: localBundle.config,
+      sections: localBundle.sections,
+      viewers: localBundle.viewers,
+      adminPin: localBundle.adminPin,
+    });
+    const ops = [{ type: "set", ref: wsRef, data: wsPayload }];
+    const localRecords = Array.isArray(localBundle.records) ? localBundle.records : [];
+    for (const r of localRecords) {
+      const normalized = normalizeRecordForCloud(r);
+      ops.push({ type: "set", ref: recordDocRef(uid, normalized.id), data: normalized });
+    }
+    await commitBatchedOps(ops);
+    return { migrated: true, count: localRecords.length };
+  },
+
+  subscribeWorkspace(uid, handlers) {
+    disconnectWorkspace();
+    const { onWorkspace, onRecords, onSyncMeta, onError } = handlers || {};
+
+    let metaState = { wsPending: false, wsCache: false, recPending: false, recCache: false };
+    const emitSyncState = () => {
+      if (!onSyncMeta) return;
+      const pending = metaState.wsPending || metaState.recPending;
+      const fromCache = metaState.wsCache && metaState.recCache;
+      onSyncMeta({ pending, fromCache });
+    };
+
+    const unsubWs = onSnapshot(
+      workspaceDocRef(uid),
+      { includeMetadataChanges: true },
+      (snap) => {
+        metaState.wsPending = snap.metadata.hasPendingWrites;
+        metaState.wsCache = snap.metadata.fromCache;
+        if (snap.exists() && onWorkspace) {
+          onWorkspace(snap.data());
+        }
+        emitSyncState();
+      },
+      (err) => {
+        if (onError) onError(err);
+      }
+    );
+
+    const unsubRecs = onSnapshot(
+      recordsColRef(uid),
+      { includeMetadataChanges: true },
+      (snap) => {
+        metaState.recPending = snap.metadata.hasPendingWrites;
+        metaState.recCache = snap.metadata.fromCache;
+        if (onRecords) {
+          const list = [];
+          snap.forEach((d) => {
+            list.push(stripServerFields(d.data(), d.id));
+          });
+          onRecords(list);
+        }
+        emitSyncState();
+      },
+      (err) => {
+        if (onError) onError(err);
+      }
+    );
+
+    activeUnsubs = [unsubWs, unsubRecs];
+    return disconnectWorkspace;
+  },
+
+  async forceRefresh(uid) {
+    if (!uid) return null;
+    const [wsSnap, recSnap] = await Promise.all([
+      getDocFromServer(workspaceDocRef(uid)),
+      getDocsFromServer(recordsColRef(uid)),
+    ]);
+    const records = [];
+    recSnap.forEach((d) => records.push(stripServerFields(d.data(), d.id)));
+    return {
+      workspace: wsSnap.exists() ? wsSnap.data() : null,
+      records,
+    };
+  },
+
+  formatAuthError(err) {
+    const code = (err && err.code) || "";
+    switch (code) {
+      case "auth/invalid-email":
+        return "Invalid email address.";
+      case "auth/user-disabled":
+        return "This account has been disabled.";
+      case "auth/user-not-found":
+      case "auth/wrong-password":
+      case "auth/invalid-credential":
+        return "Incorrect email or password.";
+      case "auth/email-already-in-use":
+        return "An account with this email already exists. Please Sign In instead.";
+      case "auth/weak-password":
+        return "Password should be at least 6 characters.";
+      case "auth/popup-closed-by-user":
+        return "Sign-in popup was closed before completing.";
+      case "auth/unauthorized-domain":
+        return "This domain is not yet authorized for Google Sign-In. Please open zf-accounting.web.app or use Email & Password.";
+      case "auth/network-request-failed":
+        return "Network error. Please check your internet connection.";
+      case "auth/too-many-requests":
+        return "Too many attempts. Please wait a moment and try again.";
+      default:
+        return (err && err.message) || "Authentication failed. Please try again.";
+    }
+  },
+};
+
+window.ZFCloud = ZFCloud;
+window.dispatchEvent(new CustomEvent("zf-cloud-ready", { detail: ZFCloud }));

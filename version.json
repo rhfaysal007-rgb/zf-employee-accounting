@@ -1,6 +1,6 @@
 {
-  "version": "2.0.0",
+  "version": "2.1.0",
   "releasedAt": "2026-12-23",
-  "title": "Excel Worksheet Gridlines & Cell Borders",
-  "notes": "Added full Microsoft Excel-style cell grid borders, A–J column letters, row numbers (1, 2, 3...), and blank worksheet grid rows."
+  "title": "Online Cloud Sync & Secure Login",
+  "notes": "All accounting data now saves live to Firebase Cloud Firestore and syncs automatically across every device (phone, laptop, tablet) with Google & Email login."
 }

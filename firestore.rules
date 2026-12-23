@@ -1,0 +1,191 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// Project: zf-accounting (Cloud Firestore Standard edition, (default) database)
+// All data is strictly scoped per authenticated Firebase Auth user under /users/{userId}.
+// No public or unauthenticated reads/writes are permitted anywhere.
+//
+// Document: /users/{userId}/meta/workspace
+// Document ID: literal 'workspace' only (all other docIds under meta/ are denied)
+// Fields:
+//   - config: map (required, max 10 keys, allowed keys: appName, brandLogo, currency, homeTitle, homeSubtitle;
+//                  all present values must be bounded strings)
+//   - sections: list (required, 1..60 items, elements are section config maps)
+//   - viewers: list (optional, 0..200 items)
+//   - adminPin: string (optional, 0..20 chars)
+//   - schemaVersion: int (optional, 1..100)
+//   - updatedAt: timestamp (required)
+//
+// Collection: /users/{userId}/records/{recordId}
+// Document ID: recordId (must match the document's `id` field)
+// Fields (all required on create and update; no extraneous fields allowed):
+//   - id: string (required, immutable on update, == recordId, 1..120 chars)
+//   - section: string (required, 1..80 chars)
+//   - date: string (required, 0..20 chars)
+//   - name: string (required, 1..200 chars)
+//   - docNo: string (required, 0..100 chars)
+//   - type: string (required, 0..120 chars)
+//   - status: string (required, 0..60 chars)
+//   - cost: number (required, int or float, 0..1000000000000)
+//   - paid: number (required, int or float, 0..1000000000000)
+//   - notes: string (required, 0..1000 chars)
+//   - updatedAt: timestamp (required)
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    // Check if the request is from an authenticated user
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // Check if the authenticated user owns the target user-scoped path
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // Enforce strict allowed field whitelist on a map
+    function hasOnlyAllowedFields(data, fields) {
+      return data.keys().hasOnly(fields);
+    }
+
+    // Enforce required fields on a map
+    function hasRequiredFields(data, fields) {
+      return data.keys().hasAll(fields);
+    }
+
+    // Validate string type and bounded length
+    function isStringInRange(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    // Validate optional string field type and bounded length
+    function isOptionalStringInRange(data, field, minLen, maxLen) {
+      return !(field in data) || isStringInRange(data[field], minLen, maxLen);
+    }
+
+    // Validate non-negative finite accounting number (int or float)
+    function isNonNegativeNumber(val) {
+      return (val is int || val is float) && val >= 0 && val <= 1000000000000;
+    }
+
+    // ===============================================================
+    // Domain Validators (Called on BOTH create and update)
+    // ===============================================================
+
+    function isValidConfig(cfg) {
+      return cfg is map
+        && cfg.size() <= 10
+        && cfg.keys().hasOnly(['appName', 'brandLogo', 'currency', 'homeTitle', 'homeSubtitle'])
+        && isOptionalStringInRange(cfg, 'appName', 0, 120)
+        && isOptionalStringInRange(cfg, 'brandLogo', 0, 20)
+        && isOptionalStringInRange(cfg, 'currency', 0, 20)
+        && isOptionalStringInRange(cfg, 'homeTitle', 0, 120)
+        && isOptionalStringInRange(cfg, 'homeSubtitle', 0, 300);
+    }
+
+    function isValidWorkspace(data) {
+      return hasOnlyAllowedFields(data, [
+          'config',
+          'sections',
+          'viewers',
+          'adminPin',
+          'schemaVersion',
+          'updatedAt'
+        ])
+        && hasRequiredFields(data, ['config', 'sections', 'updatedAt'])
+        && isValidConfig(data.config)
+        && data.sections is list
+        && data.sections.size() >= 1
+        && data.sections.size() <= 60
+        && data.sections[0] is map
+        && (!('viewers' in data) || (data.viewers is list && data.viewers.size() <= 200))
+        && isOptionalStringInRange(data, 'adminPin', 0, 20)
+        && (!('schemaVersion' in data) || (data.schemaVersion is int && data.schemaVersion >= 1 && data.schemaVersion <= 100))
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRecord(data, recordId) {
+      return hasOnlyAllowedFields(data, [
+          'id',
+          'section',
+          'date',
+          'name',
+          'docNo',
+          'type',
+          'status',
+          'cost',
+          'paid',
+          'notes',
+          'updatedAt'
+        ])
+        && hasRequiredFields(data, [
+          'id',
+          'section',
+          'date',
+          'name',
+          'docNo',
+          'type',
+          'status',
+          'cost',
+          'paid',
+          'notes',
+          'updatedAt'
+        ])
+        && isStringInRange(data.id, 1, 120)
+        && data.id == recordId
+        && isStringInRange(data.section, 1, 80)
+        && isStringInRange(data.date, 0, 20)
+        && isStringInRange(data.name, 1, 200)
+        && isStringInRange(data.docNo, 0, 100)
+        && isStringInRange(data.type, 0, 120)
+        && isStringInRange(data.status, 0, 60)
+        && isNonNegativeNumber(data.cost)
+        && isNonNegativeNumber(data.paid)
+        && isStringInRange(data.notes, 0, 1000)
+        && data.updatedAt is timestamp;
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    match /users/{userId} {
+      // Direct access to /users/{userId} is denied by default.
+
+      // Only the literal 'workspace' document is accessible under meta/
+      match /meta/workspace {
+        allow get: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidWorkspace(request.resource.data);
+        allow update: if isOwner(userId) && isValidWorkspace(request.resource.data);
+        allow delete: if isOwner(userId);
+      }
+
+      // Per-user accounting records
+      match /records/{recordId} {
+        allow read: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidRecord(request.resource.data, recordId);
+        allow update: if isOwner(userId)
+          && isValidRecord(request.resource.data, recordId)
+          && request.resource.data.id == resource.data.id;
+        allow delete: if isOwner(userId);
+      }
+    }
+
+    // ===============================================================
+    // Default Deny Fallback
+    // ===============================================================
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

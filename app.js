@@ -3,14 +3,14 @@
   "use strict";
 
   // Self-heal if CDN/browser served a stale cached index.html alongside the updated app.js
-  if (!document.getElementById("sectionForm") || !document.getElementById("sidebarNav") || !document.getElementById("shareModal") || !document.getElementById("notifBtn")) {
-    if (window.location.protocol.startsWith("http") && !window.location.search.includes("v=10")) {
-      window.location.replace(window.location.pathname + "?v=10" + window.location.hash);
+  if (!document.getElementById("sectionForm") || !document.getElementById("sidebarNav") || !document.getElementById("shareModal") || !document.getElementById("notifBtn") || !document.getElementById("authOverlay")) {
+    if (window.location.protocol.startsWith("http") && !window.location.search.includes("v=11")) {
+      window.location.replace(window.location.pathname + "?v=11" + window.location.hash);
     }
     return;
   }
 
-  const CURRENT_APP_VERSION  = "2.0.0";
+  const CURRENT_APP_VERSION  = "2.1.0";
   const STORAGE_KEY_RECORDS  = "zf_employee_accounting_v1";
   const STORAGE_KEY_SECTIONS = "zf_employee_accounting_sections_v2";
   const STORAGE_KEY_CONFIG   = "zf_employee_accounting_config_v2";
@@ -189,7 +189,90 @@
     availableUpdate: null, // { version, releasedAt, title, notes }
     dismissedUpdateVer: "",
     lastUpdateCheck: "",
+    cloudUser: null,
+    cloudStatus: "connecting", // "connecting" | "synced" | "syncing" | "offline" | "signed-out" | "readonly" | "error"
   };
+
+  // ==================== CLOUD SYNC HELPERS ====================
+  function setCloudStatus(status, label) {
+    state.cloudStatus = status;
+    const pill = document.getElementById("cloudSyncPill");
+    const txt = document.getElementById("cloudSyncText");
+    if (!pill || !txt) return;
+    pill.classList.remove("syncing", "offline", "error");
+    if (status === "syncing" || status === "connecting") {
+      pill.classList.add("syncing");
+      txt.textContent = label || (status === "connecting" ? "Connecting..." : "Syncing...");
+    } else if (status === "offline") {
+      pill.classList.add("offline");
+      txt.textContent = label || "Offline • Saved Locally";
+    } else if (status === "error") {
+      pill.classList.add("error");
+      txt.textContent = label || "Sync Issue";
+    } else if (status === "readonly") {
+      txt.textContent = label || "Read-Only Snapshot";
+    } else if (status === "signed-out") {
+      pill.classList.add("offline");
+      txt.textContent = label || "Sign In Required";
+    } else {
+      txt.textContent = label || "Cloud Synced";
+    }
+  }
+
+  function canCloudWrite() {
+    return Boolean(
+      window.ZFCloud &&
+      state.cloudUser &&
+      state.mode !== "shared-viewer"
+    );
+  }
+
+  function runCloudWrite(fn) {
+    if (!canCloudWrite()) return;
+    setCloudStatus("syncing", "Saving...");
+    Promise.resolve()
+      .then(() => fn(window.ZFCloud, state.cloudUser.uid))
+      .then(() => {
+        setCloudStatus(navigator.onLine ? "synced" : "offline");
+      })
+      .catch((err) => {
+        console.error("Cloud save failed:", err);
+        setCloudStatus(navigator.onLine ? "error" : "offline", navigator.onLine ? "Sync Retry Needed" : "Offline • Queued");
+        if (navigator.onLine) {
+          showToast("Cloud sync warning: " + (err && err.message ? err.message : "check connection"));
+        }
+      });
+  }
+
+  function syncWorkspaceToCloud() {
+    runCloudWrite((cloud, uid) =>
+      cloud.saveWorkspaceMeta(uid, {
+        config: state.config,
+        sections: state.sections,
+        viewers: state.viewers,
+        adminPin: state.adminPin,
+      })
+    );
+  }
+
+  function syncRecordToCloud(rec) {
+    if (!rec) return;
+    runCloudWrite((cloud, uid) => cloud.saveRecord(uid, rec));
+  }
+
+  function deleteRecordFromCloud(recId) {
+    if (!recId) return;
+    runCloudWrite((cloud, uid) => cloud.deleteRecord(uid, recId));
+  }
+
+  function deleteRecordsFromCloud(ids) {
+    if (!Array.isArray(ids) || !ids.length) return;
+    runCloudWrite((cloud, uid) => cloud.deleteRecordsByIds(uid, ids));
+  }
+
+  function replaceAllRecordsInCloud(records) {
+    runCloudWrite((cloud, uid) => cloud.replaceAllRecords(uid, records));
+  }
 
   if (loadJSON(STORAGE_KEY_LOCK, () => false) === true) {
     state.mode = "local-viewer";
@@ -237,10 +320,10 @@
         writer.close();
         const buf = await new Response(cs.readable).arrayBuffer();
         const token = bytesToBase64Url(new Uint8Array(buf));
-        return `${baseUrl}?v=10#vz=${token}`;
+        return `${baseUrl}?v=11#vz=${token}`;
       } catch (_) {}
     }
-    return `${baseUrl}?v=10#view=${bytesToBase64Url(jsonBytes)}`;
+    return `${baseUrl}?v=11#view=${bytesToBase64Url(jsonBytes)}`;
   }
 
   async function tryLoadSharedViewerHash() {
@@ -1108,6 +1191,7 @@
       if (rec[field] !== newVal) {
         rec[field] = newVal;
         saveJSON(STORAGE_KEY_RECORDS, state.records);
+        syncRecordToCloud(rec);
         showToast("Saved");
       }
       render();
@@ -1238,6 +1322,7 @@
         if (rec) {
           rec.status = e.target.value;
           saveJSON(STORAGE_KEY_RECORDS, state.records);
+          syncRecordToCloud(rec);
           showToast(`Status updated to ${rec.status}`);
           render();
         }
@@ -1252,6 +1337,7 @@
           const s = getSection(rec.section);
           if (s && s.statuses.length) rec.status = s.statuses[0];
           saveJSON(STORAGE_KEY_RECORDS, state.records);
+          syncRecordToCloud(rec);
           showToast(`${rec.name} marked as fully paid`);
           render();
         }
@@ -1271,6 +1357,7 @@
         if (rec && confirm(`Delete "${rec.name}" from ${sec.label}?`)) {
           state.records = state.records.filter((r) => r.id !== rec.id);
           saveJSON(STORAGE_KEY_RECORDS, state.records);
+          deleteRecordFromCloud(rec.id);
           showToast(`Deleted "${rec.name}"`);
           render();
         }
@@ -1418,6 +1505,7 @@
     }
 
     saveJSON(STORAGE_KEY_RECORDS, state.records);
+    syncRecordToCloud(payload);
     closeRecordModal();
     if (state.view !== "home" && state.view !== payload.section) {
       switchView(payload.section);
@@ -1540,12 +1628,14 @@
       const idx = state.sections.findIndex((s) => s.key === existingKey);
       if (idx !== -1) state.sections[idx] = secData;
       saveJSON(STORAGE_KEY_SECTIONS, state.sections);
+      syncWorkspaceToCloud();
       closeSectionModal();
       showToast(`Updated "${label}" button`);
       render();
     } else {
       state.sections.push(secData);
       saveJSON(STORAGE_KEY_SECTIONS, state.sections);
+      syncWorkspaceToCloud();
       closeSectionModal();
       showToast(`Added "${label}" button to sidebar!`);
       switchView(secData.key);
@@ -1563,10 +1653,13 @@
       ? `Delete "${sec.label}" button AND its ${recCount} records?`
       : `Delete "${sec.label}" button from the sidebar?`;
     if (confirm(msg)) {
+      const removedIds = state.records.filter((r) => r.section === key).map((r) => r.id);
       state.sections = state.sections.filter((s) => s.key !== key);
       state.records = state.records.filter((r) => r.section !== key);
       saveJSON(STORAGE_KEY_SECTIONS, state.sections);
       saveJSON(STORAGE_KEY_RECORDS, state.records);
+      syncWorkspaceToCloud();
+      deleteRecordsFromCloud(removedIds);
       closeSectionModal();
       if (state.view === key) state.view = "home";
       showToast(`Deleted "${sec.label}"`);
@@ -1611,6 +1704,7 @@
         if (i > 0) {
           [state.sections[i - 1], state.sections[i]] = [state.sections[i], state.sections[i - 1]];
           saveJSON(STORAGE_KEY_SECTIONS, state.sections);
+          syncWorkspaceToCloud();
           renderManageButtonsList();
           render();
         }
@@ -1623,6 +1717,7 @@
         if (i < state.sections.length - 1) {
           [state.sections[i + 1], state.sections[i]] = [state.sections[i], state.sections[i + 1]];
           saveJSON(STORAGE_KEY_SECTIONS, state.sections);
+          syncWorkspaceToCloud();
           renderManageButtonsList();
           render();
         }
@@ -1640,10 +1735,13 @@
         if (!sec || state.sections.length <= 1) return;
         const cnt = state.records.filter((r) => r.section === key).length;
         if (confirm(`Delete "${sec.label}"${cnt ? ` and its ${cnt} records` : ""}?`)) {
+          const removedIds = state.records.filter((r) => r.section === key).map((r) => r.id);
           state.sections = state.sections.filter((s) => s.key !== key);
           state.records = state.records.filter((r) => r.section !== key);
           saveJSON(STORAGE_KEY_SECTIONS, state.sections);
           saveJSON(STORAGE_KEY_RECORDS, state.records);
+          syncWorkspaceToCloud();
+          deleteRecordsFromCloud(removedIds);
           if (state.view === key) state.view = "home";
           renderManageButtonsList();
           render();
@@ -1711,6 +1809,7 @@
         if (v && confirm(`Remove viewer "${v.name}" from your list?`)) {
           state.viewers = state.viewers.filter((x) => x.id !== v.id);
           saveJSON(STORAGE_KEY_VIEWERS, state.viewers);
+          syncWorkspaceToCloud();
           renderViewersList();
           showToast(`Removed "${v.name}"`);
         }
@@ -1741,6 +1840,7 @@
     };
     state.viewers.unshift(viewer);
     saveJSON(STORAGE_KEY_VIEWERS, state.viewers);
+    syncWorkspaceToCloud();
     nameEl.value = "";
     contactEl.value = "";
     renderViewersList();
@@ -1754,6 +1854,7 @@
     const pin = document.getElementById("adminPinInput").value.trim();
     state.adminPin = pin;
     saveJSON(STORAGE_KEY_PIN, pin);
+    syncWorkspaceToCloud();
     showToast(pin ? "Admin PIN saved" : "Admin PIN cleared");
   });
 
@@ -1763,6 +1864,7 @@
     if (typedPin !== state.adminPin) {
       state.adminPin = typedPin;
       saveJSON(STORAGE_KEY_PIN, typedPin);
+      syncWorkspaceToCloud();
     }
     state.mode = "local-viewer";
     state.viewerName = "";
@@ -1815,6 +1917,7 @@
       homeSubtitle: document.getElementById("cfgHomeSubtitle").value.trim() || "Live overview across all sections",
     };
     saveJSON(STORAGE_KEY_CONFIG, state.config);
+    syncWorkspaceToCloud();
     render();
     showToast("App settings saved");
   });
@@ -1937,6 +2040,8 @@
           saveJSON(STORAGE_KEY_VIEWERS, state.viewers);
         }
         saveJSON(STORAGE_KEY_RECORDS, state.records);
+        syncWorkspaceToCloud();
+        replaceAllRecordsInCloud(state.records);
         backupModal.classList.add("hidden");
         state.view = "home";
         render();
@@ -1957,6 +2062,8 @@
       saveJSON(STORAGE_KEY_CONFIG, state.config);
       saveJSON(STORAGE_KEY_SECTIONS, state.sections);
       saveJSON(STORAGE_KEY_RECORDS, state.records);
+      syncWorkspaceToCloud();
+      replaceAllRecordsInCloud(state.records);
       backupModal.classList.add("hidden");
       state.view = "home";
       render();
@@ -1968,6 +2075,7 @@
     if (confirm("Delete ALL table records across all pages? (Your custom buttons and settings will stay intact.)")) {
       state.records = [];
       saveJSON(STORAGE_KEY_RECORDS, state.records);
+      replaceAllRecordsInCloud([]);
       backupModal.classList.add("hidden");
       render();
       showToast("All records cleared");
@@ -2156,6 +2264,7 @@
         const sec = getSection(rec.section);
         rec.status = (sec && sec.statuses && sec.statuses[0]) || "Completed";
         saveJSON(STORAGE_KEY_RECORDS, state.records);
+        syncRecordToCloud(rec);
         showToast(`Accepted "${rec.name}" → ${rec.status}`);
         render();
       });
@@ -2217,7 +2326,7 @@
   const installAppBtn = document.getElementById("installAppBtn");
 
   if ("serviceWorker" in navigator && window.location.protocol.startsWith("http")) {
-    navigator.serviceWorker.register("./sw.js?v=10").catch(() => {});
+    navigator.serviceWorker.register("./sw.js?v=11").catch(() => {});
   }
 
   window.addEventListener("beforeinstallprompt", (e) => {
@@ -2251,10 +2360,327 @@
     });
   }
 
+  // ==================== CLOUD AUTH & REAL-TIME SYNC WIRING ====================
+  const authOverlay = document.getElementById("authOverlay");
+  const authLoadingState = document.getElementById("authLoadingState");
+  const authFormWrap = document.getElementById("authFormWrap");
+  const authMessage = document.getElementById("authMessage");
+  const authTabSignIn = document.getElementById("authTabSignIn");
+  const authTabSignUp = document.getElementById("authTabSignUp");
+  const emailAuthForm = document.getElementById("emailAuthForm");
+  const emailAuthSubmitBtn = document.getElementById("emailAuthSubmitBtn");
+  const googleSignInBtn = document.getElementById("googleSignInBtn");
+  const forgotPasswordBtn = document.getElementById("forgotPasswordBtn");
+  const cloudAccountCard = document.getElementById("cloudAccountCard");
+  const accountAvatar = document.getElementById("accountAvatar");
+  const accountName = document.getElementById("accountName");
+  const accountEmail = document.getElementById("accountEmail");
+  const syncNowBtn = document.getElementById("syncNowBtn");
+  const signOutBtn = document.getElementById("signOutBtn");
+  const cloudSyncPill = document.getElementById("cloudSyncPill");
+
+  let authMode = "signin"; // "signin" | "signup"
+  let activeCloudUid = null;
+
+  function showAuthMsg(text, kind) {
+    if (!authMessage) return;
+    if (!text) {
+      authMessage.classList.add("hidden");
+      authMessage.textContent = "";
+      authMessage.className = "auth-message hidden";
+      return;
+    }
+    authMessage.textContent = text;
+    authMessage.className = "auth-message " + (kind === "success" ? "success" : "error");
+  }
+
+  function setAuthTab(mode) {
+    authMode = mode;
+    if (authTabSignIn) {
+      authTabSignIn.classList.toggle("active", mode === "signin");
+      authTabSignIn.setAttribute("aria-selected", String(mode === "signin"));
+    }
+    if (authTabSignUp) {
+      authTabSignUp.classList.toggle("active", mode === "signup");
+      authTabSignUp.setAttribute("aria-selected", String(mode === "signup"));
+    }
+    if (emailAuthSubmitBtn) {
+      emailAuthSubmitBtn.textContent = mode === "signup" ? "Create Account & Sync Cloud" : "Sign In & Sync Cloud";
+    }
+    const pwdInput = document.getElementById("authPassword");
+    if (pwdInput) {
+      pwdInput.setAttribute("autocomplete", mode === "signup" ? "new-password" : "current-password");
+    }
+    showAuthMsg("");
+  }
+
+  if (authTabSignIn) authTabSignIn.addEventListener("click", () => setAuthTab("signin"));
+  if (authTabSignUp) authTabSignUp.addEventListener("click", () => setAuthTab("signup"));
+
+  function updateAccountCard(user) {
+    if (!cloudAccountCard) return;
+    if (!user) {
+      cloudAccountCard.classList.add("hidden");
+      return;
+    }
+    cloudAccountCard.classList.remove("hidden");
+    const email = user.email || "";
+    const name = user.displayName || (email ? email.split("@")[0] : "Account");
+    if (accountName) accountName.textContent = name;
+    if (accountEmail) accountEmail.textContent = email || "Signed In";
+    if (accountAvatar) {
+      if (user.photoURL) {
+        accountAvatar.innerHTML = `<img src="${escapeHtml(user.photoURL)}" alt="${escapeHtml(name)}" referrerpolicy="no-referrer" />`;
+      } else {
+        accountAvatar.textContent = name.slice(0, 2).toUpperCase() || "ZF";
+      }
+    }
+  }
+
+  function setAuthGateVisible(visible, loading) {
+    if (!authOverlay) return;
+    if (!visible) {
+      authOverlay.classList.add("hidden");
+      return;
+    }
+    authOverlay.classList.remove("hidden");
+    if (authLoadingState) authLoadingState.classList.toggle("hidden", !loading);
+    if (authFormWrap) authFormWrap.classList.toggle("hidden", Boolean(loading));
+  }
+
+  if (googleSignInBtn) {
+    googleSignInBtn.addEventListener("click", async () => {
+      if (!window.ZFCloud) return;
+      showAuthMsg("");
+      googleSignInBtn.disabled = true;
+      try {
+        await window.ZFCloud.signInWithGoogle();
+      } catch (err) {
+        showAuthMsg(window.ZFCloud.formatAuthError(err), "error");
+      } finally {
+        googleSignInBtn.disabled = false;
+      }
+    });
+  }
+
+  if (emailAuthForm) {
+    emailAuthForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (!window.ZFCloud) return;
+      const email = document.getElementById("authEmail").value.trim();
+      const password = document.getElementById("authPassword").value;
+      if (!email || !password) return;
+      showAuthMsg("");
+      emailAuthSubmitBtn.disabled = true;
+      try {
+        if (authMode === "signup") {
+          await window.ZFCloud.signUpWithEmail(email, password);
+        } else {
+          await window.ZFCloud.signInWithEmail(email, password);
+        }
+      } catch (err) {
+        showAuthMsg(window.ZFCloud.formatAuthError(err), "error");
+      } finally {
+        emailAuthSubmitBtn.disabled = false;
+      }
+    });
+  }
+
+  if (forgotPasswordBtn) {
+    forgotPasswordBtn.addEventListener("click", async () => {
+      if (!window.ZFCloud) return;
+      const email = document.getElementById("authEmail").value.trim();
+      if (!email) {
+        showAuthMsg("Enter your email address first, then click Forgot password.", "error");
+        document.getElementById("authEmail").focus();
+        return;
+      }
+      try {
+        await window.ZFCloud.resetPassword(email);
+        showAuthMsg("Password reset email sent! Check your inbox.", "success");
+      } catch (err) {
+        showAuthMsg(window.ZFCloud.formatAuthError(err), "error");
+      }
+    });
+  }
+
+  async function handleManualCloudSync() {
+    if (!window.ZFCloud || !state.cloudUser || state.mode === "shared-viewer") return;
+    setCloudStatus("syncing", "Syncing...");
+    try {
+      const fresh = await window.ZFCloud.forceRefresh(state.cloudUser.uid);
+      if (fresh) {
+        if (fresh.workspace) applyCloudWorkspace(fresh.workspace);
+        if (Array.isArray(fresh.records)) applyCloudRecords(fresh.records);
+      }
+      setCloudStatus("synced", "Cloud Synced");
+      showToast("☁ Synced latest data from cloud");
+    } catch (err) {
+      setCloudStatus(navigator.onLine ? "error" : "offline");
+      showToast(navigator.onLine ? "Could not reach cloud right now" : "Offline — using local cached data");
+    }
+  }
+
+  if (syncNowBtn) syncNowBtn.addEventListener("click", handleManualCloudSync);
+  if (cloudSyncPill) cloudSyncPill.addEventListener("click", handleManualCloudSync);
+
+  if (signOutBtn) {
+    signOutBtn.addEventListener("click", async () => {
+      if (!window.ZFCloud) return;
+      if (!confirm("Sign out of your cloud account on this device?")) return;
+      try {
+        await window.ZFCloud.signOut();
+        [STORAGE_KEY_RECORDS, STORAGE_KEY_SECTIONS, STORAGE_KEY_CONFIG, STORAGE_KEY_VIEWERS, STORAGE_KEY_PIN, STORAGE_KEY_LOCK]
+          .forEach((k) => { try { localStorage.removeItem(k); } catch (_) {} });
+        state.config = getDefaultConfig();
+        state.sections = getDefaultSections();
+        state.records = [];
+        state.viewers = [];
+        state.adminPin = "";
+        state.mode = "admin";
+        render();
+        showToast("Signed out — local cache cleared");
+      } catch (err) {
+        showToast("Sign-out failed");
+      }
+    });
+  }
+
+  function applyCloudWorkspace(ws) {
+    if (!ws || state.mode === "shared-viewer") return;
+    if (ws.config && typeof ws.config === "object") {
+      state.config = { ...getDefaultConfig(), ...ws.config };
+      saveJSON(STORAGE_KEY_CONFIG, state.config);
+    }
+    if (Array.isArray(ws.sections) && ws.sections.length) {
+      state.sections = ws.sections;
+      saveJSON(STORAGE_KEY_SECTIONS, state.sections);
+      if (state.view !== "home" && !getSection(state.view)) {
+        state.view = "home";
+      }
+    }
+    if (Array.isArray(ws.viewers)) {
+      state.viewers = ws.viewers;
+      saveJSON(STORAGE_KEY_VIEWERS, state.viewers);
+    }
+    if (typeof ws.adminPin === "string") {
+      state.adminPin = ws.adminPin;
+      saveJSON(STORAGE_KEY_PIN, state.adminPin);
+    }
+    const editingInline = document.activeElement && document.activeElement.classList.contains("inline-input");
+    if (!editingInline) render();
+  }
+
+  function applyCloudRecords(records) {
+    if (!Array.isArray(records) || state.mode === "shared-viewer") return;
+    state.records = records.slice().sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")));
+    saveJSON(STORAGE_KEY_RECORDS, state.records);
+    const editingInline = document.activeElement && document.activeElement.classList.contains("inline-input");
+    if (!editingInline) render();
+  }
+
+  function waitForZFCloud(timeoutMs) {
+    return new Promise((resolve) => {
+      if (window.ZFCloud) return resolve(window.ZFCloud);
+      let done = false;
+      const finish = (cloud) => {
+        if (done) return;
+        done = true;
+        resolve(cloud || null);
+      };
+      window.addEventListener("zf-cloud-ready", () => finish(window.ZFCloud), { once: true });
+      setTimeout(() => finish(window.ZFCloud || null), timeoutMs || 6000);
+    });
+  }
+
+  async function bootCloudSync() {
+    if (state.mode === "shared-viewer") {
+      setAuthGateVisible(false);
+      setCloudStatus("readonly", "Read-Only Snapshot");
+      return;
+    }
+
+    if (!window.location.protocol.startsWith("http")) {
+      setAuthGateVisible(false);
+      setCloudStatus("offline", "Local File Mode");
+      return;
+    }
+
+    setAuthGateVisible(true, true);
+    setCloudStatus("connecting", "Connecting...");
+
+    const cloud = await waitForZFCloud(7000);
+    if (!cloud) {
+      setAuthGateVisible(false);
+      setCloudStatus("offline", "Offline Mode");
+      showToast("Cloud module could not load — running offline");
+      return;
+    }
+
+    cloud.onAuthChange(async (user) => {
+      if (state.mode === "shared-viewer") return;
+      state.cloudUser = user || null;
+      updateAccountCard(user);
+
+      if (!user) {
+        activeCloudUid = null;
+        setCloudStatus("signed-out", "Sign In Required");
+        setAuthGateVisible(true, false);
+        return;
+      }
+
+      setAuthGateVisible(false);
+      if (activeCloudUid === user.uid) return;
+      activeCloudUid = user.uid;
+      setCloudStatus("syncing", "Syncing Cloud...");
+
+      try {
+        const res = await cloud.ensureInitialMigration(user.uid, {
+          config: state.config,
+          sections: state.sections,
+          records: state.records,
+          viewers: state.viewers,
+          adminPin: state.adminPin,
+        });
+        if (res && res.migrated) {
+          showToast(`☁ Backed up ${res.count || 0} records to your online cloud!`);
+        }
+      } catch (err) {
+        console.error("Initial cloud check error:", err);
+      }
+
+      cloud.subscribeWorkspace(user.uid, {
+        onWorkspace: applyCloudWorkspace,
+        onRecords: applyCloudRecords,
+        onSyncMeta: ({ pending, fromCache }) => {
+          if (pending) {
+            setCloudStatus("syncing", "Saving to Cloud...");
+          } else if (fromCache && !navigator.onLine) {
+            setCloudStatus("offline", "Offline • Cached");
+          } else {
+            setCloudStatus("synced", "Cloud Synced");
+          }
+        },
+        onError: (err) => {
+          console.error("Firestore subscription error:", err);
+          setCloudStatus("error", "Sync Error");
+        },
+      });
+    });
+
+    window.addEventListener("online", () => {
+      if (state.cloudUser) setCloudStatus("synced", "Cloud Synced");
+    });
+    window.addEventListener("offline", () => {
+      if (state.cloudUser) setCloudStatus("offline", "Offline • Saved Locally");
+    });
+  }
+
   // Initial boot (checks if opened via Read-Only Shared Viewer link first!)
   (async function init() {
     await tryLoadSharedViewerHash();
     render();
+    bootCloudSync();
     checkForAppUpdate(false);
     setInterval(() => checkForAppUpdate(false), 180000);
   })();
