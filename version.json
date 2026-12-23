@@ -1,6 +1,6 @@
 {
-  "version": "1.8.0",
+  "version": "1.9.0",
   "releasedAt": "2026-12-23",
-  "title": "Larger ZF Swoosh Logo & Desktop App Install",
-  "notes": "Updated to the larger metallic ZF swoosh logo in the sidebar, browser tab, and Desktop PWA install icon."
+  "title": "ZF + Excel Desktop App Icon",
+  "notes": "Updated app logo & Desktop PWA install icon to the custom ZF + Microsoft Excel emerald spreadsheet emblem."
 }

@@ -4,13 +4,13 @@
 
   // Self-heal if CDN/browser served a stale cached index.html alongside the updated app.js
   if (!document.getElementById("sectionForm") || !document.getElementById("sidebarNav") || !document.getElementById("shareModal") || !document.getElementById("notifBtn")) {
-    if (window.location.protocol.startsWith("http") && !window.location.search.includes("v=8")) {
-      window.location.replace(window.location.pathname + "?v=8" + window.location.hash);
+    if (window.location.protocol.startsWith("http") && !window.location.search.includes("v=9")) {
+      window.location.replace(window.location.pathname + "?v=9" + window.location.hash);
     }
     return;
   }
 
-  const CURRENT_APP_VERSION  = "1.8.0";
+  const CURRENT_APP_VERSION  = "1.9.0";
   const STORAGE_KEY_RECORDS  = "zf_employee_accounting_v1";
   const STORAGE_KEY_SECTIONS = "zf_employee_accounting_sections_v2";
   const STORAGE_KEY_CONFIG   = "zf_employee_accounting_config_v2";
@@ -237,10 +237,10 @@
         writer.close();
         const buf = await new Response(cs.readable).arrayBuffer();
         const token = bytesToBase64Url(new Uint8Array(buf));
-        return `${baseUrl}?v=8#vz=${token}`;
+        return `${baseUrl}?v=9#vz=${token}`;
       } catch (_) {}
     }
-    return `${baseUrl}?v=8#view=${bytesToBase64Url(jsonBytes)}`;
+    return `${baseUrl}?v=9#view=${bytesToBase64Url(jsonBytes)}`;
   }
 
   async function tryLoadSharedViewerHash() {
@@ -2175,7 +2175,7 @@
   const installAppBtn = document.getElementById("installAppBtn");
 
   if ("serviceWorker" in navigator && window.location.protocol.startsWith("http")) {
-    navigator.serviceWorker.register("./sw.js?v=8").catch(() => {});
+    navigator.serviceWorker.register("./sw.js?v=9").catch(() => {});
   }
 
   window.addEventListener("beforeinstallprompt", (e) => {

@@ -86,9 +86,9 @@ html, body {
 }
 
 .brand-mark {
-  width: 74px;
-  height: 52px;
-  border-radius: 13px;
+  width: 56px;
+  height: 56px;
+  border-radius: 14px;
   background: linear-gradient(135deg, #14b8a6, #0d9488);
   color: #fff;
   font-weight: 800;
@@ -105,8 +105,8 @@ html, body {
 
 .brand-mark.brand-mark-zf {
   background: #ffffff;
-  padding: 4px 6px;
-  box-shadow: 0 6px 16px -3px rgba(0, 0, 0, 0.35), 0 0 0 1px rgba(255, 255, 255, 0.3);
+  padding: 2px;
+  box-shadow: 0 6px 16px -3px rgba(0, 0, 0, 0.38), 0 0 0 1px rgba(255, 255, 255, 0.35);
 }
 
 .brand-mark:hover {
