@@ -25,6 +25,9 @@
       "firestore.rules",
       "firestore.indexes.json",
       ".firebaserc",
+      ".git/**",
+      ".firebase/**",
+      ".netlify/**",
       "**/.*",
       "**/node_modules/**"
     ],
