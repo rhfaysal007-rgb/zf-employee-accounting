@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>ZF Employee Accounting</title>
-  <link rel="manifest" href="manifest.json?v=12" />
+  <link rel="manifest" href="manifest.json?v=13" />
   <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png?v=9" />
   <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png?v=9" />
   <link rel="icon" type="image/png" sizes="192x192" href="icons/zf-icon-192.png?v=9" />
@@ -13,7 +13,7 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="ZF Employee Accounting" />
-  <link rel="stylesheet" href="styles.css?v=12" />
+  <link rel="stylesheet" href="styles.css?v=13" />
 </head>
 <body>
   <div class="app-shell">
@@ -67,7 +67,11 @@
 
       <!-- Sidebar Utility Tools -->
       <div class="sidebar-footer">
-        <button id="openShareModalBtn" class="sidebar-tool-btn sidebar-tool-highlight admin-only">
+        <button id="openImportModalBtn" class="sidebar-tool-btn sidebar-tool-highlight admin-only">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+          <span>Import Excel / PDF</span>
+        </button>
+        <button id="openShareModalBtn" class="sidebar-tool-btn admin-only">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
           <span>Share / Viewers</span>
         </button>
@@ -136,7 +140,7 @@
               <div class="notif-panel-header">
                 <div>
                   <div class="notif-panel-title">Notifications & Updates</div>
-                  <div class="notif-panel-sub" id="notifVersionLabel">Version 2.2.0</div>
+                  <div class="notif-panel-sub" id="notifVersionLabel">Version 2.3.0</div>
                 </div>
                 <button id="checkUpdatesBtn" class="btn btn-secondary btn-sm" title="Check for new app updates">↻ Check</button>
               </div>
@@ -511,13 +515,87 @@
     </div>
   </div>
 
+  <!-- Smart Excel & PDF Auto-Import Modal (Admin Only) -->
+  <div id="importModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="importModalTitle">
+    <div class="modal-card modal-xl">
+      <div class="modal-header">
+        <div>
+          <h2 id="importModalTitle" class="modal-title">Import from Excel or PDF</h2>
+          <p class="modal-subtitle">Upload .xlsx, .xls, .csv, or employee .pdf files — records auto-detect and enter straight into your sheets</p>
+        </div>
+        <button id="closeImportModal" class="icon-btn" aria-label="Close">✕</button>
+      </div>
+
+      <div class="import-body">
+        <div class="import-controls-row">
+          <div class="form-field" style="min-width:220px;flex:1;">
+            <label for="importTargetSection">Target Section / Page</label>
+            <select id="importTargetSection"></select>
+          </div>
+          <label class="import-checkbox">
+            <input type="checkbox" id="importSkipDupes" checked />
+            <span>Skip exact duplicates</span>
+          </label>
+        </div>
+
+        <div id="importDropzone" class="import-dropzone" tabindex="0">
+          <input type="file" id="importFileInput" accept=".xlsx,.xls,.csv,.pdf,application/pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv" multiple hidden />
+          <div class="dropzone-icon">📂</div>
+          <div class="dropzone-title">Click to choose or drag & drop Excel / PDF files here</div>
+          <div class="dropzone-sub">Supports Microsoft Excel (.xlsx, .xls), CSV (.csv), and Employee PDF files (.pdf) — multiple files supported</div>
+        </div>
+
+        <div id="importStatusBanner" class="import-status hidden"></div>
+
+        <!-- Editable Preview Table -->
+        <div id="importPreviewWrap" class="hidden">
+          <div class="import-preview-head">
+            <strong id="importPreviewCount">0 rows ready to import</strong>
+            <div style="display:flex;gap:8px;align-items:center;">
+              <button type="button" id="importAddBlankRowBtn" class="btn btn-secondary btn-sm">+ Add Row</button>
+              <button type="button" id="importClearPreviewBtn" class="btn btn-secondary btn-sm">Clear</button>
+            </div>
+          </div>
+          <div class="table-scroll" style="max-height:320px;overflow-y:auto;">
+            <table class="excel-table import-preview-table">
+              <thead>
+                <tr>
+                  <th class="center" style="width:36px;"><input type="checkbox" id="importSelectAll" checked title="Select / Unselect All" /></th>
+                  <th>Section</th>
+                  <th>Date</th>
+                  <th>Name</th>
+                  <th>ID / Passport / Visa</th>
+                  <th>Type / Role</th>
+                  <th>Status</th>
+                  <th class="num">Total</th>
+                  <th class="num">Paid</th>
+                  <th>Notes</th>
+                </tr>
+              </thead>
+              <tbody id="importPreviewBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="modal-actions modal-actions-split">
+          <span class="card-hint">Tip: You can review or edit any cell above before importing.</span>
+          <div class="modal-actions-right">
+            <button type="button" id="cancelImportBtn" class="btn btn-secondary">Cancel</button>
+            <button type="button" id="confirmImportBtn" class="btn btn-primary" disabled>✓ Import Selected Rows</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- Floating Chart Tooltip -->
   <div id="chartTooltip" class="chart-tooltip hidden"></div>
 
   <!-- Toast Container -->
   <div id="toastContainer" class="toast-container" aria-live="polite"></div>
 
-  <script type="module" src="firebase-cloud.js?v=12"></script>
-  <script defer src="app.js?v=12"></script>
+  <script defer src="importer.js?v=13"></script>
+  <script type="module" src="firebase-cloud.js?v=13"></script>
+  <script defer src="app.js?v=13"></script>
 </body>
 </html>

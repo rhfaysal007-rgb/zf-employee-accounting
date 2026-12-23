@@ -1,6 +1,6 @@
 {
-  "version": "2.2.0",
+  "version": "2.3.0",
   "releasedAt": "2026-12-23",
-  "title": "1-Click Google Sign-In & Cloud Sync",
-  "notes": "Streamlined login screen to fast 1-click Google Sign-In with live Firebase Cloud Firestore sync across all devices."
+  "title": "Smart Excel & PDF Auto-Import",
+  "notes": "Upload Microsoft Excel (.xlsx, .xls, .csv) or Employee PDF (.pdf) files to automatically extract, review, and save records directly to your sheets & cloud."
 }

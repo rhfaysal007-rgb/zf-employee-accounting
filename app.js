@@ -3,14 +3,14 @@
   "use strict";
 
   // Self-heal if CDN/browser served a stale cached index.html alongside the updated app.js
-  if (!document.getElementById("sectionForm") || !document.getElementById("sidebarNav") || !document.getElementById("shareModal") || !document.getElementById("notifBtn") || !document.getElementById("authOverlay")) {
-    if (window.location.protocol.startsWith("http") && !window.location.search.includes("v=12")) {
-      window.location.replace(window.location.pathname + "?v=12" + window.location.hash);
+  if (!document.getElementById("sectionForm") || !document.getElementById("sidebarNav") || !document.getElementById("shareModal") || !document.getElementById("notifBtn") || !document.getElementById("authOverlay") || !document.getElementById("importModal")) {
+    if (window.location.protocol.startsWith("http") && !window.location.search.includes("v=13")) {
+      window.location.replace(window.location.pathname + "?v=13" + window.location.hash);
     }
     return;
   }
 
-  const CURRENT_APP_VERSION  = "2.2.0";
+  const CURRENT_APP_VERSION  = "2.3.0";
   const STORAGE_KEY_RECORDS  = "zf_employee_accounting_v1";
   const STORAGE_KEY_SECTIONS = "zf_employee_accounting_sections_v2";
   const STORAGE_KEY_CONFIG   = "zf_employee_accounting_config_v2";
@@ -320,10 +320,10 @@
         writer.close();
         const buf = await new Response(cs.readable).arrayBuffer();
         const token = bytesToBase64Url(new Uint8Array(buf));
-        return `${baseUrl}?v=12#vz=${token}`;
+        return `${baseUrl}?v=13#vz=${token}`;
       } catch (_) {}
     }
-    return `${baseUrl}?v=12#view=${bytesToBase64Url(jsonBytes)}`;
+    return `${baseUrl}?v=13#view=${bytesToBase64Url(jsonBytes)}`;
   }
 
   async function tryLoadSharedViewerHash() {
@@ -984,6 +984,7 @@
             </select>
           </div>
           <div class="toolbar-right">
+            ${isViewerMode() ? "" : `<button id="sheetImportBtn" class="btn btn-secondary btn-sm">📥 Import Excel / PDF</button>`}
             ${isViewerMode() ? "" : `<button id="customizeColsBtn" class="btn btn-secondary btn-sm">⚙ Edit Columns</button>`}
             <button id="copySectionTableBtn" class="btn btn-secondary btn-sm">📋 Copy Table</button>
             <button id="exportSectionCsvBtn" class="btn btn-secondary btn-sm">Export CSV</button>
@@ -1236,6 +1237,9 @@
 
     const emptyAddBtn = document.getElementById("emptyAddBtn");
     if (emptyAddBtn) emptyAddBtn.addEventListener("click", () => openRecordModal(sec.key));
+
+    const sheetImportBtn = document.getElementById("sheetImportBtn");
+    if (sheetImportBtn) sheetImportBtn.addEventListener("click", () => openImportModal(sec.key));
 
     const customizeBtn = document.getElementById("customizeColsBtn");
     if (customizeBtn) customizeBtn.addEventListener("click", () => openSectionModal(sec.key));
@@ -2302,11 +2306,286 @@
     }
   });
 
+  // ==================== SMART EXCEL & PDF AUTO-IMPORT MODAL ====================
+  const importModal = document.getElementById("importModal");
+  const importTargetSection = document.getElementById("importTargetSection");
+  const importSkipDupes = document.getElementById("importSkipDupes");
+  const importDropzone = document.getElementById("importDropzone");
+  const importFileInput = document.getElementById("importFileInput");
+  const importStatusBanner = document.getElementById("importStatusBanner");
+  const importPreviewWrap = document.getElementById("importPreviewWrap");
+  const importPreviewCount = document.getElementById("importPreviewCount");
+  const importPreviewBody = document.getElementById("importPreviewBody");
+  const importSelectAll = document.getElementById("importSelectAll");
+  const confirmImportBtn = document.getElementById("confirmImportBtn");
+
+  let importDraftRows = [];
+
+  function setImportStatus(text, kind) {
+    if (!text) {
+      importStatusBanner.classList.add("hidden");
+      importStatusBanner.textContent = "";
+      return;
+    }
+    importStatusBanner.textContent = text;
+    importStatusBanner.className = "import-status" + (kind ? " " + kind : "");
+  }
+
+  function renderImportPreview() {
+    if (!importDraftRows.length) {
+      importPreviewWrap.classList.add("hidden");
+      confirmImportBtn.disabled = true;
+      confirmImportBtn.textContent = "✓ Import Selected Rows";
+      return;
+    }
+
+    importPreviewWrap.classList.remove("hidden");
+    const selectedCount = importDraftRows.filter((r) => r.selected).length;
+    importPreviewCount.textContent = `${selectedCount} of ${importDraftRows.length} row(s) selected to import`;
+    confirmImportBtn.disabled = selectedCount === 0;
+    confirmImportBtn.textContent = `✓ Import ${selectedCount} Row${selectedCount === 1 ? "" : "s"}`;
+    importSelectAll.checked = selectedCount === importDraftRows.length && importDraftRows.length > 0;
+
+    importPreviewBody.innerHTML = importDraftRows
+      .map((row, idx) => {
+        const sec = getSection(row.section) || state.sections[0];
+        const statuses = (sec && sec.statuses) || ["Completed", "Processing", "Pending", "Cancelled"];
+        const statusOpts = statuses.includes(row.status) ? statuses : [row.status, ...statuses];
+        return `
+          <tr>
+            <td class="center">
+              <input type="checkbox" data-imp-check="${idx}" ${row.selected ? "checked" : ""} />
+            </td>
+            <td>
+              <select class="imp-inp" data-imp-field="section" data-imp-idx="${idx}">
+                ${state.sections.map((s) => `<option value="${escapeHtml(s.key)}" ${s.key === row.section ? "selected" : ""}>${escapeHtml(s.label)}</option>`).join("")}
+              </select>
+            </td>
+            <td><input type="date" class="imp-inp" data-imp-field="date" data-imp-idx="${idx}" value="${escapeHtml(row.date || "")}" /></td>
+            <td><input type="text" class="imp-inp" data-imp-field="name" data-imp-idx="${idx}" value="${escapeHtml(row.name || "")}" placeholder="Employee Name" /></td>
+            <td><input type="text" class="imp-inp" data-imp-field="docNo" data-imp-idx="${idx}" value="${escapeHtml(row.docNo || "")}" placeholder="ID / Passport" /></td>
+            <td><input type="text" class="imp-inp" data-imp-field="type" data-imp-idx="${idx}" value="${escapeHtml(row.type || "")}" placeholder="Category" /></td>
+            <td>
+              <select class="imp-inp" data-imp-field="status" data-imp-idx="${idx}">
+                ${statusOpts.map((st) => `<option value="${escapeHtml(st)}" ${st === row.status ? "selected" : ""}>${escapeHtml(st)}</option>`).join("")}
+              </select>
+            </td>
+            <td><input type="number" min="0" step="any" class="imp-inp num-inp" data-imp-field="cost" data-imp-idx="${idx}" value="${Number(row.cost) || 0}" /></td>
+            <td><input type="number" min="0" step="any" class="imp-inp num-inp" data-imp-field="paid" data-imp-idx="${idx}" value="${Number(row.paid) || 0}" /></td>
+            <td><input type="text" class="imp-inp" data-imp-field="notes" data-imp-idx="${idx}" value="${escapeHtml(row.notes || "")}" placeholder="Notes" /></td>
+          </tr>
+        `;
+      })
+      .join("");
+
+    importPreviewBody.querySelectorAll("[data-imp-check]").forEach((cb) => {
+      cb.addEventListener("change", () => {
+        const i = Number(cb.dataset.impCheck);
+        if (importDraftRows[i]) importDraftRows[i].selected = cb.checked;
+        renderImportPreview();
+      });
+    });
+
+    importPreviewBody.querySelectorAll("[data-imp-field]").forEach((el) => {
+      const evName = el.tagName === "SELECT" ? "change" : "input";
+      el.addEventListener(evName, () => {
+        const i = Number(el.dataset.impIdx);
+        const f = el.dataset.impField;
+        if (!importDraftRows[i]) return;
+        if (f === "cost" || f === "paid") {
+          importDraftRows[i][f] = Math.max(0, Number(el.value) || 0);
+        } else {
+          importDraftRows[i][f] = el.value;
+          if (f === "section") renderImportPreview();
+        }
+      });
+    });
+  }
+
+  function openImportModal(defaultSecKey) {
+    if (isViewerMode()) return;
+    importDraftRows = [];
+    setImportStatus("", "");
+    importFileInput.value = "";
+
+    const curViewSec = defaultSecKey && getSection(defaultSecKey)
+      ? defaultSecKey
+      : (state.view !== "home" && getSection(state.view) ? state.view : null);
+
+    importTargetSection.innerHTML =
+      `<option value="auto" ${!curViewSec ? "selected" : ""}>Auto-Detect (by Sheet / PDF content)</option>` +
+      state.sections
+        .map((s) => `<option value="${escapeHtml(s.key)}" ${curViewSec === s.key ? "selected" : ""}>${escapeHtml(s.label)}</option>`)
+        .join("");
+
+    renderImportPreview();
+    importModal.classList.remove("hidden");
+  }
+
+  function closeImportModal() {
+    importModal.classList.add("hidden");
+  }
+
+  async function handleImportFiles(fileList) {
+    if (isViewerMode() || !fileList || !fileList.length) return;
+    if (!window.ZFImporter) {
+      setImportStatus("Import module did not load. Please refresh the page.", "error");
+      return;
+    }
+    setImportStatus(`Reading ${fileList.length} file(s)... Please wait...`, "");
+    try {
+      const targetMode = importTargetSection.value || "auto";
+      const fallbackSec = (state.view !== "home" && getSection(state.view) ? state.view : (state.sections[0] && state.sections[0].key)) || "transfer";
+      const res = await window.ZFImporter.parseFiles(fileList, state.sections, targetMode, fallbackSec);
+      if (res.rows && res.rows.length) {
+        importDraftRows.push(...res.rows);
+        setImportStatus(res.notes.join(" "), res.hasWarning ? "warn" : "ok");
+      } else {
+        setImportStatus(res.notes.join(" ") || "No employee rows found in the uploaded file.", "warn");
+      }
+      renderImportPreview();
+    } catch (err) {
+      console.error("Import error:", err);
+      setImportStatus("Import failed: " + (err && err.message ? err.message : String(err)), "error");
+    } finally {
+      importFileInput.value = "";
+    }
+  }
+
+  document.getElementById("openImportModalBtn").addEventListener("click", () => openImportModal(null));
+  document.getElementById("closeImportModal").addEventListener("click", closeImportModal);
+  document.getElementById("cancelImportBtn").addEventListener("click", closeImportModal);
+  importModal.addEventListener("click", (e) => { if (e.target === importModal) closeImportModal(); });
+
+  importDropzone.addEventListener("click", () => importFileInput.click());
+  importDropzone.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      importFileInput.click();
+    }
+  });
+  importFileInput.addEventListener("change", (e) => handleImportFiles(e.target.files));
+
+  importDropzone.addEventListener("dragover", (e) => {
+    e.preventDefault();
+    importDropzone.classList.add("dragover");
+  });
+  importDropzone.addEventListener("dragleave", () => importDropzone.classList.remove("dragover"));
+  importDropzone.addEventListener("drop", (e) => {
+    e.preventDefault();
+    importDropzone.classList.remove("dragover");
+    if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) {
+      handleImportFiles(e.dataTransfer.files);
+    }
+  });
+
+  importSelectAll.addEventListener("change", () => {
+    const checked = importSelectAll.checked;
+    importDraftRows.forEach((r) => { r.selected = checked; });
+    renderImportPreview();
+  });
+
+  document.getElementById("importAddBlankRowBtn").addEventListener("click", () => {
+    const secKey = (importTargetSection.value !== "auto" && importTargetSection.value) || (state.sections[0] && state.sections[0].key) || "transfer";
+    const sec = getSection(secKey) || state.sections[0];
+    importDraftRows.push({
+      selected: true,
+      section: secKey,
+      date: todayISO(),
+      name: "",
+      docNo: "",
+      type: (sec && sec.types && sec.types[0]) || "",
+      status: (sec && sec.statuses && sec.statuses[0]) || "Pending",
+      cost: 0,
+      paid: 0,
+      notes: "",
+    });
+    renderImportPreview();
+  });
+
+  document.getElementById("importClearPreviewBtn").addEventListener("click", () => {
+    importDraftRows = [];
+    setImportStatus("", "");
+    renderImportPreview();
+  });
+
+  confirmImportBtn.addEventListener("click", () => {
+    if (isViewerMode()) return;
+    const chosen = importDraftRows.filter((r) => r.selected && (String(r.name || "").trim() || String(r.docNo || "").trim()));
+    if (!chosen.length) {
+      showToast("Please select at least one row with a Name or ID");
+      return;
+    }
+
+    const skipDupes = importSkipDupes.checked;
+    const existingKeys = new Set(
+      state.records.map((r) => `${r.section}|${(r.name || "").trim().toLowerCase()}|${r.date || ""}|${Number(r.cost) || 0}`)
+    );
+
+    const added = [];
+    let skipped = 0;
+    const now = Date.now();
+    chosen.forEach((row, i) => {
+      const rec = {
+        id: `imp-${now}-${i}-${Math.random().toString(36).slice(2, 6)}`,
+        section: getSection(row.section) ? row.section : (state.sections[0] && state.sections[0].key) || "transfer",
+        date: row.date || todayISO(),
+        name: String(row.name || "").trim() || `Worker ${row.docNo}`,
+        docNo: String(row.docNo || "").trim(),
+        type: String(row.type || "").trim(),
+        status: String(row.status || "Pending").trim(),
+        cost: Math.max(0, Number(row.cost) || 0),
+        paid: Math.max(0, Number(row.paid) || 0),
+        notes: String(row.notes || "").trim(),
+      };
+      const dupeKey = `${rec.section}|${rec.name.toLowerCase()}|${rec.date}|${rec.cost}`;
+      if (skipDupes && existingKeys.has(dupeKey)) {
+        skipped++;
+        return;
+      }
+      existingKeys.add(dupeKey);
+      added.push(rec);
+    });
+
+    if (!added.length) {
+      showToast(skipped > 0 ? `All ${skipped} rows were already in your records` : "Nothing to import");
+      return;
+    }
+
+    // Prepend newly imported records & persist locally + to Firebase Cloud
+    state.records = [...added, ...state.records];
+    saveJSON(STORAGE_KEY_RECORDS, state.records);
+    runCloudWrite(async (cloud, uid) => {
+      for (const rec of added) {
+        await cloud.saveRecord(uid, rec);
+      }
+    });
+
+    // If year filter hides any imported record's year, switch to All
+    if (state.year !== "all" && added.some((r) => !(r.date || "").startsWith(state.year))) {
+      state.year = "all";
+      const yrSel = document.getElementById("yearFilter");
+      if (yrSel) yrSel.value = "all";
+    }
+
+    closeImportModal();
+    const targetSections = [...new Set(added.map((r) => r.section))];
+    if (targetSections.length === 1) {
+      switchView(targetSections[0]);
+    } else {
+      render();
+    }
+
+    const skipMsg = skipped > 0 ? ` (${skipped} duplicates skipped)` : "";
+    showToast(`✓ Imported ${added.length} record${added.length === 1 ? "" : "s"}${skipMsg}!`);
+  });
+
   // ESC closes open modals
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {
       closeRecordModal();
       closeSectionModal();
+      closeImportModal();
       manageModal.classList.add("hidden");
       backupModal.classList.add("hidden");
       shareModal.classList.add("hidden");
@@ -2326,7 +2605,7 @@
   const installAppBtn = document.getElementById("installAppBtn");
 
   if ("serviceWorker" in navigator && window.location.protocol.startsWith("http")) {
-    navigator.serviceWorker.register("./sw.js?v=12").catch(() => {});
+    navigator.serviceWorker.register("./sw.js?v=13").catch(() => {});
   }
 
   window.addEventListener("beforeinstallprompt", (e) => {
