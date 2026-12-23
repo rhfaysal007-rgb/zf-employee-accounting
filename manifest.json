@@ -2,7 +2,7 @@
   "name": "ZF Employee Accounting",
   "short_name": "ZF Excel",
   "description": "ZF Employee Accounting — Excel-Style Transfer, Visa, Issue Visa & New Worker Dashboard (SAR)",
-  "start_url": "./?v=19",
+  "start_url": "./?v=20",
   "scope": "./",
   "display": "standalone",
   "background_color": "#ffffff",

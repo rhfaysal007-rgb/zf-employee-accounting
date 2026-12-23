@@ -1,6 +1,6 @@
 {
-  "version": "2.9.0",
+  "version": "2.10.0",
   "releasedAt": "2026-12-24",
-  "title": "Collapsible Sidebar Arrow Button for Wider Excel View",
-  "notes": "Added a sleek hide/show arrow button on the top-right edge of the sidebar so you can collapse the sidebar and view Excel sheets in full-screen wide mode."
+  "title": "Compact Collapsible Tools & Account Box in Sidebar",
+  "notes": "Grouped the account card, Sync/Sign Out, Import, Share/Viewers, Manage Buttons, Install, Export, and Settings into one compact collapsible box at the bottom of the sidebar so you have plenty of space for new navigation buttons."
 }

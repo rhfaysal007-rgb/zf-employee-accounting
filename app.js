@@ -4,13 +4,13 @@
 
   // Self-heal if CDN/browser served a stale cached index.html alongside the updated app.js
   if (!document.getElementById("sectionForm") || !document.getElementById("sidebarNav") || !document.getElementById("shareModal") || !document.getElementById("notifBtn") || !document.getElementById("authOverlay") || !document.getElementById("importModal") || !document.getElementById("addColModal")) {
-    if (window.location.protocol.startsWith("http") && !window.location.search.includes("v=19")) {
-      window.location.replace(window.location.pathname + "?v=19" + window.location.hash);
+    if (window.location.protocol.startsWith("http") && !window.location.search.includes("v=20")) {
+      window.location.replace(window.location.pathname + "?v=20" + window.location.hash);
     }
     return;
   }
 
-  const CURRENT_APP_VERSION  = "2.9.0";
+  const CURRENT_APP_VERSION  = "2.10.0";
   const STORAGE_KEY_RECORDS  = "zf_employee_accounting_v1";
   const STORAGE_KEY_SECTIONS = "zf_employee_accounting_sections_v2";
   const STORAGE_KEY_CONFIG   = "zf_employee_accounting_config_v2";
@@ -421,10 +421,10 @@
         writer.close();
         const buf = await new Response(cs.readable).arrayBuffer();
         const token = bytesToBase64Url(new Uint8Array(buf));
-        return `${baseUrl}?v=19#vz=${token}`;
+        return `${baseUrl}?v=20#vz=${token}`;
       } catch (_) {}
     }
-    return `${baseUrl}?v=19#view=${bytesToBase64Url(jsonBytes)}`;
+    return `${baseUrl}?v=20#view=${bytesToBase64Url(jsonBytes)}`;
   }
 
   async function tryLoadSharedViewerHash() {
@@ -3220,6 +3220,19 @@
     });
   }
 
+  // Compact single collapsible box for Account & Tools in sidebar
+  const sidebarToolsBox = document.getElementById("sidebarToolsBox");
+  const sidebarToolsToggle = document.getElementById("sidebarToolsToggle");
+  const sidebarToolsBody = document.getElementById("sidebarToolsBody");
+  if (sidebarToolsToggle && sidebarToolsBox && sidebarToolsBody) {
+    sidebarToolsToggle.addEventListener("click", () => {
+      const willOpen = sidebarToolsBody.classList.contains("hidden");
+      sidebarToolsBody.classList.toggle("hidden", !willOpen);
+      sidebarToolsBox.classList.toggle("open", willOpen);
+      sidebarToolsToggle.setAttribute("aria-expanded", String(willOpen));
+    });
+  }
+
   // ==================== NOTIFICATIONS & UPDATE CENTER ====================
   const notifBtn = document.getElementById("notifBtn");
   const notifPanel = document.getElementById("notifPanel");
@@ -3854,7 +3867,7 @@
   const installAppBtn = document.getElementById("installAppBtn");
 
   if ("serviceWorker" in navigator && window.location.protocol.startsWith("http")) {
-    navigator.serviceWorker.register("./sw.js?v=19").catch(() => {});
+    navigator.serviceWorker.register("./sw.js?v=20").catch(() => {});
   }
 
   window.addEventListener("beforeinstallprompt", (e) => {

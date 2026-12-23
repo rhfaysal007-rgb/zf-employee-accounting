@@ -345,74 +345,166 @@ html, body {
 }
 
 .sidebar-summary {
-  margin-top: 16px;
-  padding: 13px;
-  border-radius: 12px;
+  margin-top: 12px;
+  padding: 9px 11px;
+  border-radius: 10px;
   background: rgba(255, 255, 255, 0.06);
   border: 1px solid var(--sidebar-border);
 }
 
 .sidebar-summary-title {
-  font-size: 10px;
-  letter-spacing: 0.9px;
+  font-size: 9.5px;
+  letter-spacing: 0.8px;
   font-weight: 700;
   color: var(--sidebar-muted);
 }
 
 .sidebar-summary-amount {
-  font-size: 19px;
+  font-size: 16px;
   font-weight: 800;
   color: #5eead4;
-  margin-top: 5px;
+  margin-top: 2px;
 }
 
 .sidebar-summary-sub {
-  font-size: 11.5px;
+  font-size: 10.5px;
   color: #b2dfdb;
-  margin-top: 3px;
+  margin-top: 2px;
 }
 
-.sidebar-footer {
+/* Compact Single Collapsible Tools & Account Box */
+.sidebar-tools-box {
   margin-top: auto;
-  padding-top: 12px;
-  border-top: 1px solid var(--sidebar-border);
+  padding-top: 8px;
+}
+
+.sidebar-tools-header {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 9px;
+  border-radius: 10px;
+  border: 1px solid var(--sidebar-border);
+  background: rgba(255, 255, 255, 0.07);
+  color: var(--sidebar-text);
+  cursor: pointer;
+  text-align: left;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.sidebar-tools-header:hover {
+  background: var(--sidebar-hover);
+  border-color: rgba(94, 234, 212, 0.45);
+}
+
+.sidebar-tools-header-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+}
+
+.account-avatar.account-avatar-sm {
+  width: 26px;
+  height: 26px;
+  font-size: 10.5px;
+}
+
+.sidebar-tools-header .account-name {
+  font-size: 11.8px;
+  line-height: 1.2;
+}
+
+.sidebar-tools-header .account-email {
+  font-size: 10px;
+  line-height: 1.2;
+}
+
+.sidebar-tools-chevron {
+  font-size: 12px;
+  color: var(--sidebar-muted);
+  flex-shrink: 0;
+  transition: transform 0.2s ease;
+}
+
+.sidebar-tools-box.open .sidebar-tools-chevron {
+  transform: rotate(180deg);
+}
+
+.sidebar-tools-box.open .sidebar-tools-header {
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+  border-bottom-color: rgba(255, 255, 255, 0.1);
+}
+
+.sidebar-tools-body {
+  padding: 8px;
+  border: 1px solid var(--sidebar-border);
+  border-top: none;
+  border-bottom-left-radius: 10px;
+  border-bottom-right-radius: 10px;
+  background: rgba(8, 32, 34, 0.55);
   display: flex;
   flex-direction: column;
+  gap: 6px;
+}
+
+.sidebar-account-compact {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.sidebar-tools-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
   gap: 5px;
 }
 
-.sidebar-tool-btn {
-  display: flex;
+.sidebar-tool-chip {
+  display: inline-flex;
   align-items: center;
-  gap: 10px;
+  gap: 6px;
   width: 100%;
-  padding: 8.5px 12px;
-  border-radius: 9px;
-  border: 1px solid transparent;
-  background: rgba(255, 255, 255, 0.05);
+  padding: 6px 7px;
+  border-radius: 7px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.06);
   color: var(--sidebar-text);
-  font-size: 12.8px;
-  font-weight: 500;
+  font-size: 11.2px;
+  font-weight: 600;
   cursor: pointer;
-  transition: background 0.15s ease;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: background 0.14s ease, border-color 0.14s ease;
 }
 
-.sidebar-tool-btn:hover {
+.sidebar-tool-chip:hover {
   background: var(--sidebar-hover);
-  border-color: var(--sidebar-border);
+  border-color: rgba(94, 234, 212, 0.4);
 }
 
-.sidebar-tool-btn svg { width: 15px; height: 15px; opacity: 0.9; }
+.sidebar-tool-chip svg {
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
+  opacity: 0.92;
+}
 
 .sidebar-tool-highlight {
-  background: rgba(20, 184, 166, 0.16);
+  background: rgba(20, 184, 166, 0.18);
   border-color: rgba(94, 234, 212, 0.35);
   color: #ccfbf1;
-  font-weight: 600;
 }
 
 .sidebar-tool-highlight:hover {
-  background: rgba(20, 184, 166, 0.28);
+  background: rgba(20, 184, 166, 0.3);
   border-color: #5eead4;
 }
 

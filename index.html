@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>ZF Employee Accounting</title>
-  <link rel="manifest" href="manifest.json?v=19" />
+  <link rel="manifest" href="manifest.json?v=20" />
   <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png?v=9" />
   <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png?v=9" />
   <link rel="icon" type="image/png" sizes="192x192" href="icons/zf-icon-192.png?v=9" />
@@ -13,7 +13,7 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="ZF Employee Accounting" />
-  <link rel="stylesheet" href="styles.css?v=19" />
+  <link rel="stylesheet" href="styles.css?v=20" />
 </head>
 <body>
   <div class="app-shell">
@@ -43,54 +43,61 @@
         <span>Add New Button</span>
       </button>
 
-      <!-- Live Sidebar Due Card -->
+      <!-- Live Sidebar Due Card (Compact) -->
       <div class="sidebar-summary">
         <div class="sidebar-summary-title">OVERALL PENDING DUE</div>
         <div class="sidebar-summary-amount" id="sidebarTotalDue">SAR 0</div>
         <div class="sidebar-summary-sub" id="sidebarSubInfo">0 records • 0 pending</div>
       </div>
 
-      <!-- Cloud Account Card -->
-      <div id="cloudAccountCard" class="sidebar-account hidden">
-        <div class="sidebar-account-row">
-          <div id="accountAvatar" class="account-avatar">ZF</div>
-          <div class="account-meta">
-            <div id="accountName" class="account-name">Signed In</div>
-            <div id="accountEmail" class="account-email">user@example.com</div>
+      <!-- Single Compact Collapsible Box for Account & All Utility Tools -->
+      <div id="sidebarToolsBox" class="sidebar-tools-box">
+        <button id="sidebarToolsToggle" class="sidebar-tools-header" type="button" aria-expanded="false" title="Expand or collapse account & tools menu">
+          <div class="sidebar-tools-header-left">
+            <div id="accountAvatar" class="account-avatar account-avatar-sm">ZF</div>
+            <div class="account-meta">
+              <div id="accountName" class="account-name">Account & Tools</div>
+              <div id="accountEmail" class="account-email">Menu • Sync • Export</div>
+            </div>
+          </div>
+          <span class="sidebar-tools-chevron" aria-hidden="true">▴</span>
+        </button>
+
+        <div id="sidebarToolsBody" class="sidebar-tools-body hidden">
+          <!-- Compact Cloud Sync & Sign Out Strip -->
+          <div id="cloudAccountCard" class="sidebar-account-compact hidden">
+            <button id="syncNowBtn" class="account-mini-btn" type="button" title="Sync latest data from cloud">↻ Sync</button>
+            <button id="signOutBtn" class="account-mini-btn danger" type="button" title="Sign out of this device">Sign Out</button>
+          </div>
+
+          <!-- Compact 2-Column Tool Grid -->
+          <div class="sidebar-tools-grid">
+            <button id="openImportModalBtn" class="sidebar-tool-chip sidebar-tool-highlight admin-only" title="Import Excel / PDF">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+              <span>Import</span>
+            </button>
+            <button id="openShareModalBtn" class="sidebar-tool-chip admin-only" title="Share / Viewers">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+              <span>Viewers</span>
+            </button>
+            <button id="manageButtonsBtn" class="sidebar-tool-chip admin-only" title="Manage Sidebar Buttons">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+              <span>Buttons</span>
+            </button>
+            <button id="installAppBtn" class="sidebar-tool-chip" title="Install Desktop App">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+              <span>Install</span>
+            </button>
+            <button id="exportAllCsvBtn" class="sidebar-tool-chip" title="Export Excel (CSV)">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+              <span>Export</span>
+            </button>
+            <button id="openBackupModalBtn" class="sidebar-tool-chip admin-only" title="Settings & Backup">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+              <span>Settings</span>
+            </button>
           </div>
         </div>
-        <div class="sidebar-account-actions">
-          <button id="syncNowBtn" class="account-mini-btn" type="button" title="Sync latest data from cloud">↻ Sync</button>
-          <button id="signOutBtn" class="account-mini-btn danger" type="button" title="Sign out of this device">Sign Out</button>
-        </div>
-      </div>
-
-      <!-- Sidebar Utility Tools -->
-      <div class="sidebar-footer">
-        <button id="openImportModalBtn" class="sidebar-tool-btn sidebar-tool-highlight admin-only">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
-          <span>Import Excel / PDF</span>
-        </button>
-        <button id="openShareModalBtn" class="sidebar-tool-btn admin-only">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
-          <span>Share / Viewers</span>
-        </button>
-        <button id="manageButtonsBtn" class="sidebar-tool-btn admin-only">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
-          <span>Manage Buttons</span>
-        </button>
-        <button id="installAppBtn" class="sidebar-tool-btn">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
-          <span>Install Desktop App</span>
-        </button>
-        <button id="exportAllCsvBtn" class="sidebar-tool-btn">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-          <span>Export Excel (CSV)</span>
-        </button>
-        <button id="openBackupModalBtn" class="sidebar-tool-btn admin-only">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-          <span>Settings & Backup</span>
-        </button>
       </div>
     </aside>
 
@@ -145,7 +152,7 @@
               <div class="notif-panel-header">
                 <div>
                   <div class="notif-panel-title">Notifications & Updates</div>
-                  <div class="notif-panel-sub" id="notifVersionLabel">Version 2.9.0</div>
+                  <div class="notif-panel-sub" id="notifVersionLabel">Version 2.10.0</div>
                 </div>
                 <button id="checkUpdatesBtn" class="btn btn-secondary btn-sm" title="Check for new app updates">↻ Check</button>
               </div>
@@ -651,8 +658,8 @@
   <!-- Toast Container -->
   <div id="toastContainer" class="toast-container" aria-live="polite"></div>
 
-  <script defer src="importer.js?v=19"></script>
-  <script type="module" src="firebase-cloud.js?v=19"></script>
-  <script defer src="app.js?v=19"></script>
+  <script defer src="importer.js?v=20"></script>
+  <script type="module" src="firebase-cloud.js?v=20"></script>
+  <script defer src="app.js?v=20"></script>
 </body>
 </html>
