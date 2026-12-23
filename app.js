@@ -2,6 +2,14 @@
 (function () {
   "use strict";
 
+  // Self-heal if CDN/browser served a stale cached index.html alongside the updated app.js
+  if (!document.getElementById("sectionForm") || !document.getElementById("sidebarNav")) {
+    if (window.location.protocol.startsWith("http") && !window.location.search.includes("v=3")) {
+      window.location.replace(window.location.pathname + "?v=3" + window.location.hash);
+    }
+    return;
+  }
+
   const STORAGE_KEY_RECORDS  = "zf_employee_accounting_v1";
   const STORAGE_KEY_SECTIONS = "zf_employee_accounting_sections_v2";
   const STORAGE_KEY_CONFIG   = "zf_employee_accounting_config_v2";
