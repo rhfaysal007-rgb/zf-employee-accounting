@@ -4,13 +4,13 @@
 
   // Self-heal if CDN/browser served a stale cached index.html alongside the updated app.js
   if (!document.getElementById("sectionForm") || !document.getElementById("sidebarNav") || !document.getElementById("shareModal") || !document.getElementById("notifBtn")) {
-    if (window.location.protocol.startsWith("http") && !window.location.search.includes("v=9")) {
-      window.location.replace(window.location.pathname + "?v=9" + window.location.hash);
+    if (window.location.protocol.startsWith("http") && !window.location.search.includes("v=10")) {
+      window.location.replace(window.location.pathname + "?v=10" + window.location.hash);
     }
     return;
   }
 
-  const CURRENT_APP_VERSION  = "1.9.0";
+  const CURRENT_APP_VERSION  = "2.0.0";
   const STORAGE_KEY_RECORDS  = "zf_employee_accounting_v1";
   const STORAGE_KEY_SECTIONS = "zf_employee_accounting_sections_v2";
   const STORAGE_KEY_CONFIG   = "zf_employee_accounting_config_v2";
@@ -237,10 +237,10 @@
         writer.close();
         const buf = await new Response(cs.readable).arrayBuffer();
         const token = bytesToBase64Url(new Uint8Array(buf));
-        return `${baseUrl}?v=9#vz=${token}`;
+        return `${baseUrl}?v=10#vz=${token}`;
       } catch (_) {}
     }
-    return `${baseUrl}?v=9#view=${bytesToBase64Url(jsonBytes)}`;
+    return `${baseUrl}?v=10#view=${bytesToBase64Url(jsonBytes)}`;
   }
 
   async function tryLoadSharedViewerHash() {
@@ -921,7 +921,21 @@
               : `
               <table class="excel-table">
                 <thead>
+                  <tr class="excel-col-letters">
+                    <th class="excel-corner"></th>
+                    <th>A</th>
+                    <th>B</th>
+                    <th>C</th>
+                    <th>D</th>
+                    <th>E</th>
+                    <th>F</th>
+                    <th>G</th>
+                    <th>H</th>
+                    <th>I</th>
+                    <th>J</th>
+                  </tr>
                   <tr>
+                    <th class="row-num-col">#</th>
                     <th class="sortable" data-sort="date">Date${sortArrow("date")}</th>
                     <th class="sortable" data-sort="name">${escapeHtml(sec.nameLabel || "Name")}${sortArrow("name")}</th>
                     <th>${escapeHtml(sec.docLabel || "ID / Ref")}</th>
@@ -936,7 +950,7 @@
                 </thead>
                 <tbody>
                   ${filtered
-                    .map((r) => {
+                    .map((r, rowIdx) => {
                       const due = Math.max(0, (Number(r.cost) || 0) - (Number(r.paid) || 0));
                       const stClass = statusBadgeClass(r.status, sec);
                       const statusOpts = sec.statuses.includes(r.status) ? sec.statuses : [r.status, ...sec.statuses];
@@ -944,6 +958,7 @@
                       const edCls = ro ? "" : " editable-cell";
                       return `
                         <tr>
+                          <td class="excel-row-num">${rowIdx + 1}</td>
                           <td class="cell-muted${edCls}" ${ro ? "" : `data-inline-edit="${r.id}" data-field="date" data-kind="date"`}>${escapeHtml(r.date || "")}</td>
                           <td class="cell-strong${edCls}" ${ro ? "" : `data-inline-edit="${r.id}" data-field="name" data-kind="text"`}>${escapeHtml(r.name)}</td>
                           <td class="cell-muted${edCls}" ${ro ? "" : `data-inline-edit="${r.id}" data-field="docNo" data-kind="text"`}>${escapeHtml(r.docNo || "—")}</td>
@@ -975,9 +990,31 @@
                       `;
                     })
                     .join("")}
+                  ${
+                    isViewerMode()
+                      ? ""
+                      : [0, 1, 2]
+                          .map((offset) => `
+                            <tr class="excel-blank-row" data-quick-add-row="1" title="Click to add a new employee entry">
+                              <td class="excel-row-num">${filtered.length + offset + 1}</td>
+                              <td></td>
+                              <td>${offset === 0 ? "+ Click to add new row..." : ""}</td>
+                              <td></td>
+                              <td></td>
+                              <td></td>
+                              <td></td>
+                              <td></td>
+                              <td></td>
+                              <td></td>
+                              <td></td>
+                            </tr>
+                          `)
+                          .join("")
+                  }
                 </tbody>
                 <tfoot>
                   <tr>
+                    <td class="center">Σ</td>
                     <td>Total</td>
                     <td>${shownStats.count} Entries</td>
                     <td></td>
@@ -1188,6 +1225,11 @@
     // Click any cell to inline-edit just like Excel!
     document.querySelectorAll("td.editable-cell").forEach((td) => {
       td.addEventListener("click", () => startInlineCellEdit(td, sec));
+    });
+
+    // Click any blank Excel grid row to add a new entry
+    document.querySelectorAll("tr[data-quick-add-row]").forEach((tr) => {
+      tr.addEventListener("click", () => openRecordModal(sec.key));
     });
 
     document.querySelectorAll("[data-inline-status]").forEach((sel) => {
@@ -2175,7 +2217,7 @@
   const installAppBtn = document.getElementById("installAppBtn");
 
   if ("serviceWorker" in navigator && window.location.protocol.startsWith("http")) {
-    navigator.serviceWorker.register("./sw.js?v=9").catch(() => {});
+    navigator.serviceWorker.register("./sw.js?v=10").catch(() => {});
   }
 
   window.addEventListener("beforeinstallprompt", (e) => {

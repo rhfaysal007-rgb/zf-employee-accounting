@@ -997,58 +997,119 @@ body.viewer-mode td {
 .table-scroll {
   width: 100%;
   overflow-x: auto;
-  border: 1px solid var(--border);
-  border-radius: 11px;
+  border: 1.5px solid #94a3b8;
+  border-radius: 8px;
+  background: #ffffff;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8);
 }
 
 table.excel-table {
   width: 100%;
   border-collapse: collapse;
   font-size: 13px;
-  min-width: 860px;
+  min-width: 900px;
+  background: #ffffff;
+}
+
+/* Excel A, B, C... Column Letter Bar */
+table.excel-table thead tr.excel-col-letters th {
+  background: #e6ecf2;
+  color: #475569;
+  font-size: 11px;
+  font-weight: 700;
+  text-align: center;
+  padding: 5px 8px;
+  border: 1px solid #cbd5e1;
+  border-top: none;
+  letter-spacing: 0.4px;
+}
+
+table.excel-table thead tr.excel-col-letters th.excel-corner {
+  background: #dce3ec;
+  width: 40px;
+  min-width: 40px;
+  color: #64748b;
 }
 
 table.excel-table thead th {
-  background: var(--surface-subtle);
-  color: var(--text-med);
+  background: #f1f5f9;
+  color: #1e293b;
   font-weight: 700;
   font-size: 12px;
   text-transform: uppercase;
   letter-spacing: 0.35px;
-  padding: 11px 12px;
-  border-bottom: 2px solid var(--border-strong);
+  padding: 10px 12px;
+  border: 1px solid #cbd5e1;
+  border-bottom: 2px solid #94a3b8;
   text-align: left;
   white-space: nowrap;
   user-select: none;
 }
 
+table.excel-table thead th.row-num-col {
+  background: #e6ecf2;
+  color: #475569;
+  text-align: center;
+  width: 42px;
+  min-width: 42px;
+  padding: 10px 6px;
+}
+
 table.excel-table thead th.sortable { cursor: pointer; }
-table.excel-table thead th.sortable:hover { color: var(--teal-dark); background: #eef2f6; }
+table.excel-table thead th.sortable:hover { color: #107c41; background: #e2e8f0; }
 
 table.excel-table tbody tr {
-  border-bottom: 1px solid #edf2f7;
   transition: background 0.12s ease;
 }
 
-table.excel-table tbody tr:nth-child(even) { background: #fafbfd; }
-table.excel-table tbody tr:hover { background: #f0fdfa; }
+table.excel-table tbody tr:nth-child(even) td { background: #fafcff; }
+table.excel-table tbody tr:hover td { background: #f0fdf4; }
 
 table.excel-table td {
-  padding: 9px 11px;
+  padding: 10px 12px;
   vertical-align: middle;
   color: var(--text-dark);
+  border: 1px solid #cbd5e1;
+}
+
+table.excel-table tbody td.excel-row-num {
+  background: #f1f5f9 !important;
+  color: #64748b;
+  font-size: 12px;
+  font-weight: 700;
+  text-align: center;
+  width: 42px;
+  min-width: 42px;
+  padding: 9px 6px;
+  border: 1px solid #cbd5e1;
+  border-right: 1.5px solid #94a3b8;
+  user-select: none;
+}
+
+table.excel-table tbody tr.excel-blank-row td {
+  height: 36px;
+  background: #ffffff;
+  color: #94a3b8;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+table.excel-table tbody tr.excel-blank-row:hover td {
+  background: #f0fdf4;
+  color: #107c41;
 }
 
 /* Inline Excel Cell Editing */
 td.editable-cell {
-  cursor: text;
+  cursor: cell;
   position: relative;
 }
 
 td.editable-cell:hover {
-  outline: 1.5px dashed rgba(20, 184, 166, 0.55);
+  outline: 2px solid #107c41;
   outline-offset: -2px;
-  background: #ffffff;
+  background: #ffffff !important;
+  z-index: 1;
 }
 
 .inline-input {
@@ -1124,10 +1185,11 @@ td.editable-cell:hover {
 .row-btn.del:hover { background: var(--red-soft); color: var(--red-text); border-color: #fecaca; }
 
 table.excel-table tfoot td {
-  background: var(--teal-soft);
-  border-top: 2px solid var(--teal);
+  background: #e6f4ea;
+  border: 1px solid #a7d7b8;
+  border-top: 2px solid #107c41;
   font-weight: 800;
-  padding: 12px;
+  padding: 11px 12px;
   color: var(--text-dark);
 }
 

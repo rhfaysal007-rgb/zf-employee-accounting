@@ -1,6 +1,6 @@
 {
-  "version": "1.9.0",
+  "version": "2.0.0",
   "releasedAt": "2026-12-23",
-  "title": "ZF + Excel Desktop App Icon",
-  "notes": "Updated app logo & Desktop PWA install icon to the custom ZF + Microsoft Excel emerald spreadsheet emblem."
+  "title": "Excel Worksheet Gridlines & Cell Borders",
+  "notes": "Added full Microsoft Excel-style cell grid borders, A–J column letters, row numbers (1, 2, 3...), and blank worksheet grid rows."
 }
