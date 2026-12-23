@@ -328,6 +328,18 @@ html, body {
 
 .sidebar-tool-btn svg { width: 15px; height: 15px; opacity: 0.9; }
 
+.sidebar-tool-highlight {
+  background: rgba(20, 184, 166, 0.16);
+  border-color: rgba(94, 234, 212, 0.35);
+  color: #ccfbf1;
+  font-weight: 600;
+}
+
+.sidebar-tool-highlight:hover {
+  background: rgba(20, 184, 166, 0.28);
+  border-color: #5eead4;
+}
+
 .sidebar-overlay {
   display: none;
   position: fixed;
@@ -393,6 +405,27 @@ html, body {
   border-color: var(--teal);
   color: var(--teal-dark);
   background: var(--teal-soft);
+}
+
+.viewer-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 11px;
+  border-radius: 999px;
+  background: #eff6ff;
+  border: 1px solid #93c5fd;
+  color: #1e40af;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+body.viewer-mode .admin-only {
+  display: none !important;
+}
+
+body.viewer-mode td {
+  user-select: text;
 }
 
 .page-subtitle {
@@ -875,6 +908,16 @@ td.editable-cell:hover {
   outline: none;
 }
 
+.status-pill {
+  display: inline-block;
+  border-radius: 999px;
+  padding: 4px 11px;
+  font-size: 12px;
+  font-weight: 700;
+  text-align: center;
+  white-space: nowrap;
+}
+
 .status-positive { background: var(--green-soft); color: var(--green-text); }
 .status-progress { background: var(--blue-soft); color: var(--blue-text); }
 .status-pending  { background: var(--amber-soft); color: var(--amber-text); }
@@ -896,6 +939,7 @@ td.editable-cell:hover {
 
 .row-btn:hover { background: var(--surface-subtle); border-color: #94a3b8; }
 .row-btn.pay:hover { background: var(--green-soft); color: var(--green-text); border-color: #a7f3d0; }
+.row-btn.copy:hover { background: #e0f2fe; color: #075985; border-color: #7dd3fc; }
 .row-btn.del:hover { background: var(--red-soft); color: var(--red-text); border-color: #fecaca; }
 
 table.excel-table tfoot td {
@@ -1145,6 +1189,45 @@ table.excel-table tfoot td {
 .backup-danger { background: #fef2f2; border-color: #fecaca; }
 .backup-item-title { font-size: 13.5px; font-weight: 700; }
 .backup-item-desc { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
+
+.section-subhead {
+  font-size: 12.5px;
+  font-weight: 800;
+  color: var(--text-med);
+  margin-bottom: 8px;
+}
+
+.pin-lock-box {
+  padding: 13px 14px;
+  border-radius: 12px;
+  border: 1px solid #cbd5e1;
+  background: #f8fafc;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.pin-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.pin-input {
+  flex: 1;
+  min-width: 150px;
+  padding: 7px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  font-size: 13px;
+  background: #fff;
+  outline: none;
+}
+
+.pin-input:focus {
+  border-color: var(--teal);
+}
 
 /* ==================== TOASTS ==================== */
 .toast-container {

@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>ZF Employee Accounting</title>
-  <link rel="stylesheet" href="styles.css?v=4" />
+  <link rel="stylesheet" href="styles.css?v=5" />
 </head>
 <body>
   <div class="app-shell">
@@ -19,7 +19,7 @@
           <div class="brand-name" id="brandName">ZF Employee</div>
           <div class="brand-sub" id="brandSub">Accounting • SAR</div>
         </div>
-        <button id="editBrandBtn" class="sidebar-mini-icon" title="Edit App Name & Settings" aria-label="App Settings">⚙</button>
+        <button id="editBrandBtn" class="sidebar-mini-icon admin-only" title="Edit App Name & Settings" aria-label="App Settings">⚙</button>
         <button id="closeSidebarBtn" class="icon-btn sidebar-close" title="Close menu" aria-label="Close menu">✕</button>
       </div>
 
@@ -27,7 +27,7 @@
       <nav id="sidebarNav" class="sidebar-nav"></nav>
 
       <!-- Add New Sidebar Button -->
-      <button id="addSectionBtn" class="add-nav-btn" title="Add a new sidebar button & page">
+      <button id="addSectionBtn" class="add-nav-btn admin-only" title="Add a new sidebar button & page">
         <span class="add-nav-plus">+</span>
         <span>Add New Button</span>
       </button>
@@ -41,7 +41,11 @@
 
       <!-- Sidebar Utility Tools -->
       <div class="sidebar-footer">
-        <button id="manageButtonsBtn" class="sidebar-tool-btn">
+        <button id="openShareModalBtn" class="sidebar-tool-btn sidebar-tool-highlight admin-only">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+          <span>Share / Viewers</span>
+        </button>
+        <button id="manageButtonsBtn" class="sidebar-tool-btn admin-only">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
           <span>Manage Buttons</span>
         </button>
@@ -49,7 +53,7 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
           <span>Export Excel (CSV)</span>
         </button>
-        <button id="openBackupModalBtn" class="sidebar-tool-btn">
+        <button id="openBackupModalBtn" class="sidebar-tool-btn admin-only">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
           <span>Settings & Backup</span>
         </button>
@@ -67,7 +71,8 @@
           <div>
             <div class="title-row">
               <h1 id="pageTitle" class="page-title">Home View</h1>
-              <button id="editCurrentPageBtn" class="title-edit-btn" title="Edit this page / button settings">✎ Edit Page</button>
+              <button id="editCurrentPageBtn" class="title-edit-btn admin-only" title="Edit this page / button settings">✎ Edit Page</button>
+              <span id="viewerBadge" class="viewer-pill hidden">👁 Viewer Mode • Read-Only (Copy Allowed)</span>
             </div>
             <p id="pageSubtitle" class="page-subtitle">ZF Employee Accounting — Live overview across all sections</p>
           </div>
@@ -84,8 +89,9 @@
             </select>
           </div>
           <span class="pill pill-blue" id="currencyPill">SAR</span>
-          <span class="pill pill-green">Status: Active</span>
-          <button id="globalAddBtn" class="btn btn-primary">
+          <span class="pill pill-green" id="statusActivePill">Status: Active</span>
+          <button id="unlockAdminBtn" class="btn btn-secondary btn-sm hidden">🔑 Admin Unlock</button>
+          <button id="globalAddBtn" class="btn btn-primary admin-only">
             <span>+ Add Entry</span>
           </button>
         </div>
@@ -362,12 +368,64 @@
     </div>
   </div>
 
+  <!-- Share & Viewers Management Modal (Admin Only) -->
+  <div id="shareModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="shareModalTitle">
+    <div class="modal-card modal-lg">
+      <div class="modal-header">
+        <div>
+          <h2 id="shareModalTitle" class="modal-title">Share & Viewer Access (Read-Only)</h2>
+          <p class="modal-subtitle">Add viewers who can see everything, search, filter, export & copy — but cannot edit or delete anything</p>
+        </div>
+        <button id="closeShareModal" class="icon-btn" aria-label="Close">✕</button>
+      </div>
+
+      <div class="backup-body">
+        <!-- Add New Viewer Form -->
+        <form id="addViewerForm" class="settings-box">
+          <div class="settings-box-title">Add New Viewer (Read-Only + Copy)</div>
+          <div class="form-grid">
+            <div class="form-field">
+              <label for="vName">Viewer Name *</label>
+              <input type="text" id="vName" placeholder="e.g., Rahim, Partner, Manager" required />
+            </div>
+            <div class="form-field">
+              <label for="vContact">Email / Phone (Optional)</label>
+              <input type="text" id="vContact" placeholder="e.g., manager@gmail.com" />
+            </div>
+          </div>
+          <div style="display:flex;justify-content:flex-end;margin-top:11px;">
+            <button type="submit" class="btn btn-primary btn-sm">+ Add Viewer & Copy Link</button>
+          </div>
+        </form>
+
+        <!-- Added Viewers List -->
+        <div>
+          <div class="section-subhead">Added Viewers (<span id="viewerCount">0</span>)</div>
+          <div id="viewersList" class="manage-list"></div>
+        </div>
+
+        <!-- Same-Device Viewer Lock with Admin PIN -->
+        <div class="pin-lock-box">
+          <div>
+            <div class="backup-item-title">🔒 Same-Device Viewer Mode & Admin PIN</div>
+            <div class="backup-item-desc">Lock this browser into Read-Only Viewer Mode before handing your device to someone. Set a PIN so only you can unlock editing.</div>
+          </div>
+          <div class="pin-controls">
+            <input type="password" id="adminPinInput" class="pin-input" placeholder="Set Admin PIN (e.g. 1234)" maxlength="12" />
+            <button type="button" id="savePinBtn" class="btn btn-secondary btn-sm">Save PIN</button>
+            <button type="button" id="lockViewerModeBtn" class="btn btn-primary btn-sm">👁 Switch to Viewer Mode</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- Floating Chart Tooltip -->
   <div id="chartTooltip" class="chart-tooltip hidden"></div>
 
   <!-- Toast Container -->
   <div id="toastContainer" class="toast-container" aria-live="polite"></div>
 
-  <script defer src="app.js?v=3"></script>
+  <script defer src="app.js?v=5"></script>
 </body>
 </html>

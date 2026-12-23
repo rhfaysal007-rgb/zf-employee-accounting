@@ -3,9 +3,9 @@
   "use strict";
 
   // Self-heal if CDN/browser served a stale cached index.html alongside the updated app.js
-  if (!document.getElementById("sectionForm") || !document.getElementById("sidebarNav")) {
-    if (window.location.protocol.startsWith("http") && !window.location.search.includes("v=3")) {
-      window.location.replace(window.location.pathname + "?v=3" + window.location.hash);
+  if (!document.getElementById("sectionForm") || !document.getElementById("sidebarNav") || !document.getElementById("shareModal")) {
+    if (window.location.protocol.startsWith("http") && !window.location.search.includes("v=5")) {
+      window.location.replace(window.location.pathname + "?v=5" + window.location.hash);
     }
     return;
   }
@@ -13,6 +13,9 @@
   const STORAGE_KEY_RECORDS  = "zf_employee_accounting_v1";
   const STORAGE_KEY_SECTIONS = "zf_employee_accounting_sections_v2";
   const STORAGE_KEY_CONFIG   = "zf_employee_accounting_config_v2";
+  const STORAGE_KEY_VIEWERS  = "zf_employee_accounting_viewers_v2";
+  const STORAGE_KEY_PIN      = "zf_employee_accounting_pin_v2";
+  const STORAGE_KEY_LOCK     = "zf_employee_accounting_lock_v2";
 
   // ==================== ICON LIBRARY ====================
   const ICONS = {
@@ -174,10 +177,127 @@
     statusFilter: "all",
     sortField: "date",
     sortDir: "desc",
+    mode: "admin",         // "admin" | "local-viewer" | "shared-viewer"
+    viewerName: "",
+    snapshotAt: "",
     config: loadJSON(STORAGE_KEY_CONFIG, getDefaultConfig),
     sections: loadJSON(STORAGE_KEY_SECTIONS, getDefaultSections),
     records: loadJSON(STORAGE_KEY_RECORDS, getDefaultRecords),
+    viewers: loadJSON(STORAGE_KEY_VIEWERS, () => []),
+    adminPin: loadJSON(STORAGE_KEY_PIN, () => ""),
   };
+
+  if (loadJSON(STORAGE_KEY_LOCK, () => false) === true) {
+    state.mode = "local-viewer";
+  }
+
+  function isViewerMode() {
+    return state.mode === "shared-viewer" || state.mode === "local-viewer";
+  }
+
+  // ==================== VIEWER LINK ENCODE / DECODE & CLIPBOARD ====================
+  function bytesToBase64Url(bytes) {
+    let bin = "";
+    const chunk = 0x8000;
+    for (let i = 0; i < bytes.length; i += chunk) {
+      bin += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+    }
+    return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+  }
+
+  function base64UrlToBytes(b64u) {
+    const b64 = b64u.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((b64u.length + 3) % 4);
+    const bin = atob(b64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return bytes;
+  }
+
+  async function buildViewerShareUrl(viewerName) {
+    const payload = {
+      v: 1,
+      vn: viewerName || "Viewer",
+      at: todayISO(),
+      c: state.config,
+      s: state.sections,
+      r: state.records,
+    };
+    const jsonBytes = new TextEncoder().encode(JSON.stringify(payload));
+    const baseUrl = window.location.origin + window.location.pathname;
+
+    if (typeof CompressionStream === "function") {
+      try {
+        const cs = new CompressionStream("deflate-raw");
+        const writer = cs.writable.getWriter();
+        writer.write(jsonBytes);
+        writer.close();
+        const buf = await new Response(cs.readable).arrayBuffer();
+        const token = bytesToBase64Url(new Uint8Array(buf));
+        return `${baseUrl}#vz=${token}`;
+      } catch (_) {}
+    }
+    return `${baseUrl}#view=${bytesToBase64Url(jsonBytes)}`;
+  }
+
+  async function tryLoadSharedViewerHash() {
+    const hash = window.location.hash || "";
+    if (!hash.startsWith("#vz=") && !hash.startsWith("#view=")) return false;
+    try {
+      let jsonStr = "";
+      if (hash.startsWith("#vz=")) {
+        const compressed = base64UrlToBytes(hash.slice(4));
+        const ds = new DecompressionStream("deflate-raw");
+        const writer = ds.writable.getWriter();
+        writer.write(compressed);
+        writer.close();
+        const buf = await new Response(ds.readable).arrayBuffer();
+        jsonStr = new TextDecoder().decode(buf);
+      } else {
+        const rawBytes = base64UrlToBytes(hash.slice(6));
+        jsonStr = new TextDecoder().decode(rawBytes);
+      }
+      const data = JSON.parse(jsonStr);
+      if (!data || !Array.isArray(data.s) || !Array.isArray(data.r)) return false;
+      state.mode = "shared-viewer";
+      state.viewerName = data.vn || "Viewer";
+      state.snapshotAt = data.at || "";
+      state.config = { ...getDefaultConfig(), ...(data.c || {}) };
+      state.sections = data.s;
+      state.records = data.r;
+      state.year = "all";
+      const yrSel = document.getElementById("yearFilter");
+      if (yrSel) yrSel.value = "all";
+      return true;
+    } catch (_) {
+      showToast("Invalid or corrupted viewer link");
+      return false;
+    }
+  }
+
+  async function copyToClipboard(text, successMsg) {
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(text);
+        showToast(successMsg || "Copied to clipboard");
+        return true;
+      }
+    } catch (_) {}
+    try {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand("copy");
+      ta.remove();
+      showToast(successMsg || "Copied to clipboard");
+      return true;
+    } catch (_) {
+      prompt("Copy the text below:", text);
+      return false;
+    }
+  }
 
   if (!Array.isArray(state.sections) || state.sections.length === 0) {
     state.sections = getDefaultSections();
@@ -276,8 +396,24 @@
 
   // ==================== SIDEBAR & BRANDING ====================
   function renderBrandAndSidebar() {
+    const viewer = isViewerMode();
+    document.body.classList.toggle("viewer-mode", viewer);
+
+    const viewerBadge = document.getElementById("viewerBadge");
+    const unlockBtn = document.getElementById("unlockAdminBtn");
+    if (viewer) {
+      const who = state.viewerName ? `Viewer: ${state.viewerName}` : "Viewer Mode";
+      const snap = state.snapshotAt ? ` • Updated ${state.snapshotAt}` : "";
+      viewerBadge.textContent = `👁 ${who} • Read-Only (Copy Allowed)${snap}`;
+      viewerBadge.classList.remove("hidden");
+      unlockBtn.classList.toggle("hidden", state.mode !== "local-viewer");
+    } else {
+      viewerBadge.classList.add("hidden");
+      unlockBtn.classList.add("hidden");
+    }
+
     const cfg = state.config;
-    document.title = cfg.appName || "ZF Employee Accounting";
+    document.title = (cfg.appName || "ZF Employee Accounting") + (viewer ? " (Viewer)" : "");
     document.getElementById("brandLogo").textContent = (cfg.brandLogo || "ZF").slice(0, 3);
     const words = (cfg.appName || "ZF Employee Accounting").trim().split(/\s+/);
     const shortTop = words.length > 2 ? words.slice(0, 2).join(" ") : cfg.appName;
@@ -315,7 +451,7 @@
             <span class="nav-label">${escapeHtml(sec.label)}</span>
             <span class="nav-badge">${cnt}</span>
           </button>
-          <button class="nav-edit-dot" data-edit-section="${escapeHtml(sec.key)}" title="Edit '${escapeHtml(sec.label)}' button & columns">✎</button>
+          ${viewer ? "" : `<button class="nav-edit-dot" data-edit-section="${escapeHtml(sec.key)}" title="Edit '${escapeHtml(sec.label)}' button & columns">✎</button>`}
         </div>
       `;
     }
@@ -447,7 +583,7 @@
         <div class="card">
           <div class="card-header">
             <h2 class="card-title">Quick Section Balances</h2>
-            <button class="btn btn-secondary btn-sm" id="homeAddSectionBtn">+ Add Button</button>
+            ${isViewerMode() ? `<span class="card-hint">1-Click View</span>` : `<button class="btn btn-secondary btn-sm" id="homeAddSectionBtn">+ Add Button</button>`}
           </div>
           <div class="quick-list">
             ${state.sections.map((sec) => {
@@ -487,7 +623,10 @@
       <section class="card">
         <div class="card-header">
           <h2 class="card-title">Complete Accounts Summary</h2>
-          <span class="card-hint">Live totals automatically synced with all ${state.sections.length} pages</span>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <span class="card-hint">Live totals synced with all ${state.sections.length} pages</span>
+            <button class="btn btn-secondary btn-sm" id="copyHomeSummaryBtn">📋 Copy Summary</button>
+          </div>
         </div>
         <div class="table-scroll">
           <table class="excel-table">
@@ -517,7 +656,7 @@
                     <td class="center cell-strong">${st.paidPct.toFixed(1)}%</td>
                     <td class="center">
                       <button class="open-sheet-btn" data-jump="${escapeHtml(sec.key)}">Open →</button>
-                      <button class="row-btn" data-edit-sec="${escapeHtml(sec.key)}" title="Edit section settings" style="margin-left:4px;">✎</button>
+                      ${isViewerMode() ? "" : `<button class="row-btn" data-edit-sec="${escapeHtml(sec.key)}" title="Edit section settings" style="margin-left:4px;">✎</button>`}
                     </td>
                   </tr>
                 `;
@@ -637,6 +776,24 @@
     const homeAddSec = document.getElementById("homeAddSectionBtn");
     if (homeAddSec) homeAddSec.addEventListener("click", () => openSectionModal(null));
 
+    const copyHomeBtn = document.getElementById("copyHomeSummaryBtn");
+    if (copyHomeBtn) {
+      copyHomeBtn.addEventListener("click", () => {
+        const yrRecs = getYearRecords();
+        const overall = calcStats(yrRecs);
+        const cur = state.config.currency || "SAR";
+        const lines = [
+          ["Section", "Records", "Pending", `Total Cost (${cur})`, `Total Paid (${cur})`, `Total Due (${cur})`, "Paid %"].join("\t"),
+          ...state.sections.map((sec) => {
+            const st = calcStats(yrRecs.filter((r) => r.section === sec.key));
+            return [sec.label, st.count, st.pending, st.cost, st.paid, st.due, st.paidPct.toFixed(1) + "%"].join("\t");
+          }),
+          ["Grand Total", overall.count, overall.pending, overall.cost, overall.paid, overall.due, overall.paidPct.toFixed(1) + "%"].join("\t"),
+        ];
+        copyToClipboard(lines.join("\n"), "Summary table copied (ready to paste in Excel / WhatsApp)");
+      });
+    }
+
     const tip = document.getElementById("chartTooltip");
     document.querySelectorAll(".chart-bar").forEach((bar) => {
       bar.addEventListener("mouseenter", (e) => {
@@ -711,7 +868,7 @@
       <section class="card">
         <div class="card-header">
           <h2 class="card-title">${escapeHtml(sec.trackerTitle || (sec.label + " Tracker"))}</h2>
-          <span class="card-hint">💡 Click any cell directly to edit like Excel — auto-saves immediately!</span>
+          <span class="card-hint">${isViewerMode() ? "👁 Read-Only Mode — You can view, search, filter, copy & export" : "💡 Click any cell directly to edit like Excel — auto-saves immediately!"}</span>
         </div>
 
         <div class="tracker-toolbar">
@@ -728,10 +885,11 @@
             </select>
           </div>
           <div class="toolbar-right">
-            <button id="customizeColsBtn" class="btn btn-secondary btn-sm">⚙ Edit Columns</button>
+            ${isViewerMode() ? "" : `<button id="customizeColsBtn" class="btn btn-secondary btn-sm">⚙ Edit Columns</button>`}
+            <button id="copySectionTableBtn" class="btn btn-secondary btn-sm">📋 Copy Table</button>
             <button id="exportSectionCsvBtn" class="btn btn-secondary btn-sm">Export CSV</button>
             <button id="printSheetBtn" class="btn btn-secondary btn-sm">Print / PDF</button>
-            <button id="sheetAddBtn" class="btn btn-primary btn-sm">+ Add ${escapeHtml(sec.label)}</button>
+            ${isViewerMode() ? "" : `<button id="sheetAddBtn" class="btn btn-primary btn-sm">+ Add ${escapeHtml(sec.label)}</button>`}
           </div>
         </div>
 
@@ -740,9 +898,8 @@
             filtered.length === 0
               ? `
               <div class="empty-state">
-                <strong>No records yet in ${escapeHtml(sec.label)}</strong>
-                <p>Click "+ Add ${escapeHtml(sec.label)}" to add your first entry.</p>
-                <button class="btn btn-primary btn-sm" id="emptyAddBtn">+ Add ${escapeHtml(sec.label)} Entry</button>
+                <strong>No records found in ${escapeHtml(sec.label)}</strong>
+                ${isViewerMode() ? `<p>Try clearing your search or status filter.</p>` : `<p>Click "+ Add ${escapeHtml(sec.label)}" to add your first entry.</p><button class="btn btn-primary btn-sm" id="emptyAddBtn">+ Add ${escapeHtml(sec.label)} Entry</button>`}
               </div>
             `
               : `
@@ -758,7 +915,7 @@
                     <th class="num sortable" data-sort="paid">Paid${sortArrow("paid")}</th>
                     <th class="num sortable" data-sort="due">Due${sortArrow("due")}</th>
                     <th>${escapeHtml(sec.notesLabel || "Notes")}</th>
-                    <th class="center">Actions</th>
+                    <th class="center">${isViewerMode() ? "Copy" : "Actions"}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -767,28 +924,35 @@
                       const due = Math.max(0, (Number(r.cost) || 0) - (Number(r.paid) || 0));
                       const stClass = statusBadgeClass(r.status, sec);
                       const statusOpts = sec.statuses.includes(r.status) ? sec.statuses : [r.status, ...sec.statuses];
+                      const ro = isViewerMode();
+                      const edCls = ro ? "" : " editable-cell";
                       return `
                         <tr>
-                          <td class="cell-muted editable-cell" data-inline-edit="${r.id}" data-field="date" data-kind="date">${escapeHtml(r.date || "")}</td>
-                          <td class="cell-strong editable-cell" data-inline-edit="${r.id}" data-field="name" data-kind="text">${escapeHtml(r.name)}</td>
-                          <td class="cell-muted editable-cell" data-inline-edit="${r.id}" data-field="docNo" data-kind="text">${escapeHtml(r.docNo || "—")}</td>
-                          <td class="editable-cell" data-inline-edit="${r.id}" data-field="type" data-kind="type">${escapeHtml(r.type || "—")}</td>
+                          <td class="cell-muted${edCls}" ${ro ? "" : `data-inline-edit="${r.id}" data-field="date" data-kind="date"`}>${escapeHtml(r.date || "")}</td>
+                          <td class="cell-strong${edCls}" ${ro ? "" : `data-inline-edit="${r.id}" data-field="name" data-kind="text"`}>${escapeHtml(r.name)}</td>
+                          <td class="cell-muted${edCls}" ${ro ? "" : `data-inline-edit="${r.id}" data-field="docNo" data-kind="text"`}>${escapeHtml(r.docNo || "—")}</td>
+                          <td class="${edCls.trim()}" ${ro ? "" : `data-inline-edit="${r.id}" data-field="type" data-kind="type"`}>${escapeHtml(r.type || "—")}</td>
                           <td class="center">
-                            <select class="status-select ${stClass}" data-inline-status="${r.id}" aria-label="Change status">
-                              ${statusOpts
-                                .map((st) => `<option value="${escapeHtml(st)}" ${r.status === st ? "selected" : ""}>${escapeHtml(st)}</option>`)
-                                .join("")}
-                            </select>
+                            ${
+                              ro
+                                ? `<span class="status-pill ${stClass}">${escapeHtml(r.status || "")}</span>`
+                                : `<select class="status-select ${stClass}" data-inline-status="${r.id}" aria-label="Change status">
+                                    ${statusOpts
+                                      .map((st) => `<option value="${escapeHtml(st)}" ${r.status === st ? "selected" : ""}>${escapeHtml(st)}</option>`)
+                                      .join("")}
+                                   </select>`
+                            }
                           </td>
-                          <td class="num cell-strong editable-cell" data-inline-edit="${r.id}" data-field="cost" data-kind="number">${fmtMoney(r.cost)}</td>
-                          <td class="num cell-green editable-cell" data-inline-edit="${r.id}" data-field="paid" data-kind="number">${fmtMoney(r.paid)}</td>
+                          <td class="num cell-strong${edCls}" ${ro ? "" : `data-inline-edit="${r.id}" data-field="cost" data-kind="number"`}>${fmtMoney(r.cost)}</td>
+                          <td class="num cell-green${edCls}" ${ro ? "" : `data-inline-edit="${r.id}" data-field="paid" data-kind="number"`}>${fmtMoney(r.paid)}</td>
                           <td class="num ${due > 0 ? "cell-red" : "cell-zero"}">${fmtMoney(due)}</td>
-                          <td class="cell-muted editable-cell" data-inline-edit="${r.id}" data-field="notes" data-kind="text">${escapeHtml(r.notes || "")}</td>
+                          <td class="cell-muted${edCls}" ${ro ? "" : `data-inline-edit="${r.id}" data-field="notes" data-kind="text"`}>${escapeHtml(r.notes || "")}</td>
                           <td class="center">
                             <div class="row-actions">
-                              ${due > 0 ? `<button class="row-btn pay" data-pay-full="${r.id}" title="Mark fully paid">✓ Paid</button>` : ""}
-                              <button class="row-btn" data-edit="${r.id}" title="Edit in form">✎</button>
-                              <button class="row-btn del" data-delete="${r.id}" title="Delete row">🗑</button>
+                              <button class="row-btn copy" data-copy-row="${r.id}" title="Copy row details">📋${ro ? " Copy" : ""}</button>
+                              ${ro ? "" : (due > 0 ? `<button class="row-btn pay" data-pay-full="${r.id}" title="Mark fully paid">✓ Paid</button>` : "")}
+                              ${ro ? "" : `<button class="row-btn" data-edit="${r.id}" title="Edit in form">✎</button>`}
+                              ${ro ? "" : `<button class="row-btn del" data-delete="${r.id}" title="Delete row">🗑</button>`}
                             </div>
                           </td>
                         </tr>
@@ -833,6 +997,7 @@
   }
 
   function startInlineCellEdit(td, sec) {
+    if (isViewerMode()) return;
     if (td.querySelector("input, select")) return;
     const recId = td.dataset.inlineEdit;
     const field = td.dataset.field;
@@ -937,6 +1102,53 @@
 
     const customizeBtn = document.getElementById("customizeColsBtn");
     if (customizeBtn) customizeBtn.addEventListener("click", () => openSectionModal(sec.key));
+
+    const copyTblBtn = document.getElementById("copySectionTableBtn");
+    if (copyTblBtn) {
+      copyTblBtn.addEventListener("click", () => {
+        const cur = state.config.currency || "SAR";
+        const q = state.search.trim().toLowerCase();
+        const list = sortRecords(
+          getYearRecords().filter((r) => {
+            if (r.section !== sec.key) return false;
+            if (state.statusFilter !== "all" && r.status !== state.statusFilter) return false;
+            if (!q) return true;
+            return (
+              (r.name || "").toLowerCase().includes(q) ||
+              (r.docNo || "").toLowerCase().includes(q) ||
+              (r.type || "").toLowerCase().includes(q) ||
+              (r.notes || "").toLowerCase().includes(q) ||
+              (r.date || "").toLowerCase().includes(q)
+            );
+          })
+        );
+        const st = calcStats(list);
+        const header = ["Date", sec.nameLabel, sec.docLabel, sec.typeLabel, "Status", `${sec.costLabel} (${cur})`, `Paid (${cur})`, `Due (${cur})`, sec.notesLabel].join("\t");
+        const rows = list.map((r) => {
+          const due = Math.max(0, (Number(r.cost) || 0) - (Number(r.paid) || 0));
+          return [r.date, r.name, r.docNo, r.type, r.status, r.cost, r.paid, due, r.notes].join("\t");
+        });
+        const total = ["Total", `${st.count} Entries`, "", "", "", st.cost, st.paid, st.due, ""].join("\t");
+        copyToClipboard([header, ...rows, total].join("\n"), `Copied ${sec.label} table (${list.length} rows)`);
+      });
+    }
+
+    document.querySelectorAll("[data-copy-row]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const rec = state.records.find((r) => r.id === btn.dataset.copyRow);
+        if (!rec) return;
+        const due = Math.max(0, (Number(rec.cost) || 0) - (Number(rec.paid) || 0));
+        const text = [
+          `${sec.label}: ${rec.name}`,
+          rec.docNo ? `${sec.docLabel}: ${rec.docNo}` : null,
+          rec.type ? `${sec.typeLabel}: ${rec.type}` : null,
+          `Date: ${rec.date} | Status: ${rec.status}`,
+          `${sec.costLabel}: ${fmtMoney(rec.cost)} | Paid: ${fmtMoney(rec.paid)} | Due: ${fmtMoney(due)}`,
+          rec.notes ? `Notes: ${rec.notes}` : null,
+        ].filter(Boolean).join("\n");
+        copyToClipboard(text, `Copied "${rec.name}" details`);
+      });
+    });
 
     const exportBtn = document.getElementById("exportSectionCsvBtn");
     if (exportBtn) exportBtn.addEventListener("click", () => exportCSV(sec.key));
@@ -1057,6 +1269,7 @@
   }
 
   function openRecordModal(defaultSection, existingRecord) {
+    if (isViewerMode()) return;
     if (!state.sections.length) {
       showToast("Add a sidebar button first!");
       openSectionModal(null);
@@ -1190,6 +1403,7 @@
   }
 
   function openSectionModal(secKey) {
+    if (isViewerMode()) return;
     const existing = secKey ? getSection(secKey) : null;
     if (existing) {
       document.getElementById("sectionModalTitle").textContent = `Edit "${existing.label}" Button & Page`;
@@ -1382,14 +1596,149 @@
   }
 
   function openManageModal() {
+    if (isViewerMode()) return;
     renderManageButtonsList();
     manageModal.classList.remove("hidden");
   }
+
+  // ==================== SHARE & VIEWER ACCESS MODAL (ADMIN ONLY) ====================
+  const shareModal = document.getElementById("shareModal");
+
+  function renderViewersList() {
+    const listEl = document.getElementById("viewersList");
+    document.getElementById("viewerCount").textContent = state.viewers.length;
+    if (!state.viewers.length) {
+      listEl.innerHTML = `<div class="backup-item" style="justify-content:center;color:var(--text-muted);font-size:13px;">No viewers added yet. Add a viewer above to generate a Read-Only link.</div>`;
+      return;
+    }
+
+    listEl.innerHTML = state.viewers.map((v) => `
+      <div class="manage-row">
+        <div class="manage-row-info">
+          <span class="manage-row-icon">👁</span>
+          <div>
+            <div class="manage-row-name">${escapeHtml(v.name)} <span class="pill pill-blue" style="font-size:10.5px;padding:2px 7px;margin-left:4px;">Viewer Only</span></div>
+            <div class="manage-row-meta">${escapeHtml(v.contact || "Read-Only + Copy Access")} • Added ${escapeHtml(v.createdAt || "")}</div>
+          </div>
+        </div>
+        <div class="manage-row-actions">
+          <button class="btn btn-primary btn-sm" data-copy-viewer-link="${v.id}">🔗 Copy Link</button>
+          <button class="btn btn-secondary btn-sm" data-preview-viewer="${v.id}" title="Open Viewer Preview in new tab">👁 Preview</button>
+          <button class="row-btn del" data-del-viewer="${v.id}" title="Remove viewer">🗑</button>
+        </div>
+      </div>
+    `).join("");
+
+    listEl.querySelectorAll("[data-copy-viewer-link]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const v = state.viewers.find((x) => x.id === btn.dataset.copyViewerLink);
+        if (!v) return;
+        const url = await buildViewerShareUrl(v.name);
+        copyToClipboard(url, `Copied Read-Only Viewer link for "${v.name}"!`);
+      });
+    });
+
+    listEl.querySelectorAll("[data-preview-viewer]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const v = state.viewers.find((x) => x.id === btn.dataset.previewViewer);
+        if (!v) return;
+        const url = await buildViewerShareUrl(v.name);
+        window.open(url, "_blank", "noopener");
+      });
+    });
+
+    listEl.querySelectorAll("[data-del-viewer]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const v = state.viewers.find((x) => x.id === btn.dataset.delViewer);
+        if (v && confirm(`Remove viewer "${v.name}" from your list?`)) {
+          state.viewers = state.viewers.filter((x) => x.id !== v.id);
+          saveJSON(STORAGE_KEY_VIEWERS, state.viewers);
+          renderViewersList();
+          showToast(`Removed "${v.name}"`);
+        }
+      });
+    });
+  }
+
+  function openShareModal() {
+    if (isViewerMode()) return;
+    document.getElementById("adminPinInput").value = state.adminPin || "";
+    renderViewersList();
+    shareModal.classList.remove("hidden");
+  }
+
+  document.getElementById("addViewerForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (isViewerMode()) return;
+    const nameEl = document.getElementById("vName");
+    const contactEl = document.getElementById("vContact");
+    const name = nameEl.value.trim();
+    if (!name) return;
+
+    const viewer = {
+      id: "vw-" + Date.now(),
+      name,
+      contact: contactEl.value.trim(),
+      createdAt: todayISO(),
+    };
+    state.viewers.unshift(viewer);
+    saveJSON(STORAGE_KEY_VIEWERS, state.viewers);
+    nameEl.value = "";
+    contactEl.value = "";
+    renderViewersList();
+
+    const url = await buildViewerShareUrl(viewer.name);
+    copyToClipboard(url, `Added "${viewer.name}" & copied their Read-Only link!`);
+  });
+
+  document.getElementById("savePinBtn").addEventListener("click", () => {
+    if (isViewerMode()) return;
+    const pin = document.getElementById("adminPinInput").value.trim();
+    state.adminPin = pin;
+    saveJSON(STORAGE_KEY_PIN, pin);
+    showToast(pin ? "Admin PIN saved" : "Admin PIN cleared");
+  });
+
+  document.getElementById("lockViewerModeBtn").addEventListener("click", () => {
+    if (isViewerMode()) return;
+    const typedPin = document.getElementById("adminPinInput").value.trim();
+    if (typedPin !== state.adminPin) {
+      state.adminPin = typedPin;
+      saveJSON(STORAGE_KEY_PIN, typedPin);
+    }
+    state.mode = "local-viewer";
+    state.viewerName = "";
+    saveJSON(STORAGE_KEY_LOCK, true);
+    shareModal.classList.add("hidden");
+    render();
+    showToast("Switched to Read-Only Viewer Mode");
+  });
+
+  document.getElementById("unlockAdminBtn").addEventListener("click", () => {
+    if (state.mode !== "local-viewer") return;
+    if (state.adminPin) {
+      const entered = prompt("Enter Admin PIN to unlock editing:");
+      if (entered === null) return;
+      if (entered.trim() !== state.adminPin) {
+        alert("Incorrect Admin PIN.");
+        return;
+      }
+    }
+    state.mode = "admin";
+    saveJSON(STORAGE_KEY_LOCK, false);
+    render();
+    showToast("Admin Mode unlocked");
+  });
+
+  document.getElementById("openShareModalBtn").addEventListener("click", openShareModal);
+  document.getElementById("closeShareModal").addEventListener("click", () => shareModal.classList.add("hidden"));
+  shareModal.addEventListener("click", (e) => { if (e.target === shareModal) shareModal.classList.add("hidden"); });
 
   // ==================== APP SETTINGS & BACKUP ====================
   const backupModal = document.getElementById("backupModal");
 
   function openSettingsModal() {
+    if (isViewerMode()) return;
     document.getElementById("cfgAppName").value = state.config.appName || "";
     document.getElementById("cfgBrandLogo").value = state.config.brandLogo || "ZF";
     document.getElementById("cfgCurrency").value = state.config.currency || "SAR";
@@ -1445,6 +1794,7 @@
   }
 
   function downloadJsonBackup() {
+    if (isViewerMode()) return;
     const payload = {
       app: state.config.appName,
       version: 2,
@@ -1452,6 +1802,7 @@
       config: state.config,
       sections: state.sections,
       records: state.records,
+      viewers: state.viewers,
     };
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
@@ -1523,6 +1874,10 @@
           state.config = { ...getDefaultConfig(), ...data.config };
           saveJSON(STORAGE_KEY_CONFIG, state.config);
         }
+        if (Array.isArray(data.viewers)) {
+          state.viewers = data.viewers;
+          saveJSON(STORAGE_KEY_VIEWERS, state.viewers);
+        }
         saveJSON(STORAGE_KEY_RECORDS, state.records);
         backupModal.classList.add("hidden");
         state.view = "home";
@@ -1576,9 +1931,19 @@
       closeSectionModal();
       manageModal.classList.add("hidden");
       backupModal.classList.add("hidden");
+      shareModal.classList.add("hidden");
     }
   });
 
-  // Initial render
-  render();
+  // React to hash changes (e.g. opening a shared viewer link)
+  window.addEventListener("hashchange", async () => {
+    await tryLoadSharedViewerHash();
+    render();
+  });
+
+  // Initial boot (checks if opened via Read-Only Shared Viewer link first!)
+  (async function init() {
+    await tryLoadSharedViewerHash();
+    render();
+  })();
 })();
