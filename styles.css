@@ -4350,8 +4350,137 @@ html[data-app-theme="emerald-sand"] {
   --ribbon-file-bg: #064e3b;
 }
 
+/* ==================== LINKED EXTERNAL EXCEL BAR & MODAL ==================== */
+.linked-excel-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 6px 10px;
+  margin-bottom: 8px;
+  border-radius: 8px;
+  border: 1px solid #cbd5e1;
+  background: #f8fafc;
+}
+
+.linked-excel-bar.ok {
+  background: #ecfdf5;
+  border-color: #86efac;
+}
+
+.linked-excel-bar.warn {
+  background: #fffbeb;
+  border-color: #fcd34d;
+}
+
+.linked-excel-info {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+  min-width: 0;
+  flex: 1;
+}
+
+.linked-badge {
+  font-size: 10.5px;
+  font-weight: 800;
+  padding: 2px 7px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.linked-badge.ok { background: #107c41; color: #ffffff; }
+.linked-badge.warn { background: #f59e0b; color: #ffffff; }
+
+.linked-excel-name {
+  font-size: 12px;
+  font-weight: 700;
+  color: #0f172a;
+  text-decoration: none;
+  max-width: 340px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.linked-excel-name:hover {
+  color: #107c41;
+  text-decoration: underline;
+}
+
+.linked-excel-meta {
+  font-size: 11px;
+  color: #475569;
+  font-weight: 600;
+}
+
+.linked-excel-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.linked-excel-actions .btn-sm {
+  height: 25px;
+  padding: 0 8px;
+  font-size: 11px;
+  border-radius: 6px;
+}
+
+.linked-modal-notice {
+  padding: 10px 12px;
+  border-radius: 9px;
+  border: 1px solid #cbd5e1;
+  background: #f8fafc;
+  font-size: 12.2px;
+  line-height: 1.5;
+  color: #334155;
+  margin-bottom: 12px;
+}
+
+.linked-modal-notice.warn {
+  background: #fffbeb;
+  border-color: #fcd34d;
+  color: #78350f;
+}
+
+.linked-modal-notice.ok {
+  background: #ecfdf5;
+  border-color: #86efac;
+  color: #065f46;
+}
+
+.linked-auto-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #334155;
+  cursor: pointer;
+}
+
+html[data-app-theme="ios-dark"] .linked-excel-bar {
+  background: #161d2d;
+  border-color: #33425f;
+}
+html[data-app-theme="ios-dark"] .linked-excel-bar.warn {
+  background: rgba(245, 158, 11, 0.14);
+  border-color: rgba(251, 191, 36, 0.4);
+}
+html[data-app-theme="ios-dark"] .linked-excel-bar.ok {
+  background: rgba(16, 185, 129, 0.14);
+  border-color: rgba(52, 211, 153, 0.4);
+}
+html[data-app-theme="ios-dark"] .linked-excel-name { color: #f1f5f9; }
+html[data-app-theme="ios-dark"] .linked-excel-meta { color: #94a3b8; }
+
 @media print {
-  .sidebar, .sidebar-collapse-arrow, .app-theme-dock, .topbar-right, .tracker-toolbar, .excel-ribbon-shell, .excel-ribbon, .excel-slicer-bar, .excel-formula-bar, .sheet-expand-bar, .row-actions, .open-sheet-btn, .title-edit-btn {
+  .sidebar, .sidebar-collapse-arrow, .app-theme-dock, .topbar-right, .tracker-toolbar, .linked-excel-bar, .excel-ribbon-shell, .excel-ribbon, .excel-slicer-bar, .excel-formula-bar, .sheet-expand-bar, .row-actions, .open-sheet-btn, .title-edit-btn {
     display: none !important;
   }
   table.excel-table.print-area-active .print-area-excluded {

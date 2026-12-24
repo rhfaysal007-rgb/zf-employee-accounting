@@ -4,13 +4,13 @@
 
   // Self-heal if CDN/browser served a stale cached index.html alongside the updated app.js
   if (!document.getElementById("sectionForm") || !document.getElementById("sidebarNav") || !document.getElementById("shareModal") || !document.getElementById("notifBtn") || !document.getElementById("authOverlay") || !document.getElementById("importModal") || !document.getElementById("addColModal")) {
-    if (window.location.protocol.startsWith("http") && !window.location.search.includes("v=26")) {
-      window.location.replace(window.location.pathname + "?v=26" + window.location.hash);
+    if (window.location.protocol.startsWith("http") && !window.location.search.includes("v=27")) {
+      window.location.replace(window.location.pathname + "?v=27" + window.location.hash);
     }
     return;
   }
 
-  const CURRENT_APP_VERSION  = "3.3.0";
+  const CURRENT_APP_VERSION  = "3.4.0";
   const STORAGE_KEY_RECORDS  = "zf_employee_accounting_v1";
   const STORAGE_KEY_SECTIONS = "zf_employee_accounting_sections_v2";
   const STORAGE_KEY_CONFIG   = "zf_employee_accounting_config_v2";
@@ -506,10 +506,10 @@
         writer.close();
         const buf = await new Response(cs.readable).arrayBuffer();
         const token = bytesToBase64Url(new Uint8Array(buf));
-        return `${baseUrl}?v=26#vz=${token}`;
+        return `${baseUrl}?v=27#vz=${token}`;
       } catch (_) {}
     }
-    return `${baseUrl}?v=26#view=${bytesToBase64Url(jsonBytes)}`;
+    return `${baseUrl}?v=27#view=${bytesToBase64Url(jsonBytes)}`;
   }
 
   async function tryLoadSharedViewerHash() {
@@ -586,11 +586,23 @@
     state.sections = getDefaultSections();
     saveJSON(STORAGE_KEY_SECTIONS, state.sections);
   }
+  const DEFAULT_JUBAIL_ONEDRIVE_LINK = {
+    name: "مكتب الجبيل 101 Al Jubail Office 101.xlsx",
+    url: "https://1drv.ms/x/c/a550e9b13889deb9/IQCCGtb4dnBkTbII9uH7YO2lARDloU43hKvFZvbPQtZF6Ok?e=Ay40b3&nav=MTVfe0VEREFGRjRFLTNERTctNEQ0OS04OEY2LTc4MTlBNUE1QzlCOX0",
+    autoSync: false,
+    lastSyncAt: "",
+    lastSyncSummary: "",
+  };
+
   function ensureAllSectionsHaveColumns(syncCloud) {
     let changed = false;
     state.sections.forEach((sec) => {
       if (!Array.isArray(sec.extraColumns)) {
         sec.extraColumns = getDefaultExtraColumnsForSection(sec.key);
+        changed = true;
+      }
+      if (isIssueVisaSheet(sec) && !sec.linkedExcel) {
+        sec.linkedExcel = { ...DEFAULT_JUBAIL_ONEDRIVE_LINK };
         changed = true;
       }
     });
@@ -2179,6 +2191,8 @@
           </div>
         </div>
 
+        ${renderLinkedExcelBarHTML(sec, ro)}
+
         ${renderExcelRibbonAndFormulaHTML(sec, ro)}
 
         <div class="iv-sheet-banner">
@@ -2494,6 +2508,8 @@
             ${ro ? "" : `<button id="sheetAddBtn" class="btn btn-primary btn-sm">+ Add ${escapeHtml(sec.label)}</button>`}
           </div>
         </div>
+
+        ${renderLinkedExcelBarHTML(sec, ro)}
 
         ${renderExcelRibbonAndFormulaHTML(sec, ro)}
 
@@ -5825,8 +5841,297 @@
     }
   });
 
+  // ==================== LINKED EXTERNAL EXCEL (ONEDRIVE / GOOGLE SHEETS LIVE CSV SYNC) ====================
+  let linkedAutoSyncTimer = null;
+
+  function detectLinkedSheetKind(rawUrl) {
+    const u = String(rawUrl || "").trim().toLowerCase();
+    if (!u) return "none";
+    if (u.includes("1drv.ms") || u.includes("onedrive.live.com") || u.includes("sharepoint.com")) return "onedrive";
+    if (u.includes("docs.google.com/spreadsheets")) return "gsheets";
+    if (u.endsWith(".csv") || u.includes("output=csv") || u.includes("format=csv")) return "csv";
+    return "url";
+  }
+
+  function toCsvFetchUrl(rawUrl) {
+    const u = String(rawUrl || "").trim();
+    if (!u) return "";
+    const lower = u.toLowerCase();
+    if (lower.includes("output=csv") || lower.includes("format=csv") || lower.endsWith(".csv")) return u;
+    const gsMatch = u.match(/docs\.google\.com\/spreadsheets\/d\/([a-zA-Z0-9_-]+)/);
+    if (gsMatch) {
+      const id = gsMatch[1];
+      const gidMatch = u.match(/[#&?]gid=(\d+)/);
+      const gid = gidMatch ? gidMatch[1] : "0";
+      return `https://docs.google.com/spreadsheets/d/${id}/export?format=csv&gid=${gid}`;
+    }
+    return u;
+  }
+
+  function renderLinkedExcelBarHTML(sec, ro) {
+    const link = sec && sec.linkedExcel;
+    if (!link || link.disabled || !link.url) {
+      if (ro) return "";
+      return "";
+    }
+    const kind = detectLinkedSheetKind(link.url);
+    const isOneDrive = kind === "onedrive";
+    const isAutoReady = kind === "gsheets" || kind === "csv";
+    const badgeCls = isAutoReady ? "ok" : "warn";
+    const badgeTxt = isAutoReady
+      ? (link.autoSync ? "🟢 Auto-Sync ON" : "🟢 Live CSV Ready")
+      : (isOneDrive ? "🟡 OneDrive Linked" : "🔵 Linked Sheet");
+    const noteTxt = isOneDrive
+      ? "Microsoft OneDrive blocks direct background reads (HTTP 403/CORS) — click Open Excel, or Import updated .xlsx (auto-syncs all rows & columns), or switch to a Google Sheets CSV link for automatic sync."
+      : (link.lastSyncAt ? `Last synced: ${link.lastSyncAt}${link.lastSyncSummary ? " • " + link.lastSyncSummary : ""}` : "Ready to pull new rows automatically.");
+
+    return `
+      <div class="linked-excel-bar ${badgeCls}" id="linkedExcelBar">
+        <div class="linked-excel-info">
+          <span class="linked-badge ${badgeCls}">${badgeTxt}</span>
+          <a href="${escapeHtml(link.url)}" target="_blank" rel="noopener noreferrer" class="linked-excel-name" title="${escapeHtml(noteTxt)}">
+            📗 ${escapeHtml(link.name || "Linked Excel Sheet")}
+          </a>
+          ${link.lastSyncSummary ? `<span class="linked-excel-meta">${escapeHtml(link.lastSyncSummary)}</span>` : ""}
+        </div>
+        <div class="linked-excel-actions">
+          <a href="${escapeHtml(link.url)}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">↗ Open Excel</a>
+          ${ro ? "" : `
+            ${isAutoReady
+              ? `<button type="button" id="linkedSyncNowBtn" class="btn btn-sheet-quick btn-sm" title="Fetch & import latest rows automatically">↻ Sync Now</button>`
+              : `<button type="button" id="linkedSyncNowBtn" class="btn btn-sheet-quick btn-sm" title="See live auto-sync status & options">↻ Auto-Sync Info</button>`}
+            <button type="button" id="linkedImportFileBtn" class="btn btn-secondary btn-sm" title="Drop downloaded .xlsx file directly into ${escapeHtml(sec.label)}">📥 Import .xlsx</button>
+            <button type="button" id="linkedSettingsBtn" class="btn btn-secondary btn-sm" title="Edit or switch linked Excel / Google Sheets URL">⚙ Link</button>
+          `}
+        </div>
+      </div>
+    `;
+  }
+
+  async function syncLinkedExcelNow(sec, silent) {
+    if (isViewerMode() || !sec || !sec.linkedExcel || !sec.linkedExcel.url) return;
+    const link = sec.linkedExcel;
+    const kind = detectLinkedSheetKind(link.url);
+    if (kind === "onedrive" || kind === "url") {
+      if (!silent) openLinkedExcelModal(sec);
+      return;
+    }
+    if (!window.ZFImporter) {
+      if (!silent) showToast("Importer module not ready — refresh page");
+      return;
+    }
+    const fetchUrl = toCsvFetchUrl(link.url);
+    const btn = document.getElementById("linkedSyncNowBtn");
+    if (btn) { btn.disabled = true; btn.textContent = "↻ Syncing..."; }
+    try {
+      const res = await fetch(fetchUrl, { cache: "no-store" });
+      if (!res.ok) {
+        throw new Error(`HTTP ${res.status} — make sure the Google Sheet is set to "Anyone with the link" or "Publish to web (CSV)"`);
+      }
+      const csvText = await res.text();
+      if (!csvText || /^\s*<!doctype html/i.test(csvText) || /^\s*<html/i.test(csvText)) {
+        throw new Error("Server returned a login HTML page instead of CSV data. Publish the sheet as CSV to enable automatic sync.");
+      }
+      const fakeFile = new File([csvText], (link.name || "linked-sheet") + ".csv", { type: "text/csv" });
+      const parsed = await window.ZFImporter.parseFiles([fakeFile], state.sections, sec.key, sec.key);
+      const rows = (parsed && parsed.rows) || [];
+
+      // Auto-create any new detected columns
+      let createdCols = 0;
+      const colIdRemap = {};
+      if (!Array.isArray(sec.extraColumns)) sec.extraColumns = [];
+      const detectedCols = (parsed && parsed.detectedColumnsBySection && parsed.detectedColumnsBySection[sec.key]) || [];
+      detectedCols.forEach((col) => {
+        const existing = sec.extraColumns.find((x) => x.id === col.id || x.label.toLowerCase() === String(col.label || "").toLowerCase());
+        if (existing) {
+          colIdRemap[col.id] = existing.id;
+        } else {
+          sec.extraColumns.push({ id: col.id, label: String(col.label || "Column").slice(0, 60), type: col.type || "text" });
+          colIdRemap[col.id] = col.id;
+          createdCols++;
+        }
+      });
+
+      // Deduplicate & add only brand-new rows
+      const existingKeys = new Set(
+        state.records.map((r) => `${r.section}|${(r.name || "").trim().toLowerCase()}|${(r.docNo || "").trim().toLowerCase()}|${r.date || ""}|${Number(r.cost) || 0}`)
+      );
+      const added = [];
+      const now = Date.now();
+      rows.forEach((row, i) => {
+        const rawExtra = (row.extra && typeof row.extra === "object") ? row.extra : {};
+        const mappedExtra = {};
+        for (const [k, v] of Object.entries(rawExtra)) {
+          if (v == null || String(v).trim() === "") continue;
+          mappedExtra[colIdRemap[k] || k] = v;
+        }
+        const rec = {
+          id: `lnk-${now}-${i}-${Math.random().toString(36).slice(2, 6)}`,
+          section: sec.key,
+          date: row.date || todayISO(),
+          name: String(row.name || "").trim() || (row.docNo ? `Worker ${row.docNo}` : `Row ${i + 1}`),
+          docNo: String(row.docNo || "").trim(),
+          type: String(row.type || "").trim(),
+          status: String(row.status || "Pending").trim(),
+          cost: Math.max(0, Number(row.cost) || 0),
+          paid: Math.max(0, Number(row.paid) || 0),
+          notes: String(row.notes || "").trim(),
+          extra: mappedExtra,
+        };
+        const dupeKey = `${rec.section}|${rec.name.toLowerCase()}|${rec.docNo.toLowerCase()}|${rec.date}|${rec.cost}`;
+        if (existingKeys.has(dupeKey)) return;
+        existingKeys.add(dupeKey);
+        added.push(rec);
+      });
+
+      const stamp = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+      link.lastSyncAt = stamp;
+      link.lastSyncSummary = added.length > 0 ? `+${added.length} new row(s)` : "Up to date";
+      if (added.length > 0) {
+        state.records = [...added, ...state.records];
+        saveJSON(STORAGE_KEY_RECORDS, state.records);
+        runCloudWrite(async (cloud, uid) => {
+          for (const rec of added) await cloud.saveRecord(uid, rec);
+        });
+      }
+      saveJSON(STORAGE_KEY_SECTIONS, state.sections);
+      syncWorkspaceToCloud();
+
+      if (!silent || added.length > 0 || createdCols > 0) {
+        showToast(added.length > 0
+          ? `↻ Synced +${added.length} new row(s)${createdCols ? ` + ${createdCols} new col(s)` : ""} into ${sec.label}!`
+          : `✓ ${sec.label} is already up to date`);
+      }
+      if (added.length > 0 || createdCols > 0 || !silent) renderPreservingTableScroll(null);
+    } catch (err) {
+      link.lastSyncSummary = "Sync error";
+      if (!silent) {
+        showToast("Sync failed: " + (err && err.message ? err.message : String(err)));
+      }
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = "↻ Sync Now"; }
+    }
+  }
+
+  function openLinkedExcelModal(sec) {
+    if (isViewerMode() || !sec) return;
+    const link = sec.linkedExcel && !sec.linkedExcel.disabled ? sec.linkedExcel : { name: "", url: "", autoSync: false };
+    const kind = detectLinkedSheetKind(link.url);
+    const isOneDrive = kind === "onedrive";
+    const statusBox = isOneDrive
+      ? `<div class="linked-modal-notice warn">
+           <strong>⚠️ OneDrive Direct Auto-Sync Limitation (Verified HTTP 403):</strong><br/>
+           Microsoft OneDrive (<code>1drv.ms</code>) blocks web apps from silently reading live rows in the background (returns <code>403 Forbidden</code> &amp; blocks CORS).<br/>
+           <strong>2 Easy Options:</strong><br/>
+           1️⃣ Click <strong>Import Updated .xlsx</strong> below whenever you download the file — all rows &amp; columns auto-enter without duplicates.<br/>
+           2️⃣ For <strong>100% Automatic Live Sync (every 60 sec)</strong>, upload that file to <strong>Google Sheets</strong> → <em>File → Share → Publish to web → CSV</em> and paste that CSV link here!
+         </div>`
+      : (kind === "gsheets" || kind === "csv"
+          ? `<div class="linked-modal-notice ok"><strong>🟢 Live Auto-Sync Supported!</strong> Every time you open <strong>${escapeHtml(sec.label)}</strong> (and every 60s when Auto-Sync is ON), new rows &amp; columns will pull in automatically with duplicate skipping.</div>`
+          : `<div class="linked-modal-notice">Paste a <strong>OneDrive Excel link</strong> (for 1-click access + manual .xlsx import) or a <strong>Google Sheets Published CSV link</strong> (for true automatic background sync).</div>`);
+
+    openExcelToolModal(
+      `Linked Excel — ${sec.label}`,
+      "Connect an online OneDrive Excel or Google Sheets CSV link",
+      `
+        <div class="linked-modal-form">
+          ${statusBox}
+          <div class="form-field">
+            <label for="lnkNameInput">Sheet / File Name</label>
+            <input type="text" id="lnkNameInput" value="${escapeHtml(link.name || "")}" placeholder="e.g., Al Jubail Office 101.xlsx" />
+          </div>
+          <div class="form-field" style="margin-top:10px;">
+            <label for="lnkUrlInput">Excel / Google Sheets Link URL</label>
+            <input type="url" id="lnkUrlInput" value="${escapeHtml(link.url || "")}" placeholder="https://1drv.ms/... or https://docs.google.com/spreadsheets/.../pub?output=csv" />
+          </div>
+          <label class="linked-auto-check">
+            <input type="checkbox" id="lnkAutoSyncCheck" ${link.autoSync ? "checked" : ""} />
+            <span>Auto-sync new rows every 60 seconds when viewing this sheet <em>(Google Sheets CSV / direct CSV only)</em></span>
+          </label>
+          <div class="modal-actions" style="margin-top:16px;justify-content:space-between;flex-wrap:wrap;gap:8px;">
+            <div style="display:flex;gap:7px;flex-wrap:wrap;">
+              ${link.url ? `<a href="${escapeHtml(link.url)}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">↗ Open Excel</a>` : ""}
+              <button type="button" id="lnkModalImportBtn" class="btn btn-sheet-quick btn-sm">📥 Import .xlsx</button>
+              ${link.url ? `<button type="button" id="lnkRemoveBtn" class="btn btn-danger btn-sm">Remove Link</button>` : ""}
+            </div>
+            <div style="display:flex;gap:7px;flex-wrap:wrap;">
+              <button type="button" id="lnkSaveSyncBtn" class="btn btn-primary btn-sm">Save & Sync</button>
+            </div>
+          </div>
+        </div>
+      `
+    );
+
+    const impBtn = document.getElementById("lnkModalImportBtn");
+    if (impBtn) impBtn.addEventListener("click", () => { closeDynamicOverlay(); openImportModal(sec.key); });
+
+    const remBtn = document.getElementById("lnkRemoveBtn");
+    if (remBtn) {
+      remBtn.addEventListener("click", () => {
+        if (!confirm(`Remove linked Excel URL from "${sec.label}"?`)) return;
+        sec.linkedExcel = { url: "", name: "", autoSync: false, disabled: true };
+        saveJSON(STORAGE_KEY_SECTIONS, state.sections);
+        syncWorkspaceToCloud();
+        closeDynamicOverlay();
+        showToast("Linked Excel removed");
+        renderPreservingTableScroll(null);
+      });
+    }
+
+    const saveBtn = document.getElementById("lnkSaveSyncBtn");
+    if (saveBtn) {
+      saveBtn.addEventListener("click", () => {
+        const nextName = (document.getElementById("lnkNameInput").value || "").trim() || "Linked Excel";
+        const nextUrl = (document.getElementById("lnkUrlInput").value || "").trim();
+        const nextAuto = Boolean(document.getElementById("lnkAutoSyncCheck").checked);
+        if (!nextUrl) { showToast("Please enter a valid Excel or Google Sheets URL"); return; }
+        const nextKind = detectLinkedSheetKind(nextUrl);
+        sec.linkedExcel = {
+          name: nextName,
+          url: nextUrl,
+          autoSync: nextAuto && (nextKind === "gsheets" || nextKind === "csv"),
+          lastSyncAt: "",
+          lastSyncSummary: "",
+          disabled: false,
+        };
+        saveJSON(STORAGE_KEY_SECTIONS, state.sections);
+        syncWorkspaceToCloud();
+        closeDynamicOverlay();
+        renderPreservingTableScroll(null);
+        if (nextKind === "gsheets" || nextKind === "csv") {
+          syncLinkedExcelNow(sec, false);
+        } else {
+          showToast("🔗 OneDrive link saved! Use Import .xlsx to pull new rows.");
+        }
+      });
+    }
+  }
+
+  function setupLinkedAutoSyncTimer(sec) {
+    if (linkedAutoSyncTimer) {
+      clearInterval(linkedAutoSyncTimer);
+      linkedAutoSyncTimer = null;
+    }
+    if (!sec || isViewerMode() || !sec.linkedExcel || !sec.linkedExcel.autoSync || !sec.linkedExcel.url) return;
+    const kind = detectLinkedSheetKind(sec.linkedExcel.url);
+    if (kind !== "gsheets" && kind !== "csv") return;
+    linkedAutoSyncTimer = setInterval(() => {
+      if (state.view === sec.key && !document.hidden) {
+        syncLinkedExcelNow(sec, true);
+      }
+    }, 60000);
+  }
+
   function bindDetailEvents(sec) {
     bindExcelRibbonAndSelectionEvents(sec);
+    setupLinkedAutoSyncTimer(sec);
+
+    const lnkSyncBtn = document.getElementById("linkedSyncNowBtn");
+    if (lnkSyncBtn) lnkSyncBtn.addEventListener("click", () => syncLinkedExcelNow(sec, false));
+    const lnkImpBtn = document.getElementById("linkedImportFileBtn");
+    if (lnkImpBtn) lnkImpBtn.addEventListener("click", () => openImportModal(sec.key));
+    const lnkSetBtn = document.getElementById("linkedSettingsBtn");
+    if (lnkSetBtn) lnkSetBtn.addEventListener("click", () => openLinkedExcelModal(sec));
     const extraCols = getExtraCols(sec);
     const searchInput = document.getElementById("tableSearch");
     if (searchInput) {
@@ -7703,7 +8008,7 @@
   const installAppBtn = document.getElementById("installAppBtn");
 
   if ("serviceWorker" in navigator && window.location.protocol.startsWith("http")) {
-    navigator.serviceWorker.register("./sw.js?v=26").catch(() => {});
+    navigator.serviceWorker.register("./sw.js?v=27").catch(() => {});
   }
 
   window.addEventListener("beforeinstallprompt", (e) => {
