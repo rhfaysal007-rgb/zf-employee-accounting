@@ -1525,6 +1525,292 @@ table.excel-table.iv-excel-table td.iv-cell-paid-unpaid {
   color: #cbd5e1;
 }
 
+/* ==================== EXCEL RIBBON, FORMULA BAR & MULTI-COLUMN SELECTION ==================== */
+.excel-ribbon {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  padding: 7px 10px;
+  background: #f8fafc;
+  border: 1.5px solid #94a3b8;
+  border-bottom: 1px solid #cbd5e1;
+  border-radius: 8px 8px 0 0;
+  user-select: none;
+}
+
+.excel-ribbon-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding-right: 7px;
+  margin-right: 3px;
+  border-right: 1px solid #cbd5e1;
+}
+
+.excel-ribbon-group:last-child {
+  border-right: none;
+  padding-right: 0;
+  margin-right: 0;
+}
+
+.excel-ribbon-select {
+  height: 28px;
+  padding: 0 7px;
+  border: 1px solid #cbd5e1;
+  border-radius: 5px;
+  background: #ffffff;
+  color: #0f172a;
+  font-size: 12px;
+  font-weight: 600;
+  outline: none;
+  cursor: pointer;
+}
+
+.excel-ribbon-select:hover,
+.excel-ribbon-select:focus {
+  border-color: #107c41;
+}
+
+.excel-rib-btn {
+  height: 28px;
+  min-width: 28px;
+  padding: 0 7px;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: transparent;
+  color: #1e293b;
+  font-size: 12.5px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  cursor: pointer;
+  transition: all 0.12s ease;
+  white-space: nowrap;
+}
+
+.excel-rib-btn:hover:not(:disabled) {
+  background: #e2e8f0;
+  border-color: #cbd5e1;
+}
+
+.excel-rib-btn.active {
+  background: #d1fae5;
+  border-color: #107c41;
+  color: #065f46;
+}
+
+.excel-rib-btn:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+.excel-rib-btn.danger-ready {
+  background: #fee2e2;
+  border-color: #ef4444;
+  color: #991b1b;
+}
+
+.excel-rib-btn.danger-ready:hover {
+  background: #dc2626;
+  color: #ffffff;
+}
+
+.excel-rib-btn.excel-green {
+  background: #e6f4ea;
+  border-color: #86efac;
+  color: #107c41;
+}
+
+.excel-rib-btn.excel-green:hover {
+  background: #107c41;
+  border-color: #0d6534;
+  color: #ffffff;
+}
+
+.excel-color-picker-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  height: 28px;
+  padding: 0 5px;
+  border: 1px solid #cbd5e1;
+  border-radius: 5px;
+  background: #ffffff;
+  gap: 4px;
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 800;
+  color: #0f172a;
+}
+
+.excel-color-picker-wrap:hover {
+  border-color: #107c41;
+}
+
+.excel-color-input {
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+}
+
+.excel-swatch-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.excel-swatch {
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+  border: 1px solid rgba(15, 23, 42, 0.28);
+  cursor: pointer;
+  padding: 0;
+  transition: transform 0.1s ease;
+}
+
+.excel-swatch:hover {
+  transform: scale(1.18);
+}
+
+.excel-formula-bar {
+  display: flex;
+  align-items: center;
+  gap: 0;
+  background: #ffffff;
+  border-left: 1.5px solid #94a3b8;
+  border-right: 1.5px solid #94a3b8;
+  border-bottom: 1px solid #cbd5e1;
+  height: 32px;
+}
+
+.excel-name-box {
+  min-width: 78px;
+  max-width: 130px;
+  height: 100%;
+  padding: 0 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 800;
+  color: #107c41;
+  background: #f8fafc;
+  border-right: 1px solid #cbd5e1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.excel-fx-badge {
+  padding: 0 10px;
+  font-size: 12.5px;
+  font-style: italic;
+  font-weight: 800;
+  color: #64748b;
+  border-right: 1px solid #e2e8f0;
+  user-select: none;
+}
+
+.excel-formula-input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  border: none;
+  outline: none;
+  padding: 0 10px;
+  font-size: 13px;
+  color: #0f172a;
+  background: #ffffff;
+}
+
+.excel-formula-input:focus {
+  background: #f0fdf4;
+}
+
+.excel-ribbon + .excel-formula-bar + .table-scroll {
+  border-top: none;
+  border-radius: 0 0 8px 8px;
+}
+
+/* Interactive Excel Column Letters (Click / Drag / Shift-Click Multi-Column Select) */
+table.excel-table thead tr.excel-col-letters th.excel-col-letter {
+  cursor: pointer;
+  user-select: none;
+  position: relative;
+  transition: background 0.1s ease, color 0.1s ease;
+}
+
+table.excel-table thead tr.excel-col-letters th.excel-col-letter:hover {
+  background: #d1fae5;
+  color: #065f46;
+}
+
+table.excel-table thead tr.excel-col-letters th.excel-col-letter.col-selected {
+  background: #107c41 !important;
+  color: #ffffff !important;
+  font-weight: 800;
+  border-color: #0d6534 !important;
+}
+
+table.excel-table thead tr.excel-col-letters th.excel-col-letter.col-selected::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2.5px;
+  background: #0a522a;
+}
+
+/* Selected Column Highlight (Matches Microsoft Excel Green Range Frame!) */
+table.excel-table td.col-cell-selected,
+table.excel-table th.col-cell-selected {
+  box-shadow: inset 0 0 0 9999px rgba(16, 124, 65, 0.12) !important;
+}
+
+table.excel-table td.col-sel-left,
+table.excel-table th.col-sel-left {
+  border-left: 2px solid #107c41 !important;
+}
+
+table.excel-table td.col-sel-right,
+table.excel-table th.col-sel-right {
+  border-right: 2px solid #107c41 !important;
+}
+
+/* Interactive Excel Row Number Multi-Select */
+table.excel-table tbody td.excel-row-num.row-selectable {
+  cursor: pointer;
+}
+
+table.excel-table tbody td.excel-row-num.row-selectable:hover {
+  background: #d1fae5 !important;
+  color: #065f46;
+}
+
+table.excel-table tbody tr.row-selected td.excel-row-num {
+  background: #107c41 !important;
+  color: #ffffff !important;
+}
+
+table.excel-table tbody tr.row-selected td:not(.excel-row-num) {
+  box-shadow: inset 0 0 0 9999px rgba(16, 124, 65, 0.11) !important;
+}
+
+/* Active Focused Cell Outline */
+table.excel-table td.excel-cell-active {
+  outline: 2.5px solid #107c41 !important;
+  outline-offset: -2px;
+  z-index: 2;
+}
+
 table.excel-table thead th.sortable { cursor: pointer; }
 table.excel-table thead th.sortable:hover { color: #107c41; background: #e2e8f0; }
 
@@ -2476,7 +2762,7 @@ table.import-preview-table td {
 }
 
 @media print {
-  .sidebar, .sidebar-collapse-arrow, .topbar-right, .tracker-toolbar, .row-actions, .open-sheet-btn, .title-edit-btn {
+  .sidebar, .sidebar-collapse-arrow, .topbar-right, .tracker-toolbar, .excel-ribbon, .excel-formula-bar, .sheet-expand-bar, .row-actions, .open-sheet-btn, .title-edit-btn {
     display: none !important;
   }
   .main-content { padding: 0; }

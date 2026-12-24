@@ -4,13 +4,13 @@
 
   // Self-heal if CDN/browser served a stale cached index.html alongside the updated app.js
   if (!document.getElementById("sectionForm") || !document.getElementById("sidebarNav") || !document.getElementById("shareModal") || !document.getElementById("notifBtn") || !document.getElementById("authOverlay") || !document.getElementById("importModal") || !document.getElementById("addColModal")) {
-    if (window.location.protocol.startsWith("http") && !window.location.search.includes("v=20")) {
-      window.location.replace(window.location.pathname + "?v=20" + window.location.hash);
+    if (window.location.protocol.startsWith("http") && !window.location.search.includes("v=21")) {
+      window.location.replace(window.location.pathname + "?v=21" + window.location.hash);
     }
     return;
   }
 
-  const CURRENT_APP_VERSION  = "2.10.0";
+  const CURRENT_APP_VERSION  = "2.11.0";
   const STORAGE_KEY_RECORDS  = "zf_employee_accounting_v1";
   const STORAGE_KEY_SECTIONS = "zf_employee_accounting_sections_v2";
   const STORAGE_KEY_CONFIG   = "zf_employee_accounting_config_v2";
@@ -421,10 +421,10 @@
         writer.close();
         const buf = await new Response(cs.readable).arrayBuffer();
         const token = bytesToBase64Url(new Uint8Array(buf));
-        return `${baseUrl}?v=20#vz=${token}`;
+        return `${baseUrl}?v=21#vz=${token}`;
       } catch (_) {}
     }
-    return `${baseUrl}?v=20#view=${bytesToBase64Url(jsonBytes)}`;
+    return `${baseUrl}?v=21#view=${bytesToBase64Url(jsonBytes)}`;
   }
 
   async function tryLoadSharedViewerHash() {
@@ -1037,9 +1037,200 @@
   }
 
   // ==================== DETAIL VIEW (WITH INLINE EXCEL CELL EDITING & DYNAMIC COLUMNS/ROWS) ====================
+  // ==================== EXCEL RIBBON, SELECTION & FORMATTING ENGINE ====================
+  const STANDARD_BASE_COLS = [
+    { key: "date",   kind: "date",   align: "left",   sortable: true,  labelProp: null,         defaultLabel: "Date" },
+    { key: "name",   kind: "text",   align: "left",   sortable: true,  labelProp: "nameLabel",  defaultLabel: "Name" },
+    { key: "docNo",  kind: "text",   align: "left",   sortable: false, labelProp: "docLabel",   defaultLabel: "ID / Ref" },
+    { key: "type",   kind: "type",   align: "left",   sortable: true,  labelProp: "typeLabel",  defaultLabel: "Category" },
+    { key: "status", kind: "status", align: "center", sortable: true,  labelProp: null,         defaultLabel: "Status" },
+    { key: "cost",   kind: "number", align: "right",  sortable: true,  labelProp: "costLabel",  defaultLabel: "Total" },
+    { key: "paid",   kind: "number", align: "right",  sortable: true,  labelProp: null,         defaultLabel: "Paid" },
+    { key: "due",    kind: "due",    align: "right",  sortable: true,  labelProp: null,         defaultLabel: "Due" },
+    { key: "notes",  kind: "text",   align: "left",   sortable: false, labelProp: "notesLabel", defaultLabel: "Notes" },
+  ];
+
+  const excelSel = {
+    sectionKey: "",
+    cols: new Set(),
+    lastColIdx: -1,
+    rows: new Set(),
+    lastRowIdx: -1,
+    activeCell: null, // { recId, colKey, colIdx, rowIdx, addr }
+    draggingCols: false,
+    draggingRows: false,
+  };
+
+  function resetExcelSelectionForSection(secKey) {
+    if (excelSel.sectionKey !== secKey) {
+      excelSel.sectionKey = secKey || "";
+      excelSel.cols.clear();
+      excelSel.lastColIdx = -1;
+      excelSel.rows.clear();
+      excelSel.lastRowIdx = -1;
+      excelSel.activeCell = null;
+      excelSel.draggingCols = false;
+      excelSel.draggingRows = false;
+    }
+  }
+
+  function getHiddenCols(sec) {
+    return sec && Array.isArray(sec.hiddenCols) ? sec.hiddenCols : [];
+  }
+
+  function getSheetStyle(sec) {
+    if (!sec) return { fontFamily: "", fontSize: 13, colStyles: {}, cellStyles: {} };
+    if (!sec.sheetStyle || typeof sec.sheetStyle !== "object") {
+      sec.sheetStyle = { fontFamily: "", fontSize: 13, colStyles: {}, cellStyles: {} };
+    }
+    if (!sec.sheetStyle.colStyles || typeof sec.sheetStyle.colStyles !== "object") sec.sheetStyle.colStyles = {};
+    if (!sec.sheetStyle.cellStyles || typeof sec.sheetStyle.cellStyles !== "object") sec.sheetStyle.cellStyles = {};
+    return sec.sheetStyle;
+  }
+
+  function getVisibleSheetCols(sec) {
+    const hidden = new Set(getHiddenCols(sec));
+    const extras = getExtraCols(sec);
+    const list = [];
+    if (isIssueVisaSheet(sec)) {
+      ISSUE_VISA_BASE_COLS.forEach((c) => {
+        if (!hidden.has(c.key)) {
+          list.push({
+            colKey: c.key,
+            isExtra: false,
+            label: getIvColLabel(sec, c),
+            meta: c,
+          });
+        }
+      });
+    } else {
+      STANDARD_BASE_COLS.forEach((c) => {
+        if (!hidden.has(c.key)) {
+          list.push({
+            colKey: c.key,
+            isExtra: false,
+            label: c.labelProp ? (sec[c.labelProp] || c.defaultLabel) : c.defaultLabel,
+            meta: c,
+          });
+        }
+      });
+    }
+    extras.forEach((col) => {
+      list.push({
+        colKey: "extra:" + col.id,
+        extraId: col.id,
+        isExtra: true,
+        label: col.label,
+        meta: col,
+      });
+    });
+    return list;
+  }
+
+  function buildCellFormatStyleAttr(sec, recId, colKey) {
+    const st = getSheetStyle(sec);
+    const cs = st.colStyles[colKey] || {};
+    const cell = recId ? (st.cellStyles[`${recId}::${colKey}`] || {}) : {};
+    const merged = { ...cs, ...cell };
+    const rules = [];
+    if (merged.bold) rules.push("font-weight:800 !important");
+    if (merged.italic) rules.push("font-style:italic !important");
+    if (merged.underline) rules.push("text-decoration:underline !important");
+    if (merged.bg) rules.push(`background:${merged.bg} !important`);
+    if (merged.color) rules.push(`color:${merged.color} !important`);
+    if (merged.align) rules.push(`text-align:${merged.align} !important`);
+    return rules.length ? ` style="${rules.join(";")}"` : "";
+  }
+
+  function buildTableFontStyleAttr(sec) {
+    const st = getSheetStyle(sec);
+    const rules = [];
+    if (st.fontFamily) rules.push(`font-family:${st.fontFamily}`);
+    if (st.fontSize && Number(st.fontSize) >= 9 && Number(st.fontSize) <= 24) {
+      rules.push(`font-size:${Number(st.fontSize)}px`);
+    }
+    return rules.length ? ` style="${rules.join(";")}"` : "";
+  }
+
+  function renderExcelRibbonAndFormulaHTML(sec, ro) {
+    if (ro) return "";
+    const st = getSheetStyle(sec);
+    const hiddenCount = getHiddenCols(sec).length;
+    const curFont = st.fontFamily || "";
+    const curSize = Number(st.fontSize) || 13;
+    return `
+      <div class="excel-ribbon" id="excelRibbon" role="toolbar" aria-label="Excel formatting toolbar">
+        <div class="excel-ribbon-group">
+          <select id="ribbonFontFamily" class="excel-ribbon-select" title="Font family">
+            <option value="" ${!curFont ? "selected" : ""}>Calibri (Default)</option>
+            <option value="Arial, sans-serif" ${curFont === "Arial, sans-serif" ? "selected" : ""}>Arial</option>
+            <option value="'Segoe UI', sans-serif" ${curFont === "'Segoe UI', sans-serif" ? "selected" : ""}>Segoe UI</option>
+            <option value="Tahoma, sans-serif" ${curFont === "Tahoma, sans-serif" ? "selected" : ""}>Tahoma</option>
+            <option value="Verdana, sans-serif" ${curFont === "Verdana, sans-serif" ? "selected" : ""}>Verdana</option>
+            <option value="'Times New Roman', serif" ${curFont === "'Times New Roman', serif" ? "selected" : ""}>Times New Roman</option>
+            <option value="'Courier New', monospace" ${curFont === "'Courier New', monospace" ? "selected" : ""}>Courier New</option>
+          </select>
+          <select id="ribbonFontSize" class="excel-ribbon-select" title="Font size">
+            ${[10, 11, 12, 13, 14, 15, 16, 18].map((sz) => `<option value="${sz}" ${curSize === sz ? "selected" : ""}>${sz}</option>`).join("")}
+          </select>
+        </div>
+
+        <div class="excel-ribbon-group">
+          <button type="button" class="excel-rib-btn" id="ribbonBoldBtn" data-fmt-toggle="bold" title="Bold (applies to selected columns or active cell)"><strong>B</strong></button>
+          <button type="button" class="excel-rib-btn" id="ribbonItalicBtn" data-fmt-toggle="italic" title="Italic"><em>I</em></button>
+          <button type="button" class="excel-rib-btn" id="ribbonUnderlineBtn" data-fmt-toggle="underline" title="Underline"><span style="text-decoration:underline;">U</span></button>
+        </div>
+
+        <div class="excel-ribbon-group">
+          <label class="excel-color-picker-wrap" title="Cell fill color (applies to selected columns or active cell)">
+            <span>🪣</span>
+            <input type="color" id="ribbonFillColor" class="excel-color-input" value="#fff200" />
+          </label>
+          <div class="excel-swatch-row" title="Quick fill colors">
+            <button type="button" class="excel-swatch" data-quick-fill="#fff200" style="background:#fff200;" title="Yellow Fill"></button>
+            <button type="button" class="excel-swatch" data-quick-fill="#00b050" style="background:#00b050;" title="Green Fill"></button>
+            <button type="button" class="excel-swatch" data-quick-fill="#d1fae5" style="background:#d1fae5;" title="Light Green Fill"></button>
+            <button type="button" class="excel-swatch" data-quick-fill="#bae6fd" style="background:#bae6fd;" title="Sky Blue Fill"></button>
+            <button type="button" class="excel-swatch" data-quick-fill="#fdba74" style="background:#fdba74;" title="Orange Fill"></button>
+            <button type="button" class="excel-swatch" data-quick-fill="" style="background:#ffffff;" title="Clear Fill">×</button>
+          </div>
+          <label class="excel-color-picker-wrap" title="Font text color">
+            <span style="color:#dc2626;border-bottom:2px solid #dc2626;line-height:1;">A</span>
+            <input type="color" id="ribbonTextColor" class="excel-color-input" value="#0f172a" />
+          </label>
+        </div>
+
+        <div class="excel-ribbon-group">
+          <button type="button" class="excel-rib-btn" data-fmt-align="left" title="Align Left">⫷</button>
+          <button type="button" class="excel-rib-btn" data-fmt-align="center" title="Align Center">☰</button>
+          <button type="button" class="excel-rib-btn" data-fmt-align="right" title="Align Right">⫸</button>
+        </div>
+
+        <div class="excel-ribbon-group">
+          <button type="button" class="excel-rib-btn excel-green" id="ribbonAddColBtn" title="Add 1 or more columns">+ Col</button>
+          <button type="button" class="excel-rib-btn excel-green" id="ribbonAddRowBtn" title="Add new row">+ Row</button>
+          <button type="button" class="excel-rib-btn" id="ribbonDelColsBtn" disabled title="Click or drag column letters (A, B, C...) to select multiple columns, then click to delete">🗑 Delete Cols</button>
+          <button type="button" class="excel-rib-btn" id="ribbonDelRowsBtn" disabled title="Click or Shift-click row numbers (1, 2, 3...) to select multiple rows, then click to delete">🗑 Delete Rows</button>
+          <button type="button" class="excel-rib-btn" id="ribbonClearCellsBtn" disabled title="Clear values in selected columns/rows/cell">⌫ Clear</button>
+          ${hiddenCount > 0 ? `<button type="button" class="excel-rib-btn excel-green" id="ribbonRestoreColsBtn" title="Restore ${hiddenCount} deleted built-in column(s)">↺ Restore Cols (${hiddenCount})</button>` : ""}
+        </div>
+      </div>
+
+      <div class="excel-formula-bar" id="excelFormulaBar">
+        <div class="excel-name-box" id="excelNameBox" title="Selected cell or column range">—</div>
+        <div class="excel-fx-badge">fx</div>
+        <input type="text" id="excelFormulaInput" class="excel-formula-input" placeholder="Click any cell to edit here, or click & drag column letters (A, B, C...) to select multiple columns..." />
+      </div>
+    `;
+  }
+
   function renderIssueVisaExcelHTML(sec) {
+    resetExcelSelectionForSection(sec.key);
     const extraCols = getExtraCols(sec);
-    const totalDataCols = ISSUE_VISA_BASE_COLS.length + extraCols.length;
+    const hidden = new Set(getHiddenCols(sec));
+    const visibleBaseCols = ISSUE_VISA_BASE_COLS.filter((c) => !hidden.has(c.key));
+    const visibleAllCols = getVisibleSheetCols(sec);
+    const totalDataCols = visibleAllCols.length;
     const sectionAll = getYearRecords().filter((r) => r.section === sec.key);
     const fullStats = calcStats(sectionAll);
     const cur = state.config.currency || "SAR";
@@ -1068,11 +1259,17 @@
     const sortArrow = (field) =>
       state.sortField === field ? (state.sortDir === "asc" ? " ▲" : " ▼") : "";
 
-    const totalHeaderCols = totalDataCols + 1; // +1 for Actions
-    const letterCells = [];
-    for (let i = 0; i < totalHeaderCols; i++) {
-      letterCells.push(`<th>${colIndexToLetter(i)}</th>`);
-    }
+    const letterCells = visibleAllCols.map((vc, i) =>
+      `<th class="excel-col-letter" data-col-idx="${i}" data-col-key="${escapeHtml(vc.colKey)}" title="Click or drag across letters to select multiple columns">${colIndexToLetter(i)}</th>`
+    );
+    letterCells.push(`<th>${colIndexToLetter(totalDataCols)}</th>`);
+
+    const grpCounts = {
+      facility: visibleBaseCols.filter((c) => c.group === "facility").length,
+      visa: visibleBaseCols.filter((c) => c.group === "visa").length,
+      customer: visibleBaseCols.filter((c) => c.group === "customer").length,
+      wakalah: visibleBaseCols.filter((c) => c.group === "wakalah").length,
+    };
 
     const sheetBannerTitle = sec.bannerTitle || "VISAs Aljubail Office 5 - تأشيرات مكتب الجبيل 5";
 
@@ -1081,7 +1278,7 @@
         <div>
           <div class="banner-hero-label">${escapeHtml(sec.kpiLabel || ("Total " + sec.label))} (${escapeHtml(cur)})</div>
           <div class="banner-hero-value">${fmtMoney(fullStats.cost)}</div>
-          <div class="banner-hero-sub">${fullStats.count} Visas • ${totalDataCols} Columns (A–${colIndexToLetter(totalDataCols - 1)})</div>
+          <div class="banner-hero-sub">${fullStats.count} Visas • ${totalDataCols} Columns${totalDataCols ? ` (A–${colIndexToLetter(totalDataCols - 1)})` : ""}</div>
         </div>
         <div class="banner-stats">
           <div class="banner-box paid">
@@ -1103,9 +1300,9 @@
         <div class="card-header">
           <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
             <h2 class="card-title">${escapeHtml(sec.trackerTitle || "Issue Visa Sheet")}</h2>
-            <span class="col-count-badge">${totalDataCols} Columns (${colIndexToLetter(0)}–${colIndexToLetter(totalDataCols - 1)})</span>
+            <span class="col-count-badge">${totalDataCols} Columns${totalDataCols ? ` (${colIndexToLetter(0)}–${colIndexToLetter(totalDataCols - 1)})` : ""}</span>
           </div>
-          <span class="card-hint">${ro ? "👁 Read-Only Mode" : "💡 Click any cell to edit • Tab moves across all columns • Click ✓ / ☑ to toggle • + Add Row / + Add Column anytime!"}</span>
+          <span class="card-hint">${ro ? "👁 Read-Only Mode" : "💡 Drag or Shift-Click column letters (A, B, C...) to multi-select & delete • Use Excel bar to format any cell or column!"}</span>
         </div>
 
         <div class="tracker-toolbar">
@@ -1133,34 +1330,36 @@
           </div>
         </div>
 
+        ${renderExcelRibbonAndFormulaHTML(sec, ro)}
+
         <div class="table-scroll" id="excelTableScroll">
           <div class="iv-sheet-banner">
             <span>${escapeHtml(sheetBannerTitle)}</span>
             ${ro ? "" : `<button type="button" id="editIvBannerBtn" class="iv-banner-edit-btn" title="Rename sheet title banner">✎ Edit Title</button>`}
           </div>
-          <table class="excel-table iv-excel-table">
+          <table class="excel-table iv-excel-table" id="activeExcelTable"${buildTableFontStyleAttr(sec)}>
             <thead>
               <tr class="excel-col-letters">
-                <th class="excel-corner">#</th>
+                <th class="excel-corner" id="excelCornerClear" title="Click to clear selection">#</th>
                 ${letterCells.join("")}
                 ${ro ? "" : `<th class="excel-add-col-th" id="headerQuickAddCol" title="Add a new column">+</th>`}
               </tr>
               <tr class="iv-group-row">
                 <th class="row-num-col" rowspan="2">#</th>
-                <th colspan="3" class="iv-grp-facility">Facility Data - بيانات المنشأة</th>
-                <th colspan="6" class="iv-grp-visa">Visa Data - بيانات التأشيرة</th>
-                <th colspan="4" class="iv-grp-customer">Customer - العميل</th>
-                <th colspan="8" class="iv-grp-wakalah">Wakalah - الوكالة</th>
+                ${grpCounts.facility ? `<th colspan="${grpCounts.facility}" class="iv-grp-facility">Facility Data - بيانات المنشأة</th>` : ""}
+                ${grpCounts.visa ? `<th colspan="${grpCounts.visa}" class="iv-grp-visa">Visa Data - بيانات التأشيرة</th>` : ""}
+                ${grpCounts.customer ? `<th colspan="${grpCounts.customer}" class="iv-grp-customer">Customer - العميل</th>` : ""}
+                ${grpCounts.wakalah ? `<th colspan="${grpCounts.wakalah}" class="iv-grp-wakalah">Wakalah - الوكالة</th>` : ""}
                 ${extraCols.length ? `<th colspan="${extraCols.length}" class="iv-grp-extra">Custom Columns (+${extraCols.length})</th>` : ""}
                 <th class="center" rowspan="2">${ro ? "Copy" : "Actions"}</th>
                 ${ro ? "" : `<th class="center" rowspan="2" style="width:44px;min-width:44px;padding:6px;"><button type="button" class="row-btn" id="headerAddColBtn2" title="Add new column">+</button></th>`}
               </tr>
               <tr class="iv-col-header-row">
-                ${ISSUE_VISA_BASE_COLS.map((col) => {
+                ${visibleBaseCols.map((col, idx) => {
                   const lbl = getIvColLabel(sec, col);
                   const sortKey = col.storage === "core" ? col.key : ("extra:" + col.key);
                   return `
-                    <th class="${col.hdCls} sortable" data-sort="${escapeHtml(sortKey)}">
+                    <th class="${col.hdCls} sortable" data-col-idx="${idx}" data-col-key="${escapeHtml(col.key)}" data-sort="${escapeHtml(sortKey)}">
                       ${col.sub ? `<span class="iv-th-ar">${escapeHtml(col.sub)}</span>` : ""}
                       <span class="col-th-inner" style="justify-content:center;">
                         <span class="iv-th-en">${escapeHtml(lbl)}${sortArrow(sortKey)}</span>
@@ -1169,10 +1368,11 @@
                     </th>
                   `;
                 }).join("")}
-                ${extraCols.map((col) => {
+                ${extraCols.map((col, eIdx) => {
+                  const idx = visibleBaseCols.length + eIdx;
                   const sortKey = "extra:" + col.id;
                   return `
-                    <th class="iv-hd-extra extra-col-th sortable${col.type === "number" ? " num" : ""}" data-sort="${escapeHtml(sortKey)}">
+                    <th class="iv-hd-extra extra-col-th sortable${col.type === "number" ? " num" : ""}" data-col-idx="${idx}" data-col-key="extra:${escapeHtml(col.id)}" data-sort="${escapeHtml(sortKey)}">
                       <span class="col-th-inner" style="justify-content:center;">
                         <span class="iv-th-en">${escapeHtml(col.label)}${sortArrow(sortKey)}</span>
                         ${
@@ -1194,15 +1394,17 @@
                 .map((r, rowIdx) => {
                   const edCls = ro ? "" : " editable-cell";
                   const ex = (r.extra && typeof r.extra === "object") ? r.extra : {};
-                  const baseTds = ISSUE_VISA_BASE_COLS.map((col) => {
+                  const baseTds = visibleBaseCols.map((col, cIdx) => {
                     const val = getIvCellValue(r, col);
+                    const fmtStyle = buildCellFormatStyleAttr(sec, r.id, col.key);
+                    const colMetaAttrs = `data-col-idx="${cIdx}" data-col-key="${escapeHtml(col.key)}" data-row-idx="${rowIdx}" data-rec-id="${r.id}"`;
                     if (col.kind === "payment") {
                       const pCls = ivPaymentCellClass(val);
                       const opts = ISSUE_VISA_PAYMENT_OPTIONS.includes(String(val || ""))
                         ? ISSUE_VISA_PAYMENT_OPTIONS
                         : [String(val), ...ISSUE_VISA_PAYMENT_OPTIONS];
                       return `
-                        <td class="${pCls} center">
+                        <td class="${pCls} center" ${colMetaAttrs}${fmtStyle}>
                           ${
                             ro
                               ? escapeHtml(String(val || ""))
@@ -1216,7 +1418,7 @@
                     if (col.kind === "tick") {
                       const isDone = val === true || val === "1" || val === "✓" || String(val).toLowerCase() === "yes";
                       return `
-                        <td class="center">
+                        <td class="center" ${colMetaAttrs}${fmtStyle}>
                           <button type="button" class="iv-wakalah-tick ${isDone ? "" : "empty"}" ${ro ? "disabled" : `data-iv-toggle="${r.id}" data-iv-col="${col.key}"`} title="Toggle Wakalah Accomplished">${isDone ? "✓" : "○"}</button>
                         </td>
                       `;
@@ -1224,7 +1426,7 @@
                     if (col.kind === "check") {
                       const isChecked = val === true || val === "1" || val === "✓" || String(val).toLowerCase() === "yes";
                       return `
-                        <td class="center">
+                        <td class="center" ${colMetaAttrs}${fmtStyle}>
                           <button type="button" class="iv-check-btn ${isChecked ? "checked" : ""}" ${ro ? "disabled" : `data-iv-toggle="${r.id}" data-iv-col="${col.key}"`} title="Toggle Visa Issuing Authority">${isChecked ? "✓" : ""}</button>
                         </td>
                       `;
@@ -1232,30 +1434,33 @@
                     if (col.kind === "money") {
                       const numVal = Number(val) || 0;
                       const formatted = numVal ? `${cur} ${numVal.toLocaleString("en-US", { minimumFractionDigits: 1, maximumFractionDigits: 2 })}` : "";
-                      return `<td class="num cell-strong${edCls}" ${ro ? "" : `data-inline-edit="${r.id}" data-field="cost" data-kind="number"`}>${escapeHtml(formatted)}</td>`;
+                      return `<td class="num cell-strong${edCls}" ${colMetaAttrs} ${ro ? "" : `data-inline-edit="${r.id}" data-field="cost" data-kind="number"`}${fmtStyle}>${escapeHtml(formatted)}</td>`;
                     }
                     const extraCls = col.cellCls && String(val || "").trim() ? ` ${col.cellCls}` : "";
                     const alignCls = col.align === "center" ? " center" : col.align === "right" ? " num" : "";
                     const dataAttr = col.storage === "core"
                       ? `data-field="${col.key}"`
                       : `data-extra-col="${col.key}"`;
-                    return `<td class="${(extraCls + alignCls + edCls).trim()}" ${ro ? "" : `data-inline-edit="${r.id}" ${dataAttr} data-kind="${col.kind}"`}>${escapeHtml(String(val || ""))}</td>`;
+                    return `<td class="${(extraCls + alignCls + edCls).trim()}" ${colMetaAttrs} ${ro ? "" : `data-inline-edit="${r.id}" ${dataAttr} data-kind="${col.kind}"`}${fmtStyle}>${escapeHtml(String(val || ""))}</td>`;
                   }).join("");
 
                   const extraTds = extraCols
-                    .map((col) => {
+                    .map((col, eIdx) => {
+                      const cIdx = visibleBaseCols.length + eIdx;
+                      const colKey = "extra:" + col.id;
                       const rawVal = ex[col.id];
                       const isNum = col.type === "number";
                       const displayVal = rawVal != null && rawVal !== ""
                         ? (isNum ? Number(rawVal).toLocaleString("en-US", { maximumFractionDigits: 2 }) : escapeHtml(String(rawVal)))
                         : "";
-                      return `<td class="extra-col-td${isNum ? " num" : " center"}${edCls}" ${ro ? "" : `data-inline-edit="${r.id}" data-extra-col="${escapeHtml(col.id)}" data-kind="${escapeHtml(col.type || "text")}"`}>${displayVal}</td>`;
+                      const fmtStyle = buildCellFormatStyleAttr(sec, r.id, colKey);
+                      return `<td class="extra-col-td${isNum ? " num" : " center"}${edCls}" data-col-idx="${cIdx}" data-col-key="${escapeHtml(colKey)}" data-row-idx="${rowIdx}" data-rec-id="${r.id}" ${ro ? "" : `data-inline-edit="${r.id}" data-extra-col="${escapeHtml(col.id)}" data-kind="${escapeHtml(col.type || "text")}"`}${fmtStyle}>${displayVal}</td>`;
                     })
                     .join("");
 
                   return `
-                    <tr>
-                      <td class="excel-row-num">${rowIdx + 1}</td>
+                    <tr data-row-id="${r.id}" data-row-idx="${rowIdx}">
+                      <td class="excel-row-num${ro ? "" : " row-selectable"}" data-select-row="${r.id}" data-row-idx="${rowIdx}" title="${ro ? "" : "Click or Shift-Click to select row(s)"}">${rowIdx + 1}</td>
                       ${baseTds}
                       ${extraTds}
                       <td class="center">
@@ -1273,14 +1478,14 @@
               ${
                 ro
                   ? (filtered.length === 0
-                      ? `<tr><td colspan="${totalHeaderCols + 1}" class="center cell-muted" style="padding:24px;">No visa rows yet.</td></tr>`
+                      ? `<tr><td colspan="${totalDataCols + 2}" class="center cell-muted" style="padding:24px;">No visa rows yet.</td></tr>`
                       : "")
                   : [0, 1, 2]
                       .map((offset) => `
                         <tr class="excel-blank-row" data-quick-add-row="1" title="Click to add a new Issue Visa row">
                           <td class="excel-row-num">${filtered.length + offset + 1}</td>
-                          <td>${offset === 0 ? "+ Click to add new row..." : ""}</td>
-                          ${Array.from({ length: totalDataCols - 1 }, () => `<td></td>`).join("")}
+                          ${totalDataCols > 0 ? `<td>${offset === 0 ? "+ Click to add new row..." : ""}</td>` : ""}
+                          ${Array.from({ length: Math.max(0, totalDataCols - 1) }, () => `<td></td>`).join("")}
                           <td></td>
                           <td></td>
                         </tr>
@@ -1291,19 +1496,15 @@
             <tfoot>
               <tr>
                 <td class="center excel-foot-sticky">Σ</td>
-                <td colspan="3">Total: ${shownStats.count} Rows</td>
-                <td colspan="6"></td>
-                <td colspan="4"></td>
-                <td colspan="3" class="num">Total Wakalah:</td>
-                <td class="num">${fmtMoney(shownStats.cost)}</td>
-                <td colspan="4"></td>
-                ${extraCols
-                  .map((col) => {
-                    if (col.type !== "number") return `<td></td>`;
-                    const sum = filtered.reduce((acc, r) => acc + (Number(r.extra && r.extra[col.id]) || 0), 0);
+                ${visibleAllCols.map((vc, idx) => {
+                  if (idx === 0) return `<td>Total: ${shownStats.count} Rows</td>`;
+                  if (!vc.isExtra && vc.colKey === "cost") return `<td class="num">${fmtMoney(shownStats.cost)}</td>`;
+                  if (vc.isExtra && vc.meta.type === "number") {
+                    const sum = filtered.reduce((acc, r) => acc + (Number(r.extra && r.extra[vc.extraId]) || 0), 0);
                     return `<td class="num">${sum.toLocaleString("en-US", { maximumFractionDigits: 2 })}</td>`;
-                  })
-                  .join("")}
+                  }
+                  return `<td></td>`;
+                }).join("")}
                 <td colspan="${ro ? 1 : 2}" class="num">
                   <button class="open-sheet-btn" data-jump="home">← Home</button>
                 </td>
@@ -1336,8 +1537,12 @@
     if (isIssueVisaSheet(sec)) {
       return renderIssueVisaExcelHTML(sec);
     }
+    resetExcelSelectionForSection(sec.key);
     const extraCols = getExtraCols(sec);
-    const totalDataCols = BUILTIN_DATA_COLS + extraCols.length;
+    const hidden = new Set(getHiddenCols(sec));
+    const visibleBaseCols = STANDARD_BASE_COLS.filter((c) => !hidden.has(c.key));
+    const visibleAllCols = getVisibleSheetCols(sec);
+    const totalDataCols = visibleAllCols.length;
     const sectionAll = getYearRecords().filter((r) => r.section === sec.key);
     const fullStats = calcStats(sectionAll);
     const cur = state.config.currency || "SAR";
@@ -1367,11 +1572,10 @@
     const sortArrow = (field) =>
       state.sortField === field ? (state.sortDir === "asc" ? " ▲" : " ▼") : "";
 
-    const totalHeaderCols = totalDataCols + 1; // +1 for Actions
-    const letterCells = [];
-    for (let i = 0; i < totalHeaderCols; i++) {
-      letterCells.push(`<th>${colIndexToLetter(i)}</th>`);
-    }
+    const letterCells = visibleAllCols.map((vc, i) =>
+      `<th class="excel-col-letter" data-col-idx="${i}" data-col-key="${escapeHtml(vc.colKey)}" title="Click or drag across letters to select multiple columns">${colIndexToLetter(i)}</th>`
+    );
+    letterCells.push(`<th>${colIndexToLetter(totalDataCols)}</th>`);
 
     const builtinRenameBtn = (prop, currentLbl) =>
       ro ? "" : `<span class="col-th-tools"><button type="button" class="col-mini-btn" data-rename-builtin="${prop}" data-cur-label="${escapeHtml(currentLbl)}" title="Rename column">✎</button></span>`;
@@ -1403,9 +1607,9 @@
         <div class="card-header">
           <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
             <h2 class="card-title">${escapeHtml(sec.trackerTitle || (sec.label + " Tracker"))}</h2>
-            <span class="col-count-badge">${totalDataCols} Columns (${colIndexToLetter(0)}–${colIndexToLetter(totalDataCols - 1)})</span>
+            <span class="col-count-badge">${totalDataCols} Columns${totalDataCols ? ` (${colIndexToLetter(0)}–${colIndexToLetter(totalDataCols - 1)})` : ""}</span>
           </div>
-          <span class="card-hint">${ro ? "👁 Read-Only Mode — You can view, search, filter, copy & export" : "💡 Click any cell to edit • Tab moves to next column • Click ✎ on headers to rename!"}</span>
+          <span class="card-hint">${ro ? "👁 Read-Only Mode — You can view, search, filter, copy & export" : "💡 Drag or Shift-Click column letters (A, B, C...) to multi-select & delete • Use Excel bar to format any cell or column!"}</span>
         </div>
 
         <div class="tracker-toolbar">
@@ -1433,31 +1637,33 @@
           </div>
         </div>
 
+        ${renderExcelRibbonAndFormulaHTML(sec, ro)}
+
         <div class="table-scroll" id="excelTableScroll">
-          <table class="excel-table">
+          <table class="excel-table" id="activeExcelTable"${buildTableFontStyleAttr(sec)}>
             <thead>
               <tr class="excel-col-letters">
-                <th class="excel-corner">#</th>
+                <th class="excel-corner" id="excelCornerClear" title="Click to clear selection">#</th>
                 ${letterCells.join("")}
                 ${ro ? "" : `<th class="excel-add-col-th" id="headerQuickAddCol" title="Add a new column">+</th>`}
               </tr>
               <tr>
                 <th class="row-num-col">#</th>
-                <th class="sortable" data-sort="date">Date${sortArrow("date")}</th>
-                <th class="sortable" data-sort="name"><span class="col-th-inner"><span>${escapeHtml(sec.nameLabel || "Name")}${sortArrow("name")}</span>${builtinRenameBtn("nameLabel", sec.nameLabel || "Name")}</span></th>
-                <th><span class="col-th-inner"><span>${escapeHtml(sec.docLabel || "ID / Ref")}</span>${builtinRenameBtn("docLabel", sec.docLabel || "ID / Ref")}</span></th>
-                <th class="sortable" data-sort="type"><span class="col-th-inner"><span>${escapeHtml(sec.typeLabel || "Category")}${sortArrow("type")}</span>${builtinRenameBtn("typeLabel", sec.typeLabel || "Category")}</span></th>
-                <th class="center sortable" data-sort="status">Status${sortArrow("status")}</th>
-                <th class="num sortable" data-sort="cost"><span class="col-th-inner"><span>${escapeHtml(sec.costLabel || "Total")}${sortArrow("cost")}</span>${builtinRenameBtn("costLabel", sec.costLabel || "Total")}</span></th>
-                <th class="num sortable" data-sort="paid">Paid${sortArrow("paid")}</th>
-                <th class="num sortable" data-sort="due">Due${sortArrow("due")}</th>
-                <th><span class="col-th-inner"><span>${escapeHtml(sec.notesLabel || "Notes")}</span>${builtinRenameBtn("notesLabel", sec.notesLabel || "Notes")}</span></th>
+                ${visibleBaseCols.map((c, idx) => {
+                  const lbl = c.labelProp ? (sec[c.labelProp] || c.defaultLabel) : c.defaultLabel;
+                  const alignCls = c.align === "center" ? " center" : c.align === "right" ? " num" : "";
+                  const sortCls = c.sortable ? " sortable" : "";
+                  const sortAttr = c.sortable ? ` data-sort="${c.key}"` : "";
+                  const renameHtml = c.labelProp ? builtinRenameBtn(c.labelProp, lbl) : "";
+                  return `<th class="${(alignCls + sortCls).trim()}" data-col-idx="${idx}" data-col-key="${c.key}"${sortAttr}><span class="col-th-inner"><span>${escapeHtml(lbl)}${c.sortable ? sortArrow(c.key) : ""}</span>${renameHtml}</span></th>`;
+                }).join("")}
                 ${extraCols
-                  .map((col) => {
+                  .map((col, eIdx) => {
+                    const idx = visibleBaseCols.length + eIdx;
                     const sortKey = "extra:" + col.id;
                     const isNum = col.type === "number";
                     return `
-                      <th class="extra-col-th sortable${isNum ? " num" : ""}" data-sort="${escapeHtml(sortKey)}">
+                      <th class="extra-col-th sortable${isNum ? " num" : ""}" data-col-idx="${idx}" data-col-key="extra:${escapeHtml(col.id)}" data-sort="${escapeHtml(sortKey)}">
                         <span class="col-th-inner">
                           <span>${escapeHtml(col.label)}${sortArrow(sortKey)}</span>
                           ${
@@ -1485,38 +1691,65 @@
                   const statusOpts = sec.statuses.includes(r.status) ? sec.statuses : [r.status, ...sec.statuses];
                   const edCls = ro ? "" : " editable-cell";
                   const extraMap = (r.extra && typeof r.extra === "object") ? r.extra : {};
+                  const baseTds = visibleBaseCols.map((c, cIdx) => {
+                    const fmtStyle = buildCellFormatStyleAttr(sec, r.id, c.key);
+                    const colMetaAttrs = `data-col-idx="${cIdx}" data-col-key="${c.key}" data-row-idx="${rowIdx}" data-rec-id="${r.id}"`;
+                    if (c.key === "date") {
+                      return `<td class="cell-muted${edCls}" ${colMetaAttrs} ${ro ? "" : `data-inline-edit="${r.id}" data-field="date" data-kind="date"`}${fmtStyle}>${escapeHtml(r.date || "")}</td>`;
+                    }
+                    if (c.key === "name") {
+                      return `<td class="cell-strong${edCls}" ${colMetaAttrs} ${ro ? "" : `data-inline-edit="${r.id}" data-field="name" data-kind="text"`}${fmtStyle}>${escapeHtml(r.name)}</td>`;
+                    }
+                    if (c.key === "docNo") {
+                      return `<td class="cell-muted${edCls}" ${colMetaAttrs} ${ro ? "" : `data-inline-edit="${r.id}" data-field="docNo" data-kind="text"`}${fmtStyle}>${escapeHtml(r.docNo || "")}</td>`;
+                    }
+                    if (c.key === "type") {
+                      return `<td class="${edCls.trim()}" ${colMetaAttrs} ${ro ? "" : `data-inline-edit="${r.id}" data-field="type" data-kind="type"`}${fmtStyle}>${escapeHtml(r.type || "")}</td>`;
+                    }
+                    if (c.key === "status") {
+                      return `
+                        <td class="center" ${colMetaAttrs}${fmtStyle}>
+                          ${
+                            ro
+                              ? `<span class="status-pill ${stClass}">${escapeHtml(r.status || "")}</span>`
+                              : `<select class="status-select ${stClass}" data-inline-status="${r.id}" aria-label="Change status">
+                                  ${statusOpts
+                                    .map((st) => `<option value="${escapeHtml(st)}" ${r.status === st ? "selected" : ""}>${escapeHtml(st)}</option>`)
+                                    .join("")}
+                                 </select>`
+                          }
+                        </td>
+                      `;
+                    }
+                    if (c.key === "cost") {
+                      return `<td class="num cell-strong${edCls}" ${colMetaAttrs} ${ro ? "" : `data-inline-edit="${r.id}" data-field="cost" data-kind="number"`}${fmtStyle}>${fmtMoney(r.cost)}</td>`;
+                    }
+                    if (c.key === "paid") {
+                      return `<td class="num cell-green${edCls}" ${colMetaAttrs} ${ro ? "" : `data-inline-edit="${r.id}" data-field="paid" data-kind="number"`}${fmtStyle}>${fmtMoney(r.paid)}</td>`;
+                    }
+                    if (c.key === "due") {
+                      return `<td class="num ${due > 0 ? "cell-red" : "cell-zero"}" ${colMetaAttrs}${fmtStyle}>${fmtMoney(due)}</td>`;
+                    }
+                    return `<td class="cell-muted${edCls}" ${colMetaAttrs} ${ro ? "" : `data-inline-edit="${r.id}" data-field="notes" data-kind="text"`}${fmtStyle}>${escapeHtml(r.notes || "")}</td>`;
+                  }).join("");
+
                   const extraTds = extraCols
-                    .map((col) => {
+                    .map((col, eIdx) => {
+                      const cIdx = visibleBaseCols.length + eIdx;
+                      const colKey = "extra:" + col.id;
                       const rawVal = extraMap[col.id];
                       const isNum = col.type === "number";
                       const displayVal = rawVal != null && rawVal !== ""
                         ? (isNum ? Number(rawVal).toLocaleString("en-US", { maximumFractionDigits: 2 }) : escapeHtml(String(rawVal)))
                         : "";
-                      return `<td class="extra-col-td${isNum ? " num" : ""}${edCls}" ${ro ? "" : `data-inline-edit="${r.id}" data-extra-col="${escapeHtml(col.id)}" data-kind="${escapeHtml(col.type || "text")}"`}>${displayVal}</td>`;
+                      const fmtStyle = buildCellFormatStyleAttr(sec, r.id, colKey);
+                      return `<td class="extra-col-td${isNum ? " num" : ""}${edCls}" data-col-idx="${cIdx}" data-col-key="${escapeHtml(colKey)}" data-row-idx="${rowIdx}" data-rec-id="${r.id}" ${ro ? "" : `data-inline-edit="${r.id}" data-extra-col="${escapeHtml(col.id)}" data-kind="${escapeHtml(col.type || "text")}"`}${fmtStyle}>${displayVal}</td>`;
                     })
                     .join("");
                   return `
-                    <tr>
-                      <td class="excel-row-num">${rowIdx + 1}</td>
-                      <td class="cell-muted${edCls}" ${ro ? "" : `data-inline-edit="${r.id}" data-field="date" data-kind="date"`}>${escapeHtml(r.date || "")}</td>
-                      <td class="cell-strong${edCls}" ${ro ? "" : `data-inline-edit="${r.id}" data-field="name" data-kind="text"`}>${escapeHtml(r.name)}</td>
-                      <td class="cell-muted${edCls}" ${ro ? "" : `data-inline-edit="${r.id}" data-field="docNo" data-kind="text"`}>${escapeHtml(r.docNo || "")}</td>
-                      <td class="${edCls.trim()}" ${ro ? "" : `data-inline-edit="${r.id}" data-field="type" data-kind="type"`}>${escapeHtml(r.type || "")}</td>
-                      <td class="center">
-                        ${
-                          ro
-                            ? `<span class="status-pill ${stClass}">${escapeHtml(r.status || "")}</span>`
-                            : `<select class="status-select ${stClass}" data-inline-status="${r.id}" aria-label="Change status">
-                                ${statusOpts
-                                  .map((st) => `<option value="${escapeHtml(st)}" ${r.status === st ? "selected" : ""}>${escapeHtml(st)}</option>`)
-                                  .join("")}
-                               </select>`
-                        }
-                      </td>
-                      <td class="num cell-strong${edCls}" ${ro ? "" : `data-inline-edit="${r.id}" data-field="cost" data-kind="number"`}>${fmtMoney(r.cost)}</td>
-                      <td class="num cell-green${edCls}" ${ro ? "" : `data-inline-edit="${r.id}" data-field="paid" data-kind="number"`}>${fmtMoney(r.paid)}</td>
-                      <td class="num ${due > 0 ? "cell-red" : "cell-zero"}">${fmtMoney(due)}</td>
-                      <td class="cell-muted${edCls}" ${ro ? "" : `data-inline-edit="${r.id}" data-field="notes" data-kind="text"`}>${escapeHtml(r.notes || "")}</td>
+                    <tr data-row-id="${r.id}" data-row-idx="${rowIdx}">
+                      <td class="excel-row-num${ro ? "" : " row-selectable"}" data-select-row="${r.id}" data-row-idx="${rowIdx}" title="${ro ? "" : "Click or Shift-Click to select row(s)"}">${rowIdx + 1}</td>
+                      ${baseTds}
                       ${extraTds}
                       <td class="center">
                         <div class="row-actions">
@@ -1534,22 +1767,14 @@
               ${
                 ro
                   ? (filtered.length === 0
-                      ? `<tr><td colspan="${totalHeaderCols + 1}" class="center cell-muted" style="padding:24px;">No records found in ${escapeHtml(sec.label)}.</td></tr>`
+                      ? `<tr><td colspan="${totalDataCols + 2}" class="center cell-muted" style="padding:24px;">No records found in ${escapeHtml(sec.label)}.</td></tr>`
                       : "")
                   : [0, 1, 2]
                       .map((offset) => `
                         <tr class="excel-blank-row" data-quick-add-row="1" title="Click to add a new row directly into the sheet">
                           <td class="excel-row-num">${filtered.length + offset + 1}</td>
-                          <td></td>
-                          <td>${offset === 0 ? "+ Click to add new row..." : ""}</td>
-                          <td></td>
-                          <td></td>
-                          <td></td>
-                          <td></td>
-                          <td></td>
-                          <td></td>
-                          <td></td>
-                          ${extraCols.map(() => `<td></td>`).join("")}
+                          ${totalDataCols > 0 ? `<td>${offset === 0 ? "+ Click to add new row..." : ""}</td>` : ""}
+                          ${Array.from({ length: Math.max(0, totalDataCols - 1) }, () => `<td></td>`).join("")}
                           <td></td>
                           <td></td>
                         </tr>
@@ -1560,22 +1785,17 @@
             <tfoot>
               <tr>
                 <td class="center excel-foot-sticky">Σ</td>
-                <td>Total</td>
-                <td>${shownStats.count} Rows</td>
-                <td></td>
-                <td></td>
-                <td></td>
-                <td class="num">${fmtMoney(shownStats.cost)}</td>
-                <td class="num cell-green">${fmtMoney(shownStats.paid)}</td>
-                <td class="num ${shownStats.due > 0 ? "cell-red" : "cell-zero"}">${fmtMoney(shownStats.due)}</td>
-                <td></td>
-                ${extraCols
-                  .map((col) => {
-                    if (col.type !== "number") return `<td></td>`;
-                    const sum = filtered.reduce((acc, r) => acc + (Number(r.extra && r.extra[col.id]) || 0), 0);
+                ${visibleAllCols.map((vc, idx) => {
+                  if (!vc.isExtra && vc.colKey === "cost") return `<td class="num">${fmtMoney(shownStats.cost)}</td>`;
+                  if (!vc.isExtra && vc.colKey === "paid") return `<td class="num cell-green">${fmtMoney(shownStats.paid)}</td>`;
+                  if (!vc.isExtra && vc.colKey === "due") return `<td class="num ${shownStats.due > 0 ? "cell-red" : "cell-zero"}">${fmtMoney(shownStats.due)}</td>`;
+                  if (idx === 0) return `<td>Total (${shownStats.count})</td>`;
+                  if (vc.isExtra && vc.meta.type === "number") {
+                    const sum = filtered.reduce((acc, r) => acc + (Number(r.extra && r.extra[vc.extraId]) || 0), 0);
                     return `<td class="num">${sum.toLocaleString("en-US", { maximumFractionDigits: 2 })}</td>`;
-                  })
-                  .join("")}
+                  }
+                  return `<td></td>`;
+                }).join("")}
                 <td colspan="${ro ? 1 : 2}" class="num">
                   <button class="open-sheet-btn" data-jump="home">← Home</button>
                 </td>
@@ -1992,7 +2212,544 @@
   if (cancelAddColBtn) cancelAddColBtn.addEventListener("click", closeAddColModal);
   if (addColModal) addColModal.addEventListener("click", (e) => { if (e.target === addColModal) closeAddColModal(); });
 
+  function getRecordCellRawValue(rec, colKey, sec) {
+    if (!rec || !colKey) return "";
+    if (colKey.startsWith("extra:")) {
+      const id = colKey.slice(6);
+      return (rec.extra && rec.extra[id] != null) ? String(rec.extra[id]) : "";
+    }
+    if (isIssueVisaSheet(sec)) {
+      const ivCol = ISSUE_VISA_BASE_COLS.find((c) => c.key === colKey);
+      if (ivCol) return String(getIvCellValue(rec, ivCol) ?? "");
+    }
+    if (colKey === "due") {
+      return String(Math.max(0, (Number(rec.cost) || 0) - (Number(rec.paid) || 0)));
+    }
+    return rec[colKey] != null ? String(rec[colKey]) : "";
+  }
+
+  function setRecordCellRawValue(rec, colKey, newRaw, sec) {
+    if (!rec || !colKey || colKey === "due") return false;
+    if (colKey.startsWith("extra:")) {
+      const id = colKey.slice(6);
+      if (!rec.extra || typeof rec.extra !== "object") rec.extra = {};
+      const colObj = getExtraCols(sec).find((c) => c.id === id);
+      const isNum = colObj && colObj.type === "number";
+      const val = String(newRaw).trim();
+      if (!val) delete rec.extra[id];
+      else rec.extra[id] = isNum ? (Number(val) || 0) : val;
+      return true;
+    }
+    if (isIssueVisaSheet(sec)) {
+      const ivCol = ISSUE_VISA_BASE_COLS.find((c) => c.key === colKey);
+      if (ivCol && ivCol.storage === "extra") {
+        if (!rec.extra || typeof rec.extra !== "object") rec.extra = {};
+        const val = String(newRaw).trim();
+        if (!val) delete rec.extra[colKey];
+        else rec.extra[colKey] = val;
+        return true;
+      }
+    }
+    if (colKey === "cost" || colKey === "paid") {
+      rec[colKey] = Math.max(0, Number(newRaw) || 0);
+      return true;
+    }
+    const trimmed = String(newRaw || "").trim();
+    if (colKey === "name" && !trimmed) return false;
+    rec[colKey] = trimmed;
+    return true;
+  }
+
+  function refreshExcelSelectionUI(sec) {
+    const tbl = document.getElementById("activeExcelTable");
+    if (!tbl || !sec) return;
+    const visCols = getVisibleSheetCols(sec);
+    const selectedIdxSet = new Set();
+    visCols.forEach((vc, i) => {
+      if (excelSel.cols.has(vc.colKey)) selectedIdxSet.add(i);
+    });
+
+    // Update column letter highlights
+    tbl.querySelectorAll("th.excel-col-letter").forEach((th) => {
+      const idx = Number(th.dataset.colIdx);
+      th.classList.toggle("col-selected", selectedIdxSet.has(idx));
+    });
+
+    // Update column cells & headers with green range highlight + left/right borders
+    tbl.querySelectorAll("th[data-col-idx]:not(.excel-col-letter), td[data-col-idx]").forEach((cell) => {
+      const idx = Number(cell.dataset.colIdx);
+      const isSel = selectedIdxSet.has(idx);
+      cell.classList.toggle("col-cell-selected", isSel);
+      cell.classList.toggle("col-sel-left", isSel && !selectedIdxSet.has(idx - 1));
+      cell.classList.toggle("col-sel-right", isSel && !selectedIdxSet.has(idx + 1));
+    });
+
+    // Update row selection highlights
+    tbl.querySelectorAll("tbody tr[data-row-id]").forEach((tr) => {
+      tr.classList.toggle("row-selected", excelSel.rows.has(tr.dataset.rowId));
+    });
+
+    // Update active cell outline
+    tbl.querySelectorAll("td.excel-cell-active").forEach((td) => td.classList.remove("excel-cell-active"));
+    if (excelSel.activeCell) {
+      const activeTd = tbl.querySelector(
+        `td[data-rec-id="${CSS.escape(excelSel.activeCell.recId)}"][data-col-key="${CSS.escape(excelSel.activeCell.colKey)}"]`
+      );
+      if (activeTd) activeTd.classList.add("excel-cell-active");
+    }
+
+    // Update Ribbon Buttons & Formula Bar
+    const delColsBtn = document.getElementById("ribbonDelColsBtn");
+    const delRowsBtn = document.getElementById("ribbonDelRowsBtn");
+    const clearBtn = document.getElementById("ribbonClearCellsBtn");
+    const nameBox = document.getElementById("excelNameBox");
+    const fxInput = document.getElementById("excelFormulaInput");
+
+    const colCount = selectedIdxSet.size;
+    const rowCount = excelSel.rows.size;
+
+    if (delColsBtn) {
+      delColsBtn.disabled = colCount === 0;
+      delColsBtn.classList.toggle("danger-ready", colCount > 0);
+      delColsBtn.textContent = colCount > 0 ? `🗑 Delete Cols (${colCount})` : "🗑 Delete Cols";
+    }
+    if (delRowsBtn) {
+      delRowsBtn.disabled = rowCount === 0;
+      delRowsBtn.classList.toggle("danger-ready", rowCount > 0);
+      delRowsBtn.textContent = rowCount > 0 ? `🗑 Delete Rows (${rowCount})` : "🗑 Delete Rows";
+    }
+    if (clearBtn) {
+      clearBtn.disabled = colCount === 0 && rowCount === 0 && !excelSel.activeCell;
+    }
+
+    if (nameBox && fxInput) {
+      if (colCount > 0) {
+        const sortedIdx = Array.from(selectedIdxSet).sort((a, b) => a - b);
+        const firstL = colIndexToLetter(sortedIdx[0]);
+        const lastL = colIndexToLetter(sortedIdx[sortedIdx.length - 1]);
+        nameBox.textContent = colCount === 1 ? `${firstL}:${firstL}` : `${firstL}:${lastL}`;
+        if (document.activeElement !== fxInput) {
+          fxInput.value = "";
+          fxInput.placeholder = `${colCount} column${colCount > 1 ? "s" : ""} selected (${sortedIdx.map((i) => colIndexToLetter(i)).join(", ")}) — click 🗑 Delete Cols or use format buttons above`;
+        }
+      } else if (rowCount > 0) {
+        nameBox.textContent = `${rowCount} Row${rowCount > 1 ? "s" : ""}`;
+        if (document.activeElement !== fxInput) {
+          fxInput.value = "";
+          fxInput.placeholder = `${rowCount} row${rowCount > 1 ? "s" : ""} selected — click 🗑 Delete Rows or ⌫ Clear`;
+        }
+      } else if (excelSel.activeCell) {
+        nameBox.textContent = excelSel.activeCell.addr || "Cell";
+        const rec = state.records.find((r) => r.id === excelSel.activeCell.recId);
+        if (document.activeElement !== fxInput) {
+          fxInput.value = rec ? getRecordCellRawValue(rec, excelSel.activeCell.colKey, sec) : "";
+          fxInput.placeholder = "Edit cell value and press Enter...";
+        }
+      } else {
+        nameBox.textContent = "—";
+        if (document.activeElement !== fxInput) {
+          fxInput.value = "";
+          fxInput.placeholder = "Click any cell to edit here, or click & drag column letters (A, B, C...) to select multiple columns...";
+        }
+      }
+    }
+  }
+
+  function applyExcelFormatChange(sec, patchFn) {
+    if (isViewerMode() || !sec) return;
+    const st = getSheetStyle(sec);
+    const hasCols = excelSel.cols.size > 0;
+    const hasCell = Boolean(excelSel.activeCell);
+
+    if (!hasCols && !hasCell) {
+      showToast("Select a column (click letter A, B, C...) or a cell first!");
+      return;
+    }
+
+    if (hasCols) {
+      excelSel.cols.forEach((colKey) => {
+        const prev = st.colStyles[colKey] || {};
+        st.colStyles[colKey] = patchFn({ ...prev });
+      });
+    } else if (hasCell) {
+      const ck = `${excelSel.activeCell.recId}::${excelSel.activeCell.colKey}`;
+      const prev = st.cellStyles[ck] || {};
+      st.cellStyles[ck] = patchFn({ ...prev });
+    }
+
+    saveJSON(STORAGE_KEY_SECTIONS, state.sections);
+    syncWorkspaceToCloud();
+    renderPreservingTableScroll(null);
+  }
+
+  function deleteSelectedExcelColumns(sec) {
+    if (isViewerMode() || !sec || excelSel.cols.size === 0) return;
+    const visCols = getVisibleSheetCols(sec);
+    const targets = visCols
+      .map((vc, idx) => ({ ...vc, idx, letter: colIndexToLetter(idx) }))
+      .filter((vc) => excelSel.cols.has(vc.colKey));
+    if (!targets.length) return;
+    if (targets.length >= visCols.length) {
+      alert("You must keep at least 1 column in the sheet.");
+      return;
+    }
+
+    const previewNames = targets.slice(0, 6).map((t) => `${t.letter} (${t.label})`).join(", ") + (targets.length > 6 ? ` +${targets.length - 6} more` : "");
+    if (!confirm(`Delete ${targets.length} selected column${targets.length > 1 ? "s" : ""}?\n${previewNames}`)) return;
+
+    const removeExtraIds = new Set();
+    if (!Array.isArray(sec.hiddenCols)) sec.hiddenCols = [];
+    const st = getSheetStyle(sec);
+
+    targets.forEach((t) => {
+      if (t.isExtra) {
+        removeExtraIds.add(t.extraId);
+      } else if (!sec.hiddenCols.includes(t.colKey)) {
+        sec.hiddenCols.push(t.colKey);
+      }
+      delete st.colStyles[t.colKey];
+      if (state.sortField === t.colKey) state.sortField = "date";
+    });
+
+    if (removeExtraIds.size > 0) {
+      sec.extraColumns = getExtraCols(sec).filter((c) => !removeExtraIds.has(c.id));
+    }
+
+    excelSel.cols.clear();
+    excelSel.lastColIdx = -1;
+    excelSel.activeCell = null;
+    saveJSON(STORAGE_KEY_SECTIONS, state.sections);
+    syncWorkspaceToCloud();
+    showToast(`Deleted ${targets.length} column${targets.length > 1 ? "s" : ""}`);
+    renderPreservingTableScroll(null);
+  }
+
+  function deleteSelectedExcelRows(sec) {
+    if (isViewerMode() || !sec || excelSel.rows.size === 0) return;
+    const ids = Array.from(excelSel.rows);
+    if (!confirm(`Delete ${ids.length} selected row${ids.length > 1 ? "s" : ""} from ${sec.label}?`)) return;
+    const idSet = new Set(ids);
+    state.records = state.records.filter((r) => !idSet.has(r.id));
+    excelSel.rows.clear();
+    excelSel.lastRowIdx = -1;
+    excelSel.activeCell = null;
+    saveJSON(STORAGE_KEY_RECORDS, state.records);
+    deleteRecordsFromCloud(ids);
+    showToast(`Deleted ${ids.length} row${ids.length > 1 ? "s" : ""}`);
+    renderPreservingTableScroll(null);
+  }
+
+  function clearSelectedExcelValues(sec) {
+    if (isViewerMode() || !sec) return;
+    const secRecords = getYearRecords().filter((r) => r.section === sec.key);
+    const modified = [];
+
+    if (excelSel.cols.size > 0) {
+      if (!confirm(`Clear cell values in ${excelSel.cols.size} selected column(s)?`)) return;
+      secRecords.forEach((r) => {
+        let touched = false;
+        excelSel.cols.forEach((ck) => {
+          if (ck !== "name" && ck !== "due") {
+            if (setRecordCellRawValue(r, ck, "", sec)) touched = true;
+          }
+        });
+        if (touched) modified.push(r);
+      });
+    } else if (excelSel.rows.size > 0) {
+      if (!confirm(`Clear editable values in ${excelSel.rows.size} selected row(s)?`)) return;
+      const visCols = getVisibleSheetCols(sec);
+      secRecords.forEach((r) => {
+        if (!excelSel.rows.has(r.id)) return;
+        visCols.forEach((vc) => {
+          if (vc.colKey !== "name" && vc.colKey !== "due") {
+            setRecordCellRawValue(r, vc.colKey, "", sec);
+          }
+        });
+        modified.push(r);
+      });
+    } else if (excelSel.activeCell) {
+      const rec = state.records.find((r) => r.id === excelSel.activeCell.recId);
+      if (rec && excelSel.activeCell.colKey !== "name" && excelSel.activeCell.colKey !== "due") {
+        setRecordCellRawValue(rec, excelSel.activeCell.colKey, "", sec);
+        modified.push(rec);
+      }
+    }
+
+    if (modified.length) {
+      saveJSON(STORAGE_KEY_RECORDS, state.records);
+      modified.forEach((r) => syncRecordToCloud(r));
+      showToast(`Cleared values in ${modified.length} row${modified.length > 1 ? "s" : ""}`);
+      renderPreservingTableScroll(null);
+    }
+  }
+
+  function bindExcelRibbonAndSelectionEvents(sec) {
+    if (isViewerMode()) return;
+    const tbl = document.getElementById("activeExcelTable");
+    if (!tbl) return;
+    const visCols = getVisibleSheetCols(sec);
+
+    // Column Letter Click / Drag / Shift+Click / Ctrl+Click Multi-Select
+    tbl.querySelectorAll("th.excel-col-letter").forEach((th) => {
+      th.addEventListener("mousedown", (e) => {
+        if (e.button !== 0) return;
+        e.preventDefault();
+        const idx = Number(th.dataset.colIdx);
+        const colKey = th.dataset.colKey;
+        excelSel.rows.clear();
+        excelSel.activeCell = null;
+
+        if (e.shiftKey && excelSel.lastColIdx >= 0) {
+          const lo = Math.min(excelSel.lastColIdx, idx);
+          const hi = Math.max(excelSel.lastColIdx, idx);
+          excelSel.cols.clear();
+          for (let i = lo; i <= hi; i++) {
+            if (visCols[i]) excelSel.cols.add(visCols[i].colKey);
+          }
+        } else if (e.metaKey || e.ctrlKey) {
+          if (excelSel.cols.has(colKey)) excelSel.cols.delete(colKey);
+          else excelSel.cols.add(colKey);
+          excelSel.lastColIdx = idx;
+        } else {
+          excelSel.cols.clear();
+          excelSel.cols.add(colKey);
+          excelSel.lastColIdx = idx;
+          excelSel.draggingCols = true;
+        }
+        refreshExcelSelectionUI(sec);
+      });
+
+      th.addEventListener("mouseenter", () => {
+        if (!excelSel.draggingCols || excelSel.lastColIdx < 0) return;
+        const idx = Number(th.dataset.colIdx);
+        const lo = Math.min(excelSel.lastColIdx, idx);
+        const hi = Math.max(excelSel.lastColIdx, idx);
+        excelSel.cols.clear();
+        for (let i = lo; i <= hi; i++) {
+          if (visCols[i]) excelSel.cols.add(visCols[i].colKey);
+        }
+        refreshExcelSelectionUI(sec);
+      });
+    });
+
+    // Row Number Click / Drag / Shift+Click Multi-Row Select
+    const rowEls = Array.from(tbl.querySelectorAll("tbody tr[data-row-id]"));
+    tbl.querySelectorAll("td.excel-row-num.row-selectable").forEach((td) => {
+      td.addEventListener("mousedown", (e) => {
+        if (e.button !== 0) return;
+        e.preventDefault();
+        const rowId = td.dataset.selectRow;
+        const rIdx = Number(td.dataset.rowIdx);
+        excelSel.cols.clear();
+        excelSel.activeCell = null;
+
+        if (e.shiftKey && excelSel.lastRowIdx >= 0) {
+          const lo = Math.min(excelSel.lastRowIdx, rIdx);
+          const hi = Math.max(excelSel.lastRowIdx, rIdx);
+          excelSel.rows.clear();
+          for (let i = lo; i <= hi; i++) {
+            if (rowEls[i]) excelSel.rows.add(rowEls[i].dataset.rowId);
+          }
+        } else if (e.metaKey || e.ctrlKey) {
+          if (excelSel.rows.has(rowId)) excelSel.rows.delete(rowId);
+          else excelSel.rows.add(rowId);
+          excelSel.lastRowIdx = rIdx;
+        } else {
+          excelSel.rows.clear();
+          excelSel.rows.add(rowId);
+          excelSel.lastRowIdx = rIdx;
+          excelSel.draggingRows = true;
+        }
+        refreshExcelSelectionUI(sec);
+      });
+
+      td.addEventListener("mouseenter", () => {
+        if (!excelSel.draggingRows || excelSel.lastRowIdx < 0) return;
+        const rIdx = Number(td.dataset.rowIdx);
+        const lo = Math.min(excelSel.lastRowIdx, rIdx);
+        const hi = Math.max(excelSel.lastRowIdx, rIdx);
+        excelSel.rows.clear();
+        for (let i = lo; i <= hi; i++) {
+          if (rowEls[i]) excelSel.rows.add(rowEls[i].dataset.rowId);
+        }
+        refreshExcelSelectionUI(sec);
+      });
+    });
+
+    // Track active cell for Formula Bar & cell formatting
+    tbl.querySelectorAll("td[data-rec-id][data-col-key]").forEach((td) => {
+      td.addEventListener("mousedown", () => {
+        const colIdx = Number(td.dataset.colIdx);
+        const rowIdx = Number(td.dataset.rowIdx);
+        excelSel.cols.clear();
+        excelSel.rows.clear();
+        excelSel.activeCell = {
+          recId: td.dataset.recId,
+          colKey: td.dataset.colKey,
+          colIdx,
+          rowIdx,
+          addr: `${colIndexToLetter(colIdx)}${rowIdx + 1}`,
+        };
+        refreshExcelSelectionUI(sec);
+      });
+    });
+
+    // Corner click clears selection
+    const cornerEl = document.getElementById("excelCornerClear");
+    if (cornerEl) {
+      cornerEl.addEventListener("click", () => {
+        excelSel.cols.clear();
+        excelSel.rows.clear();
+        excelSel.activeCell = null;
+        refreshExcelSelectionUI(sec);
+      });
+    }
+
+    // Ribbon Formatting Controls
+    const fontSel = document.getElementById("ribbonFontFamily");
+    if (fontSel) {
+      fontSel.addEventListener("change", (e) => {
+        const st = getSheetStyle(sec);
+        st.fontFamily = e.target.value;
+        saveJSON(STORAGE_KEY_SECTIONS, state.sections);
+        syncWorkspaceToCloud();
+        renderPreservingTableScroll(null);
+      });
+    }
+
+    const sizeSel = document.getElementById("ribbonFontSize");
+    if (sizeSel) {
+      sizeSel.addEventListener("change", (e) => {
+        const st = getSheetStyle(sec);
+        st.fontSize = Number(e.target.value) || 13;
+        saveJSON(STORAGE_KEY_SECTIONS, state.sections);
+        syncWorkspaceToCloud();
+        renderPreservingTableScroll(null);
+      });
+    }
+
+    document.querySelectorAll("[data-fmt-toggle]").forEach((btn) => {
+      btn.addEventListener("mousedown", (e) => e.preventDefault());
+      btn.addEventListener("click", () => {
+        const prop = btn.dataset.fmtToggle;
+        applyExcelFormatChange(sec, (prev) => ({ ...prev, [prop]: !prev[prop] }));
+      });
+    });
+
+    document.querySelectorAll("[data-quick-fill]").forEach((btn) => {
+      btn.addEventListener("mousedown", (e) => e.preventDefault());
+      btn.addEventListener("click", () => {
+        const color = btn.dataset.quickFill;
+        applyExcelFormatChange(sec, (prev) => {
+          const next = { ...prev };
+          if (color) next.bg = color;
+          else delete next.bg;
+          return next;
+        });
+      });
+    });
+
+    const fillPicker = document.getElementById("ribbonFillColor");
+    if (fillPicker) {
+      fillPicker.addEventListener("change", (e) => {
+        const color = e.target.value;
+        applyExcelFormatChange(sec, (prev) => ({ ...prev, bg: color }));
+      });
+    }
+
+    const textPicker = document.getElementById("ribbonTextColor");
+    if (textPicker) {
+      textPicker.addEventListener("change", (e) => {
+        const color = e.target.value;
+        applyExcelFormatChange(sec, (prev) => ({ ...prev, color }));
+      });
+    }
+
+    document.querySelectorAll("[data-fmt-align]").forEach((btn) => {
+      btn.addEventListener("mousedown", (e) => e.preventDefault());
+      btn.addEventListener("click", () => {
+        const align = btn.dataset.fmtAlign;
+        applyExcelFormatChange(sec, (prev) => ({ ...prev, align }));
+      });
+    });
+
+    const ribAddCol = document.getElementById("ribbonAddColBtn");
+    if (ribAddCol) ribAddCol.addEventListener("click", () => openAddColModal(sec.key));
+
+    const ribAddRow = document.getElementById("ribbonAddRowBtn");
+    if (ribAddRow) ribAddRow.addEventListener("click", () => addQuickBlankRow(sec, 1));
+
+    const ribDelCols = document.getElementById("ribbonDelColsBtn");
+    if (ribDelCols) ribDelCols.addEventListener("click", () => deleteSelectedExcelColumns(sec));
+
+    const ribDelRows = document.getElementById("ribbonDelRowsBtn");
+    if (ribDelRows) ribDelRows.addEventListener("click", () => deleteSelectedExcelRows(sec));
+
+    const ribClear = document.getElementById("ribbonClearCellsBtn");
+    if (ribClear) ribClear.addEventListener("click", () => clearSelectedExcelValues(sec));
+
+    const ribRestore = document.getElementById("ribbonRestoreColsBtn");
+    if (ribRestore) {
+      ribRestore.addEventListener("click", () => {
+        sec.hiddenCols = [];
+        saveJSON(STORAGE_KEY_SECTIONS, state.sections);
+        syncWorkspaceToCloud();
+        showToast("Restored all hidden columns");
+        renderPreservingTableScroll(null);
+      });
+    }
+
+    // Formula bar direct edit
+    const fxInput = document.getElementById("excelFormulaInput");
+    if (fxInput) {
+      fxInput.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" && excelSel.activeCell) {
+          e.preventDefault();
+          const rec = state.records.find((r) => r.id === excelSel.activeCell.recId);
+          if (rec && setRecordCellRawValue(rec, excelSel.activeCell.colKey, fxInput.value, sec)) {
+            saveJSON(STORAGE_KEY_RECORDS, state.records);
+            syncRecordToCloud(rec);
+            showToast("Saved");
+            renderPreservingTableScroll(null);
+          }
+        }
+      });
+    }
+
+    refreshExcelSelectionUI(sec);
+  }
+
+  // Stop column/row drag on global mouseup & support Delete key on selected columns/rows
+  window.addEventListener("mouseup", () => {
+    excelSel.draggingCols = false;
+    excelSel.draggingRows = false;
+  });
+
+  document.addEventListener("keydown", (e) => {
+    if (isViewerMode()) return;
+    const tag = (document.activeElement && document.activeElement.tagName) || "";
+    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+    if (state.view === "home") return;
+    const sec = getSection(state.view);
+    if (!sec) return;
+    if (e.key === "Delete" || e.key === "Backspace") {
+      if (excelSel.cols.size > 0) {
+        e.preventDefault();
+        deleteSelectedExcelColumns(sec);
+      } else if (excelSel.rows.size > 0) {
+        e.preventDefault();
+        deleteSelectedExcelRows(sec);
+      }
+    } else if (e.key === "Escape" && (excelSel.cols.size > 0 || excelSel.rows.size > 0 || excelSel.activeCell)) {
+      excelSel.cols.clear();
+      excelSel.rows.clear();
+      excelSel.activeCell = null;
+      refreshExcelSelectionUI(sec);
+    }
+  });
+
   function bindDetailEvents(sec) {
+    bindExcelRibbonAndSelectionEvents(sec);
     const extraCols = getExtraCols(sec);
     const searchInput = document.getElementById("tableSearch");
     if (searchInput) {
@@ -2663,6 +3420,8 @@
       extraColumns: prevSec && Array.isArray(prevSec.extraColumns) ? prevSec.extraColumns : getDefaultExtraColumnsForSection(existingKey || slugify(label)),
       ...(prevSec && prevSec.bannerTitle ? { bannerTitle: prevSec.bannerTitle } : {}),
       ...(prevSec && prevSec.ivLabels ? { ivLabels: prevSec.ivLabels } : {}),
+      ...(prevSec && Array.isArray(prevSec.hiddenCols) ? { hiddenCols: prevSec.hiddenCols } : {}),
+      ...(prevSec && prevSec.sheetStyle ? { sheetStyle: prevSec.sheetStyle } : {}),
     };
 
     if (existingKey) {
@@ -3867,7 +4626,7 @@
   const installAppBtn = document.getElementById("installAppBtn");
 
   if ("serviceWorker" in navigator && window.location.protocol.startsWith("http")) {
-    navigator.serviceWorker.register("./sw.js?v=20").catch(() => {});
+    navigator.serviceWorker.register("./sw.js?v=21").catch(() => {});
   }
 
   window.addEventListener("beforeinstallprompt", (e) => {

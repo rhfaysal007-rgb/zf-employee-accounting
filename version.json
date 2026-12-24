@@ -1,6 +1,6 @@
 {
-  "version": "2.10.0",
+  "version": "2.11.0",
   "releasedAt": "2026-12-24",
-  "title": "Compact Collapsible Tools & Account Box in Sidebar",
-  "notes": "Grouped the account card, Sync/Sign Out, Import, Share/Viewers, Manage Buttons, Install, Export, and Settings into one compact collapsible box at the bottom of the sidebar so you have plenty of space for new navigation buttons."
+  "title": "Full Excel Ribbon, Formula Bar & Multi-Column Select/Delete on All Pages",
+  "notes": "Added Microsoft Excel-style formatting ribbon (Font, Size, Bold, Italic, Underline, Fill Color, Text Color, Alignment), fx Formula Bar, and multi-column/multi-row drag & Shift-click selection with 1-click bulk Delete across every accounting page."
 }
