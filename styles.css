@@ -1717,6 +1717,636 @@ table.excel-table.iv-excel-table td.iv-cell-paid-unpaid {
   font-size: 12px;
 }
 
+/* ==================== AUTHENTIC MICROSOFT EXCEL 365 2-ROW RIBBON, FILE TAB & SHARE DROPDOWN ==================== */
+.excel-rib-tab.excel-file-tab {
+  background: #0a582d;
+  color: #ffffff !important;
+  font-weight: 800;
+  padding: 8px 16px 7px;
+  margin-right: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-bottom: none;
+}
+
+.excel-rib-tab.excel-file-tab:hover {
+  background: #064e27;
+}
+
+.btn-excel-file {
+  background: #107c41;
+  color: #ffffff;
+  border: 1px solid #0d6836;
+  font-weight: 800;
+}
+
+.btn-excel-file:hover {
+  background: #0d6836;
+}
+
+.excel-ribbon-shell {
+  overflow: visible;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.06);
+}
+
+.excel-ribbon-tabs {
+  border-radius: 6px 6px 0 0;
+}
+
+.excel-rib-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  justify-content: center;
+}
+
+.excel-rib-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex-wrap: nowrap;
+}
+
+.excel-rib-split {
+  display: inline-flex;
+  align-items: stretch;
+  gap: 4px;
+}
+
+.excel-rib-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  justify-content: center;
+}
+
+.excel-rib-big-btn {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: 48px;
+  padding: 4px 8px;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: transparent;
+  color: #1e293b;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.12s ease;
+}
+
+.excel-rib-big-btn .big-ico {
+  font-size: 18px;
+  line-height: 1;
+}
+
+.excel-rib-big-btn:hover {
+  background: #e2e8f0;
+  border-color: #cbd5e1;
+}
+
+.excel-rib-btn.excel-rib-sm {
+  height: 24px;
+  min-width: 24px;
+  padding: 0 6px;
+  font-size: 11.5px;
+}
+
+.excel-color-picker-wrap.excel-rib-sm {
+  height: 24px;
+  padding: 0 4px;
+}
+
+.excel-rib-row .excel-ribbon-select {
+  height: 24px;
+  font-size: 11.5px;
+  padding: 0 5px;
+}
+
+.excel-rib-group-label {
+  font-size: 9.5px;
+  font-weight: 700;
+  color: #64748b;
+  letter-spacing: 0.2px;
+  text-transform: none;
+  margin-top: 2px;
+}
+
+/* Excel Top-Right Share Dropdown (Share, Copy Link, Link to This Sheet) */
+.excel-share-menu-wrap {
+  position: relative;
+}
+
+.excel-share-top-btn {
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  background: #ffffff;
+  color: #0d6836;
+  font-size: 11.5px;
+  font-weight: 800;
+  padding: 4px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+
+.excel-share-top-btn:hover {
+  background: #ecfdf5;
+}
+
+.excel-share-dropdown {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  width: 268px;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  box-shadow: 0 14px 32px rgba(15, 23, 42, 0.22);
+  padding: 6px;
+  z-index: 120;
+  color: #0f172a;
+}
+
+.excel-share-dropdown.hidden {
+  display: none;
+}
+
+.excel-share-item {
+  width: 100%;
+  border: none;
+  background: transparent;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+  padding: 8px 10px;
+  border-radius: 7px;
+  cursor: pointer;
+  transition: background 0.12s ease;
+}
+
+.excel-share-item:hover {
+  background: #f0fdf4;
+}
+
+.excel-share-item > span {
+  font-size: 16px;
+  width: 22px;
+  text-align: center;
+}
+
+.excel-share-item strong {
+  display: block;
+  font-size: 12.5px;
+  color: #0f172a;
+}
+
+.excel-share-item small {
+  display: block;
+  font-size: 11px;
+  color: #64748b;
+}
+
+.excel-share-divider {
+  height: 1px;
+  background: #e2e8f0;
+  margin: 5px 6px;
+}
+
+/* ==================== EXCEL FILE BACKSTAGE (AUTHENTIC GREEN LEFT PANE) ==================== */
+.excel-backstage-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 140;
+  background: rgba(15, 23, 42, 0.52);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.excel-backstage-shell {
+  width: min(880px, 96vw);
+  max-height: 88vh;
+  background: #ffffff;
+  border-radius: 14px;
+  overflow: hidden;
+  display: grid;
+  grid-template-columns: 220px 1fr;
+  box-shadow: 0 24px 64px rgba(15, 23, 42, 0.35);
+}
+
+.excel-bs-sidebar {
+  background: linear-gradient(180deg, #107c41 0%, #0a582d 100%);
+  color: #ffffff;
+  padding: 16px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.excel-bs-back {
+  align-self: flex-start;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  background: rgba(255, 255, 255, 0.12);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 800;
+  padding: 5px 12px;
+  border-radius: 999px;
+  cursor: pointer;
+  margin-bottom: 6px;
+}
+
+.excel-bs-back:hover {
+  background: rgba(255, 255, 255, 0.25);
+}
+
+.excel-bs-brand {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.72);
+  padding: 4px 10px 6px;
+}
+
+.excel-bs-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.excel-bs-nav-item {
+  border: none;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.9);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  text-align: left;
+  transition: background 0.12s ease;
+}
+
+.excel-bs-nav-item:hover {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.excel-bs-nav-item.active {
+  background: #ffffff;
+  color: #0d6836;
+  font-weight: 800;
+}
+
+.excel-bs-content {
+  padding: 24px 26px;
+  overflow-y: auto;
+  background: #f8fafc;
+}
+
+.bs-heading {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 800;
+  color: #0f172a;
+}
+
+.bs-sub {
+  margin: 4px 0 18px;
+  font-size: 13px;
+  color: #64748b;
+}
+
+.bs-card-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.bs-info-card {
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  padding: 12px 14px;
+}
+
+.bs-card-title {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #64748b;
+}
+
+.bs-card-val {
+  font-size: 17px;
+  font-weight: 800;
+  color: #0f172a;
+  margin-top: 3px;
+}
+
+.bs-card-meta {
+  font-size: 11.5px;
+  color: #475569;
+  margin-top: 4px;
+}
+
+.bs-action-list {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.bs-action-row {
+  width: 100%;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  padding: 12px 14px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  text-align: left;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+
+.bs-action-row:hover {
+  border-color: #107c41;
+  background: #f0fdf4;
+  transform: translateY(-1px);
+}
+
+.bs-action-row.bs-primary {
+  border-color: #107c41;
+  background: #ecfdf5;
+}
+
+.bs-act-ico {
+  font-size: 22px;
+  width: 30px;
+  text-align: center;
+}
+
+.bs-action-row strong {
+  display: block;
+  font-size: 13.5px;
+  color: #0f172a;
+}
+
+.bs-action-row small {
+  display: block;
+  font-size: 12px;
+  color: #64748b;
+  margin-top: 2px;
+}
+
+.excel-tool-modal-body {
+  padding: 16px 20px 20px;
+  max-height: 70vh;
+  overflow-y: auto;
+}
+
+/* ==================== HEADER-ONLY SELECT ARROW (# ▸) ==================== */
+table.excel-table thead th.row-num-col.header-select-trigger {
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+
+table.excel-table thead th.row-num-col.header-select-trigger:hover {
+  background: #d1fae5 !important;
+  color: #065f46 !important;
+}
+
+table.excel-table thead th.row-num-col.header-selected-btn {
+  background: #107c41 !important;
+  color: #ffffff !important;
+}
+
+.hdr-num-wrap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+}
+
+.header-sel-arrow {
+  font-size: 11px;
+  color: #107c41;
+  font-weight: 900;
+  line-height: 1;
+}
+
+table.excel-table thead th.row-num-col.header-selected-btn .header-sel-arrow {
+  color: #ffffff;
+}
+
+table.excel-table thead tr.header-row-selected th:not(.row-num-col) {
+  outline: 2px solid #107c41 !important;
+  outline-offset: -2px;
+  box-shadow: inset 0 0 0 9999px rgba(16, 124, 65, 0.16) !important;
+}
+
+/* ==================== RICH EXCEL CELLS (CHECKBOX, IMAGE, LINK, SPARKLINE, SLICER, MERGE, THEMES) ==================== */
+.excel-cell-checkbox {
+  width: 22px;
+  height: 22px;
+  border-radius: 5px;
+  border: 1.5px solid #475569;
+  background: #ffffff;
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 900;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.12s ease;
+}
+
+.excel-cell-checkbox:hover:not(:disabled) {
+  border-color: #107c41;
+}
+
+.excel-cell-checkbox.checked {
+  background: #107c41;
+  border-color: #065f46;
+}
+
+.excel-cell-img-wrap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.excel-cell-img {
+  max-height: 44px;
+  max-width: 78px;
+  border-radius: 5px;
+  border: 1px solid #cbd5e1;
+  object-fit: cover;
+  cursor: zoom-in;
+  transition: transform 0.12s ease;
+}
+
+.excel-cell-img:hover {
+  transform: scale(1.08);
+  border-color: #107c41;
+}
+
+.excel-cell-link {
+  color: #0369a1;
+  font-weight: 700;
+  text-decoration: underline;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.excel-cell-link:hover {
+  color: #107c41;
+}
+
+.excel-merged-cell {
+  text-align: center !important;
+  font-weight: 700;
+  background: rgba(16, 124, 65, 0.05) !important;
+}
+
+.excel-slicer-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 7px 10px;
+  background: #f0fdf4;
+  border-left: 1.5px solid #94a3b8;
+  border-right: 1.5px solid #94a3b8;
+  border-bottom: 1px solid #bbf7d0;
+}
+
+.excel-slicer-title {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #065f46;
+  margin-right: 4px;
+}
+
+.excel-slicer-pill {
+  border: 1px solid #86efac;
+  background: #ffffff;
+  color: #065f46;
+  font-size: 11.5px;
+  font-weight: 700;
+  padding: 3px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: all 0.12s ease;
+}
+
+.excel-slicer-pill:hover,
+.excel-slicer-pill.active {
+  background: #107c41;
+  color: #ffffff;
+  border-color: #0d6836;
+}
+
+.excel-spark-track {
+  width: 100%;
+  height: 4px;
+  background: #e2e8f0;
+  border-radius: 999px;
+  overflow: hidden;
+  margin-top: 4px;
+}
+
+.excel-spark-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #10b981, #107c41);
+  border-radius: 999px;
+}
+
+/* Home -> Conditional Formatting (Due = Red, Paid = Green) */
+table.excel-table tbody tr.excel-cond-due td:not(.excel-row-num) {
+  background-color: #fef2f2 !important;
+}
+
+table.excel-table tbody tr.excel-cond-paid td:not(.excel-row-num) {
+  background-color: #ecfdf5 !important;
+}
+
+/* Home -> Format as Table / Page Layout Themes */
+table.excel-table.theme-excel-green thead tr:not(.excel-col-letters) th:not(.row-num-col) {
+  background: #107c41;
+  color: #ffffff;
+}
+table.excel-table.theme-excel-green tbody tr:nth-child(even) td:not(.excel-row-num) {
+  background: #f0fdf4;
+}
+
+table.excel-table.theme-excel-blue thead tr:not(.excel-col-letters) th:not(.row-num-col) {
+  background: #1d4ed8;
+  color: #ffffff;
+}
+table.excel-table.theme-excel-blue tbody tr:nth-child(even) td:not(.excel-row-num) {
+  background: #eff6ff;
+}
+
+table.excel-table.theme-excel-slate thead tr:not(.excel-col-letters) th:not(.row-num-col) {
+  background: #0f172a;
+  color: #ffffff;
+}
+table.excel-table.theme-excel-slate tbody tr:nth-child(even) td:not(.excel-row-num) {
+  background: #f1f5f9;
+}
+
+/* Page Layout -> Print Area Indicator & RTL Freeze Divider */
+table.excel-table.print-area-active td.print-area-cell {
+  outline: 1.5px dashed #0284c7;
+  outline-offset: -1px;
+}
+
+.table-scroll.excel-rtl table.excel-table .excel-frozen-edge {
+  box-shadow: -2px 0 0 #107c41, -4px 0 8px rgba(15, 23, 42, 0.12) !important;
+}
+
+.table-scroll.excel-page-layout-view {
+  padding: 18px;
+  background: #cbd5e1;
+}
+
+.table-scroll.excel-page-layout-view table.excel-table {
+  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.22);
+}
+
+@media (max-width: 720px) {
+  .excel-backstage-shell {
+    grid-template-columns: 1fr;
+  }
+  .excel-bs-sidebar {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+  .excel-bs-nav {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+  .bs-card-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
 .excel-ribbon-shell + .excel-formula-bar + .table-scroll,
 .excel-ribbon-shell + .table-scroll,
 .excel-ribbon-shell + .excel-formula-bar + .iv-sheet-banner + .table-scroll,
@@ -3188,7 +3818,10 @@ table.import-preview-table td {
 }
 
 @media print {
-  .sidebar, .sidebar-collapse-arrow, .topbar-right, .tracker-toolbar, .excel-ribbon-shell, .excel-ribbon, .excel-formula-bar, .sheet-expand-bar, .row-actions, .open-sheet-btn, .title-edit-btn {
+  .sidebar, .sidebar-collapse-arrow, .topbar-right, .tracker-toolbar, .excel-ribbon-shell, .excel-ribbon, .excel-slicer-bar, .excel-formula-bar, .sheet-expand-bar, .row-actions, .open-sheet-btn, .title-edit-btn {
+    display: none !important;
+  }
+  table.excel-table.print-area-active .print-area-excluded {
     display: none !important;
   }
   .table-scroll.freeze-header-on {

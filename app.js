@@ -4,13 +4,13 @@
 
   // Self-heal if CDN/browser served a stale cached index.html alongside the updated app.js
   if (!document.getElementById("sectionForm") || !document.getElementById("sidebarNav") || !document.getElementById("shareModal") || !document.getElementById("notifBtn") || !document.getElementById("authOverlay") || !document.getElementById("importModal") || !document.getElementById("addColModal")) {
-    if (window.location.protocol.startsWith("http") && !window.location.search.includes("v=23")) {
-      window.location.replace(window.location.pathname + "?v=23" + window.location.hash);
+    if (window.location.protocol.startsWith("http") && !window.location.search.includes("v=24")) {
+      window.location.replace(window.location.pathname + "?v=24" + window.location.hash);
     }
     return;
   }
 
-  const CURRENT_APP_VERSION  = "3.0.0";
+  const CURRENT_APP_VERSION  = "3.1.0";
   const STORAGE_KEY_RECORDS  = "zf_employee_accounting_v1";
   const STORAGE_KEY_SECTIONS = "zf_employee_accounting_sections_v2";
   const STORAGE_KEY_CONFIG   = "zf_employee_accounting_config_v2";
@@ -405,7 +405,7 @@
     return bytes;
   }
 
-  async function buildViewerShareUrl(viewerName) {
+  async function buildViewerShareUrl(viewerName, targetSheetKey) {
     const payload = {
       v: 1,
       vn: viewerName || "Viewer",
@@ -414,6 +414,7 @@
       s: state.sections,
       r: state.records,
     };
+    if (targetSheetKey) payload.sh = targetSheetKey;
     const jsonBytes = new TextEncoder().encode(JSON.stringify(payload));
     const baseUrl = window.location.origin + window.location.pathname;
 
@@ -425,14 +426,21 @@
         writer.close();
         const buf = await new Response(cs.readable).arrayBuffer();
         const token = bytesToBase64Url(new Uint8Array(buf));
-        return `${baseUrl}?v=23#vz=${token}`;
+        return `${baseUrl}?v=24#vz=${token}`;
       } catch (_) {}
     }
-    return `${baseUrl}?v=23#view=${bytesToBase64Url(jsonBytes)}`;
+    return `${baseUrl}?v=24#view=${bytesToBase64Url(jsonBytes)}`;
   }
 
   async function tryLoadSharedViewerHash() {
     const hash = window.location.hash || "";
+    if (hash.startsWith("#sheet=")) {
+      const targetKey = decodeURIComponent(hash.slice(7));
+      if (targetKey && getSection(targetKey)) {
+        state.view = targetKey;
+      }
+      return false;
+    }
     if (!hash.startsWith("#vz=") && !hash.startsWith("#view=")) return false;
     try {
       let jsonStr = "";
@@ -456,6 +464,9 @@
       state.config = { ...getDefaultConfig(), ...(data.c || {}) };
       state.sections = data.s;
       state.records = data.r;
+      if (data.sh && state.sections.some((s) => s.key === data.sh)) {
+        state.view = data.sh;
+      }
       state.year = "all";
       const yrSel = document.getElementById("yearFilter");
       if (yrSel) yrSel.value = "all";
@@ -850,6 +861,7 @@
           <h2 class="card-title">Complete Accounts Summary</h2>
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
             <span class="card-hint">Live totals synced with all ${state.sections.length} pages</span>
+            <button class="btn btn-excel-file btn-sm" id="homeOpenFileMenuBtn">File ▾</button>
             ${isViewerMode() ? "" : `<button class="btn btn-sheet-quick btn-sm" id="homeSummaryAddSecBtn">+ Add Section Row</button>`}
             <button class="btn btn-secondary btn-sm" id="copyHomeSummaryBtn">📋 Copy Summary</button>
           </div>
@@ -1003,6 +1015,8 @@
     if (homeAddSec) homeAddSec.addEventListener("click", () => openSectionModal(null));
     const homeSummaryAddSec = document.getElementById("homeSummaryAddSecBtn");
     if (homeSummaryAddSec) homeSummaryAddSec.addEventListener("click", () => openSectionModal(null));
+    const homeFileBtn = document.getElementById("homeOpenFileMenuBtn");
+    if (homeFileBtn) homeFileBtn.addEventListener("click", () => openExcelFileBackstage(null, "info"));
 
     const copyHomeBtn = document.getElementById("copyHomeSummaryBtn");
     if (copyHomeBtn) {
@@ -1063,6 +1077,7 @@
   const excelSel = {
     sectionKey: "",
     allSelected: false,
+    headerSelected: false,
     cols: new Set(),
     lastColIdx: -1,
     rows: new Set(),
@@ -1072,10 +1087,19 @@
     draggingRows: false,
   };
 
+  const excelClip = {
+    text: "",
+    isCut: false,
+    cutRecId: "",
+    cutColKey: "",
+    formatPainterStyle: null,
+  };
+
   function resetExcelSelectionForSection(secKey) {
     if (excelSel.sectionKey !== secKey) {
       excelSel.sectionKey = secKey || "";
       excelSel.allSelected = false;
+      excelSel.headerSelected = false;
       excelSel.cols.clear();
       excelSel.lastColIdx = -1;
       excelSel.rows.clear();
@@ -1097,6 +1121,7 @@
       colStyles: {},
       cellStyles: {},
       colWidths: {},
+      headerStyle: {},
       freezeHeader: true,
       freezeCols: 0,
       showGridlines: true,
@@ -1106,6 +1131,18 @@
       wrapText: false,
       zoom: 100,
       rowDensity: "normal",
+      rtl: false,
+      pageOrientation: "landscape",
+      pageMargins: "normal",
+      pageSize: "A4",
+      printGridlines: true,
+      printHeadings: false,
+      printArea: null,
+      tableTheme: "default",
+      condFmt: false,
+      showSlicer: false,
+      showSparklines: false,
+      pageLayoutView: false,
     };
     if (!sec) return defaultObj;
     if (!sec.sheetStyle || typeof sec.sheetStyle !== "object") {
@@ -1115,6 +1152,7 @@
     if (!st.colStyles || typeof st.colStyles !== "object") st.colStyles = {};
     if (!st.cellStyles || typeof st.cellStyles !== "object") st.cellStyles = {};
     if (!st.colWidths || typeof st.colWidths !== "object") st.colWidths = {};
+    if (!st.headerStyle || typeof st.headerStyle !== "object") st.headerStyle = {};
     if (typeof st.freezeHeader !== "boolean") st.freezeHeader = true;
     if (typeof st.freezeCols !== "number" || st.freezeCols < 0 || st.freezeCols > 2) st.freezeCols = 0;
     if (typeof st.showGridlines !== "boolean") st.showGridlines = true;
@@ -1124,6 +1162,17 @@
     if (typeof st.wrapText !== "boolean") st.wrapText = false;
     if (typeof st.zoom !== "number" || st.zoom < 75 || st.zoom > 130) st.zoom = 100;
     if (!["compact", "normal", "tall"].includes(st.rowDensity)) st.rowDensity = "normal";
+    if (typeof st.rtl !== "boolean") st.rtl = false;
+    if (!["portrait", "landscape"].includes(st.pageOrientation)) st.pageOrientation = "landscape";
+    if (!["normal", "narrow", "wide"].includes(st.pageMargins)) st.pageMargins = "normal";
+    if (!["A4", "Letter"].includes(st.pageSize)) st.pageSize = "A4";
+    if (typeof st.printGridlines !== "boolean") st.printGridlines = true;
+    if (typeof st.printHeadings !== "boolean") st.printHeadings = false;
+    if (!["default", "excel-green", "excel-blue", "excel-slate"].includes(st.tableTheme)) st.tableTheme = "default";
+    if (typeof st.condFmt !== "boolean") st.condFmt = false;
+    if (typeof st.showSlicer !== "boolean") st.showSlicer = false;
+    if (typeof st.showSparklines !== "boolean") st.showSparklines = false;
+    if (typeof st.pageLayoutView !== "boolean") st.pageLayoutView = false;
     return st;
   }
 
@@ -1224,6 +1273,20 @@
     return list;
   }
 
+  function buildHeaderFormatStyleAttr(sec) {
+    const st = getSheetStyle(sec);
+    const hs = st.headerStyle || {};
+    const rules = [];
+    if (hs.bold) rules.push("font-weight:900 !important");
+    if (hs.italic) rules.push("font-style:italic !important");
+    if (hs.underline) rules.push("text-decoration:underline !important");
+    if (hs.bg) rules.push(`background:${hs.bg} !important`);
+    if (hs.color) rules.push(`color:${hs.color} !important`);
+    if (hs.align) rules.push(`text-align:${hs.align} !important`);
+    if (hs.vAlign) rules.push(`vertical-align:${hs.vAlign} !important`);
+    return rules.length ? ` style="${rules.join(";")}"` : "";
+  }
+
   function buildCellFormatStyleAttr(sec, recId, colKey) {
     const st = getSheetStyle(sec);
     const cs = st.colStyles[colKey] || {};
@@ -1236,7 +1299,72 @@
     if (merged.bg) rules.push(`background:${merged.bg} !important`);
     if (merged.color) rules.push(`color:${merged.color} !important`);
     if (merged.align) rules.push(`text-align:${merged.align} !important`);
+    if (merged.vAlign) rules.push(`vertical-align:${merged.vAlign} !important`);
+    if (merged.borderStyle === "thick") rules.push("border:2px solid #0f172a !important");
+    else if (merged.borderStyle === "bottom") rules.push("border-bottom:2.5px solid #0f172a !important");
+    else if (merged.borderStyle === "none") rules.push("border-color:transparent !important");
     return rules.length ? ` style="${rules.join(";")}"` : "";
+  }
+
+  function getMergedCellFormat(sec, recId, colKey) {
+    const st = getSheetStyle(sec);
+    return { ...(st.colStyles[colKey] || {}), ...(recId ? (st.cellStyles[`${recId}::${colKey}`] || {}) : {}) };
+  }
+
+  function formatRichCellHTML(rawVal, recId, colKey, colType, sec, ro) {
+    const str = rawVal == null ? "" : String(rawVal);
+
+    // 1. Interactive Checkbox (either explicit checkbox column or __CHK__: token)
+    if (colType === "checkbox" || str.startsWith("__CHK__:")) {
+      const checked = str === "__CHK__:1" || str === "1" || str === "true" || str === "✓";
+      return `<button type="button" class="excel-cell-checkbox${checked ? " checked" : ""}" ${ro ? "disabled" : `data-toggle-chk-rec="${escapeHtml(recId)}" data-toggle-chk-col="${escapeHtml(colKey)}"`} title="${ro ? (checked ? "Checked" : "Unchecked") : "Click to toggle checkbox"}">${checked ? "✓" : ""}</button>`;
+    }
+
+    // 2. Embedded Image Thumbnail (__IMG__::data:... or __IMG__::https://...)
+    if (str.startsWith("__IMG__::")) {
+      const src = str.slice(9).trim();
+      if (src) {
+        return `<span class="excel-cell-img-wrap"><img src="${escapeHtml(src)}" alt="Cell Image" class="excel-cell-img" data-preview-img="${escapeHtml(src)}" data-img-rec="${escapeHtml(recId)}" data-img-col="${escapeHtml(colKey)}" title="Click to view full image" /></span>`;
+      }
+      return "";
+    }
+
+    // 3. Live Clickable Hyperlink (__LINK__::url::label or plain https:// URL)
+    if (str.startsWith("__LINK__::")) {
+      const parts = str.slice(10).split("::");
+      let url = (parts[0] || "").trim();
+      const label = (parts.slice(1).join("::") || url).trim();
+      if (url && !/^https?:\/\//i.test(url) && !/^mailto:/i.test(url)) url = "https://" + url;
+      return `<a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer" class="excel-cell-link" data-excel-link="1" title="${escapeHtml(url)}">🔗 ${escapeHtml(label)}</a>`;
+    }
+    if (/^https?:\/\/\S+$/i.test(str.trim())) {
+      const url = str.trim();
+      const shortLbl = url.replace(/^https?:\/\/(www\.)?/i, "").slice(0, 30);
+      return `<a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer" class="excel-cell-link" data-excel-link="1" title="${escapeHtml(url)}">🔗 ${escapeHtml(shortLbl)}</a>`;
+    }
+
+    // 4. Number Formatting (from Home -> Number group)
+    const fmt = getMergedCellFormat(sec, recId, colKey);
+    const numVal = str.trim() !== "" && !Number.isNaN(Number(str)) ? Number(str) : null;
+    if (numVal !== null && (fmt.numFmt || colType === "number")) {
+      const dec = typeof fmt.decimals === "number" ? fmt.decimals : (fmt.numFmt === "currency" ? 2 : (colType === "number" ? 2 : 0));
+      const cur = state.config.currency || "SAR";
+      if (fmt.numFmt === "currency") {
+        return `${escapeHtml(cur)} ${numVal.toLocaleString("en-US", { minimumFractionDigits: dec, maximumFractionDigits: dec })}`;
+      }
+      if (fmt.numFmt === "percent") {
+        const pct = Math.abs(numVal) <= 1 ? numVal * 100 : numVal;
+        return `${pct.toLocaleString("en-US", { minimumFractionDigits: dec, maximumFractionDigits: dec })}%`;
+      }
+      if (fmt.numFmt === "number") {
+        return numVal.toLocaleString("en-US", { minimumFractionDigits: dec, maximumFractionDigits: dec });
+      }
+      if (colType === "number") {
+        return numVal.toLocaleString("en-US", { maximumFractionDigits: typeof fmt.decimals === "number" ? fmt.decimals : 2 });
+      }
+    }
+
+    return escapeHtml(str);
   }
 
   function buildTableFontStyleAttr(sec) {
@@ -1250,12 +1378,26 @@
   }
 
   function getFreezeStatusLabel(st) {
-    if (st.freezeHeader && st.freezeCols === 2) return "❄️ Header + 2 Cols Frozen";
-    if (st.freezeHeader && st.freezeCols === 1) return "❄️ Header + 1 Col Frozen";
+    if (st.freezeHeader && st.freezeCols === 2) return "❄️ Header + 2 Cols";
+    if (st.freezeHeader && st.freezeCols === 1) return "❄️ Header + 1 Col";
     if (st.freezeHeader) return "❄️ Top Header Frozen";
-    if (st.freezeCols === 2) return "❄️ First 2 Cols Frozen";
+    if (st.freezeCols === 2) return "❄️ First 2 Cols";
     if (st.freezeCols === 1) return "❄️ First Col Frozen";
     return "🔓 Unfrozen";
+  }
+
+  function renderExcelSlicerHTML(sec) {
+    const st = getSheetStyle(sec);
+    if (!st.showSlicer || !sec) return "";
+    const statuses = Array.isArray(sec.statuses) ? sec.statuses : [];
+    return `
+      <div class="excel-slicer-bar" id="excelSlicerBar">
+        <span class="excel-slicer-title">🎚 Status Slicer:</span>
+        <button type="button" class="excel-slicer-pill${state.statusFilter === "all" && !state.pendingOnly ? " active" : ""}" data-slicer-status="all">All</button>
+        ${statuses.map((s) => `<button type="button" class="excel-slicer-pill${state.statusFilter === s ? " active" : ""}" data-slicer-status="${escapeHtml(s)}">${escapeHtml(s)}</button>`).join("")}
+        <button type="button" class="excel-slicer-pill${state.pendingOnly ? " active" : ""}" id="slicerPendingBtn">⏳ Due / Pending</button>
+      </div>
+    `;
   }
 
   function renderExcelRibbonAndFormulaHTML(sec, ro) {
@@ -1263,233 +1405,539 @@
     const hiddenCount = getHiddenCols(sec).length;
     const curFont = st.fontFamily || "";
     const curSize = Number(st.fontSize) || 13;
-    const curTab = (ro && state.ribbonTab === "insert") ? "view" : (state.ribbonTab || "home");
+    const allowedTabs = ro ? ["home", "page-layout", "formulas", "data", "review", "view"] : ["home", "insert", "page-layout", "formulas", "data", "review", "view"];
+    const curTab = allowedTabs.includes(state.ribbonTab) ? state.ribbonTab : "home";
     if (curTab !== state.ribbonTab) state.ribbonTab = curTab;
     const freezeOn = st.freezeHeader || st.freezeCols > 0;
     const freezeText = getFreezeStatusLabel(st);
     const cur = state.config.currency || "SAR";
+    const hasPrintArea = Boolean(st.printArea && ((st.printArea.rowIds && st.printArea.rowIds.length) || (st.printArea.colKeys && st.printArea.colKeys.length)));
 
+    // 1. HOME TAB — Exact 2-Row Microsoft Excel Layout
     const homeBody = `
       <div class="excel-ribbon-group">
-        <div class="excel-rib-controls">
-          <button type="button" class="excel-rib-btn" id="ribbonCopyCellBtn" title="Copy active cell or selected range">📋 Copy</button>
-          <button type="button" class="excel-rib-btn" id="ribbonCopyTableBtn" title="Copy entire table to clipboard">📑 Copy Table</button>
+        <div class="excel-rib-split">
+          ${ro ? "" : `<button type="button" class="excel-rib-big-btn" id="ribbonPasteBtn" title="Paste copied or cut value into active cell"><span class="big-ico">📋</span><span>Paste</span></button>`}
+          <div class="excel-rib-stack">
+            ${ro ? "" : `<button type="button" class="excel-rib-btn excel-rib-sm" id="ribbonCutBtn" title="Cut active cell value">✂ Cut</button>`}
+            <button type="button" class="excel-rib-btn excel-rib-sm" id="ribbonCopyCellBtn" title="Copy active cell or selected range">📄 Copy</button>
+            ${ro ? `<button type="button" class="excel-rib-btn excel-rib-sm" id="ribbonCopyTableBtn" title="Copy entire table">📑 Table</button>` : `<button type="button" class="excel-rib-btn excel-rib-sm${excelClip.formatPainterStyle ? " active" : ""}" id="ribbonFormatPainterBtn" title="Copy cell formatting and paint onto next clicked cell">🖌 Painter</button>`}
+          </div>
         </div>
         <div class="excel-rib-group-label">Clipboard</div>
       </div>
 
       ${ro ? "" : `
       <div class="excel-ribbon-group">
-        <div class="excel-rib-controls">
-          <select id="ribbonFontFamily" class="excel-ribbon-select" title="Font family">
-            <option value="" ${!curFont ? "selected" : ""}>Calibri</option>
-            <option value="Arial, sans-serif" ${curFont === "Arial, sans-serif" ? "selected" : ""}>Arial</option>
-            <option value="'Segoe UI', sans-serif" ${curFont === "'Segoe UI', sans-serif" ? "selected" : ""}>Segoe UI</option>
-            <option value="Tahoma, sans-serif" ${curFont === "Tahoma, sans-serif" ? "selected" : ""}>Tahoma</option>
-            <option value="Verdana, sans-serif" ${curFont === "Verdana, sans-serif" ? "selected" : ""}>Verdana</option>
-            <option value="'Times New Roman', serif" ${curFont === "'Times New Roman', serif" ? "selected" : ""}>Times New Roman</option>
-            <option value="'Courier New', monospace" ${curFont === "'Courier New', monospace" ? "selected" : ""}>Courier New</option>
-          </select>
-          <select id="ribbonFontSize" class="excel-ribbon-select" title="Font size">
-            ${[10, 11, 12, 13, 14, 15, 16, 18].map((sz) => `<option value="${sz}" ${curSize === sz ? "selected" : ""}>${sz}</option>`).join("")}
-          </select>
-          <button type="button" class="excel-rib-btn" id="ribbonFontIncBtn" title="Increase font size">A▲</button>
-          <button type="button" class="excel-rib-btn" id="ribbonFontDecBtn" title="Decrease font size">A▼</button>
-          <button type="button" class="excel-rib-btn" id="ribbonBoldBtn" data-fmt-toggle="bold" title="Bold"><strong>B</strong></button>
-          <button type="button" class="excel-rib-btn" id="ribbonItalicBtn" data-fmt-toggle="italic" title="Italic"><em>I</em></button>
-          <button type="button" class="excel-rib-btn" id="ribbonUnderlineBtn" data-fmt-toggle="underline" title="Underline"><span style="text-decoration:underline;">U</span></button>
-          <label class="excel-color-picker-wrap" title="Fill color">
-            <span>🪣</span>
-            <input type="color" id="ribbonFillColor" class="excel-color-input" value="#fff200" />
-          </label>
-          <div class="excel-swatch-row" title="Quick fill colors">
-            <button type="button" class="excel-swatch" data-quick-fill="#fff200" style="background:#fff200;" title="Yellow Fill"></button>
-            <button type="button" class="excel-swatch" data-quick-fill="#00b050" style="background:#00b050;" title="Green Fill"></button>
-            <button type="button" class="excel-swatch" data-quick-fill="#d1fae5" style="background:#d1fae5;" title="Light Green Fill"></button>
-            <button type="button" class="excel-swatch" data-quick-fill="#bae6fd" style="background:#bae6fd;" title="Sky Blue Fill"></button>
-            <button type="button" class="excel-swatch" data-quick-fill="#fdba74" style="background:#fdba74;" title="Orange Fill"></button>
-            <button type="button" class="excel-swatch" data-quick-fill="" style="background:#ffffff;" title="Clear Fill">×</button>
+        <div class="excel-rib-rows">
+          <div class="excel-rib-row">
+            <select id="ribbonFontFamily" class="excel-ribbon-select" title="Font family">
+              <option value="" ${!curFont ? "selected" : ""}>Calibri</option>
+              <option value="Arial, sans-serif" ${curFont === "Arial, sans-serif" ? "selected" : ""}>Arial</option>
+              <option value="'Segoe UI', sans-serif" ${curFont === "'Segoe UI', sans-serif" ? "selected" : ""}>Segoe UI</option>
+              <option value="Tahoma, sans-serif" ${curFont === "Tahoma, sans-serif" ? "selected" : ""}>Tahoma</option>
+              <option value="Verdana, sans-serif" ${curFont === "Verdana, sans-serif" ? "selected" : ""}>Verdana</option>
+              <option value="'Times New Roman', serif" ${curFont === "'Times New Roman', serif" ? "selected" : ""}>Times New Roman</option>
+              <option value="'Courier New', monospace" ${curFont === "'Courier New', monospace" ? "selected" : ""}>Courier New</option>
+            </select>
+            <select id="ribbonFontSize" class="excel-ribbon-select" title="Font size">
+              ${[10, 11, 12, 13, 14, 15, 16, 18].map((sz) => `<option value="${sz}" ${curSize === sz ? "selected" : ""}>${sz}</option>`).join("")}
+            </select>
+            <button type="button" class="excel-rib-btn excel-rib-sm" id="ribbonFontIncBtn" title="Increase Font Size">A▲</button>
+            <button type="button" class="excel-rib-btn excel-rib-sm" id="ribbonFontDecBtn" title="Decrease Font Size">A▼</button>
           </div>
-          <label class="excel-color-picker-wrap" title="Font text color">
-            <span style="color:#dc2626;border-bottom:2px solid #dc2626;line-height:1;">A</span>
-            <input type="color" id="ribbonTextColor" class="excel-color-input" value="#0f172a" />
-          </label>
+          <div class="excel-rib-row">
+            <button type="button" class="excel-rib-btn excel-rib-sm" id="ribbonBoldBtn" data-fmt-toggle="bold" title="Bold (Header, Column or Cell)"><strong>B</strong></button>
+            <button type="button" class="excel-rib-btn excel-rib-sm" id="ribbonItalicBtn" data-fmt-toggle="italic" title="Italic"><em>I</em></button>
+            <button type="button" class="excel-rib-btn excel-rib-sm" id="ribbonUnderlineBtn" data-fmt-toggle="underline" title="Underline"><span style="text-decoration:underline;">U</span></button>
+            <button type="button" class="excel-rib-btn excel-rib-sm" id="ribbonBorderCycleBtn" title="Cycle Borders: All / Thick Box / Bottom / None">⊞</button>
+            <label class="excel-color-picker-wrap excel-rib-sm" title="Fill Color (works on Header, Columns, or Active Cell)">
+              <span>🪣</span>
+              <input type="color" id="ribbonFillColor" class="excel-color-input" value="#fff200" />
+            </label>
+            <div class="excel-swatch-row" title="Quick fill colors">
+              <button type="button" class="excel-swatch" data-quick-fill="#fff200" style="background:#fff200;" title="Yellow Fill"></button>
+              <button type="button" class="excel-swatch" data-quick-fill="#00b050" style="background:#00b050;" title="Green Fill"></button>
+              <button type="button" class="excel-swatch" data-quick-fill="#115e59" style="background:#115e59;" title="Teal Fill"></button>
+              <button type="button" class="excel-swatch" data-quick-fill="#bae6fd" style="background:#bae6fd;" title="Sky Blue Fill"></button>
+              <button type="button" class="excel-swatch" data-quick-fill="#fdba74" style="background:#fdba74;" title="Orange Fill"></button>
+              <button type="button" class="excel-swatch" data-quick-fill="" style="background:#ffffff;" title="No Fill / Reset">×</button>
+            </div>
+            <label class="excel-color-picker-wrap excel-rib-sm" title="Font Text Color">
+              <span style="color:#dc2626;border-bottom:2px solid #dc2626;line-height:1;">A</span>
+              <input type="color" id="ribbonTextColor" class="excel-color-input" value="#0f172a" />
+            </label>
+          </div>
         </div>
         <div class="excel-rib-group-label">Font</div>
       </div>
 
       <div class="excel-ribbon-group">
-        <div class="excel-rib-controls">
-          <button type="button" class="excel-rib-btn" data-fmt-align="left" title="Align Left">⫷</button>
-          <button type="button" class="excel-rib-btn" data-fmt-align="center" title="Align Center">☰</button>
-          <button type="button" class="excel-rib-btn" data-fmt-align="right" title="Align Right">⫸</button>
-          <button type="button" class="excel-rib-btn${st.wrapText ? " active" : ""}" id="ribbonWrapTextBtn" title="Wrap long text across multiple lines">↩ Wrap Text</button>
+        <div class="excel-rib-rows">
+          <div class="excel-rib-row">
+            <button type="button" class="excel-rib-btn excel-rib-sm" data-fmt-valign="top" title="Top Align">⤒</button>
+            <button type="button" class="excel-rib-btn excel-rib-sm" data-fmt-valign="middle" title="Middle Align">⬌</button>
+            <button type="button" class="excel-rib-btn excel-rib-sm" data-fmt-valign="bottom" title="Bottom Align">⤓</button>
+            <button type="button" class="excel-rib-btn excel-rib-sm${st.wrapText ? " active" : ""}" id="ribbonWrapTextBtn" title="Wrap Text across multiple lines">↩ Wrap</button>
+          </div>
+          <div class="excel-rib-row">
+            <button type="button" class="excel-rib-btn excel-rib-sm" data-fmt-align="left" title="Align Left">⫷</button>
+            <button type="button" class="excel-rib-btn excel-rib-sm" data-fmt-align="center" title="Align Center">☰</button>
+            <button type="button" class="excel-rib-btn excel-rib-sm" data-fmt-align="right" title="Align Right">⫸</button>
+            <button type="button" class="excel-rib-btn excel-rib-sm" id="ribbonMergeCenterBtn" title="Center & Bold selected cells/columns (Merge & Center style)">⊞ Center</button>
+          </div>
         </div>
         <div class="excel-rib-group-label">Alignment</div>
       </div>
-      `}
 
       <div class="excel-ribbon-group">
-        <div class="excel-rib-controls">
-          <button type="button" class="excel-rib-btn excel-green" id="ribbonAutoSumBtn" title="Calculate live AutoSum (Total, Paid, Due or selected column sum)">Σ AutoSum</button>
-          <span class="excel-rib-chip" title="Active accounting currency">${escapeHtml(cur)}</span>
+        <div class="excel-rib-rows">
+          <div class="excel-rib-row">
+            <select id="ribbonNumFmtSelect" class="excel-ribbon-select" title="Number Format for selected cell/column">
+              <option value="">General</option>
+              <option value="currency">Currency (${escapeHtml(cur)})</option>
+              <option value="number">Number (1,234.00)</option>
+              <option value="percent">Percentage (%)</option>
+            </select>
+          </div>
+          <div class="excel-rib-row">
+            <button type="button" class="excel-rib-btn excel-rib-sm" data-num-fmt="currency" title="Accounting Currency (${escapeHtml(cur)})">${escapeHtml(cur)}</button>
+            <button type="button" class="excel-rib-btn excel-rib-sm" data-num-fmt="percent" title="Percent Style">%</button>
+            <button type="button" class="excel-rib-btn excel-rib-sm" data-num-fmt="number" title="Comma Style">,</button>
+            <button type="button" class="excel-rib-btn excel-rib-sm" id="ribbonDecIncBtn" title="Increase Decimal">.0→.00</button>
+            <button type="button" class="excel-rib-btn excel-rib-sm" id="ribbonDecDecBtn" title="Decrease Decimal">.00→.0</button>
+          </div>
         </div>
         <div class="excel-rib-group-label">Number</div>
       </div>
 
+      <div class="excel-ribbon-group">
+        <div class="excel-rib-rows">
+          <div class="excel-rib-row">
+            <button type="button" class="excel-rib-btn excel-rib-sm${st.condFmt ? " active" : ""}" id="ribbonCondFmtBtn" title="Conditional Formatting: highlight Due rows in Red & Paid rows in Green">🎨 Cond. Fmt</button>
+            <button type="button" class="excel-rib-btn excel-rib-sm${st.tableTheme !== "default" ? " active" : ""}" id="ribbonTableThemeBtn" title="Format as Table: cycle Microsoft Excel table color themes">▦ Table Style</button>
+          </div>
+          <div class="excel-rib-row">
+            <select id="ribbonCellStyleSelect" class="excel-ribbon-select" title="Apply Microsoft Excel Cell Style preset">
+              <option value="">Cell Styles ▾</option>
+              <option value="good">Good (Green)</option>
+              <option value="bad">Bad (Red)</option>
+              <option value="neutral">Neutral (Yellow)</option>
+              <option value="heading">Heading (Teal Bold)</option>
+              <option value="accent">Accent (Blue)</option>
+              <option value="normal">Normal (Reset)</option>
+            </select>
+          </div>
+        </div>
+        <div class="excel-rib-group-label">Styles</div>
+      </div>
+
+      <div class="excel-ribbon-group">
+        <div class="excel-rib-rows">
+          <div class="excel-rib-row">
+            <button type="button" class="excel-rib-btn excel-rib-sm excel-green" id="ribbonAddRowBtn" title="Insert Row">+ Row</button>
+            <button type="button" class="excel-rib-btn excel-rib-sm excel-green" id="ribbonAddColBtn" title="Insert Column">+ Col</button>
+            <button type="button" class="excel-rib-btn excel-rib-sm" id="ribbonAutoFitBtn" title="Format → AutoFit Column Width">↔ Auto-Fit</button>
+          </div>
+          <div class="excel-rib-row">
+            <button type="button" class="excel-rib-btn excel-rib-sm" id="ribbonDelColsBtn" disabled title="Select column letters (A, B, C...) then Delete">🗑 Del Cols</button>
+            <button type="button" class="excel-rib-btn excel-rib-sm" id="ribbonDelRowsBtn" disabled title="Select row numbers (1, 2, 3...) then Delete">🗑 Del Rows</button>
+            ${hiddenCount > 0 ? `<button type="button" class="excel-rib-btn excel-rib-sm excel-green" id="ribbonRestoreColsBtn" title="Restore ${hiddenCount} deleted column(s)">↺ (${hiddenCount})</button>` : ""}
+          </div>
+        </div>
+        <div class="excel-rib-group-label">Cells</div>
+      </div>
+      `}
+
+      <div class="excel-ribbon-group">
+        <div class="excel-rib-rows">
+          <div class="excel-rib-row">
+            <button type="button" class="excel-rib-btn excel-rib-sm excel-green" id="ribbonAutoSumBtn" title="AutoSum (Σ SUM)">Σ AutoSum</button>
+            ${ro ? "" : `<button type="button" class="excel-rib-btn excel-rib-sm" id="ribbonClearCellsBtn" disabled title="Clear values or header formatting">⌫ Clear</button>`}
+          </div>
+          <div class="excel-rib-row">
+            <button type="button" class="excel-rib-btn excel-rib-sm" id="ribbonQuickSortBtn" title="Sort & Filter (A→Z / Z→A)">A↓Z Sort</button>
+            <button type="button" class="excel-rib-btn excel-rib-sm" id="ribbonQuickFindBtn" title="Find & Select in sheet">🔍 Find</button>
+          </div>
+        </div>
+        <div class="excel-rib-group-label">Editing</div>
+      </div>
+    `;
+
+    // 2. INSERT TAB — Complete Original Microsoft Excel Insert (Tables, Pivot, Image, Shapes, Charts, Checkbox, Sparklines, Slicer, Link, Comment, Text, Symbol)
+    const insertBody = `
+      <div class="excel-ribbon-group">
+        <div class="excel-rib-rows">
+          <div class="excel-rib-row">
+            <button type="button" class="excel-rib-btn excel-rib-sm excel-green" id="insPivotSummaryBtn" title="Insert Live Pivot Summary Breakdown of this sheet">▦ Pivot Summary</button>
+            <button type="button" class="excel-rib-btn excel-rib-sm" id="insNewSheetBtn" title="Insert New Worksheet / Sidebar Button">📄 New Sheet</button>
+          </div>
+          <div class="excel-rib-row">
+            <button type="button" class="excel-rib-btn excel-rib-sm" id="insAdd1RowBtn" title="Insert 1 Row">+1 Row</button>
+            <button type="button" class="excel-rib-btn excel-rib-sm" id="insAdd5RowsBtn" title="Insert 5 Rows">+5 Rows</button>
+            <button type="button" class="excel-rib-btn excel-rib-sm" id="insAddColBtn" title="Insert Named Column">+ Col</button>
+            <button type="button" class="excel-rib-btn excel-rib-sm" id="insAdd3ColsBtn" title="Insert 3 Blank Columns">+3 Cols</button>
+          </div>
+        </div>
+        <div class="excel-rib-group-label">Tables & Rows</div>
+      </div>
+
+      <div class="excel-ribbon-group">
+        <div class="excel-rib-rows">
+          <div class="excel-rib-row">
+            <button type="button" class="excel-rib-btn excel-rib-sm excel-green" id="insImageFileBtn" title="Insert Picture / Image from computer (Iqama, Passport, Visa, Receipt) into cell">🖼 Pictures</button>
+            <button type="button" class="excel-rib-btn excel-rib-sm" id="insImageUrlBtn" title="Insert Image from web URL into cell">🌐 Image URL</button>
+          </div>
+          <div class="excel-rib-row">
+            <select id="insShapeBadgeSelect" class="excel-ribbon-select" title="Insert Shape / Status Badge into active cell">
+              <option value="">🔷 Shapes / Icons ▾</option>
+              <option value="🟢 Approved">🟢 Approved Badge</option>
+              <option value="🟡 Pending">🟡 Pending Badge</option>
+              <option value="🔴 Urgent">🔴 Urgent Badge</option>
+              <option value="⭐ VIP">⭐ VIP Star</option>
+              <option value="✅ Verified">✅ Verified Stamp</option>
+              <option value="📌 Follow Up">📌 Follow Up Pin</option>
+            </select>
+          </div>
+        </div>
+        <div class="excel-rib-group-label">Illustrations</div>
+      </div>
+
+      <div class="excel-ribbon-group">
+        <div class="excel-rib-rows">
+          <div class="excel-rib-row">
+            <button type="button" class="excel-rib-btn excel-rib-sm excel-green" id="insCheckboxCellBtn" title="Insert interactive Checkbox (☐/☑) into active cell or add Checkbox column">☑ Checkbox</button>
+          </div>
+          <div class="excel-rib-row">
+            <button type="button" class="excel-rib-btn excel-rib-sm" id="insCheckboxColBtn" title="Insert a full Checkbox Column across all rows">☑ Check Col</button>
+          </div>
+        </div>
+        <div class="excel-rib-group-label">Controls</div>
+      </div>
+
+      <div class="excel-ribbon-group">
+        <div class="excel-rib-rows">
+          <div class="excel-rib-row">
+            <button type="button" class="excel-rib-btn excel-rib-sm" id="insSheetBarChartBtn" title="Show live Bar Chart of this worksheet">📊 Bar Chart</button>
+            <button type="button" class="excel-rib-btn excel-rib-sm" id="insSheetPieChartBtn" title="Show live Status Pie Chart of this worksheet">🥧 Pie Chart</button>
+          </div>
+          <div class="excel-rib-row">
+            <button type="button" class="excel-rib-btn excel-rib-sm${st.showSparklines ? " active" : ""}" id="insSparklineBtn" title="Toggle mini Paid% Sparkline bars inside rows">⚡ Sparkline</button>
+            <button type="button" class="excel-rib-btn excel-rib-sm${st.showSlicer ? " active" : ""}" id="insSlicerBtn" title="Toggle 1-click Excel Status Slicer filter bar">🎚 Slicer</button>
+          </div>
+        </div>
+        <div class="excel-rib-group-label">Charts & Slicer</div>
+      </div>
+
+      <div class="excel-ribbon-group">
+        <div class="excel-rib-rows">
+          <div class="excel-rib-row">
+            <button type="button" class="excel-rib-btn excel-rib-sm excel-green" id="insLinkBtn" title="Insert clickable Hyperlink into active cell (or add Link column)">🔗 Link</button>
+            <button type="button" class="excel-rib-btn excel-rib-sm" id="insNoteBtn" title="Insert Comment / Note on active row">💬 Comment</button>
+          </div>
+          <div class="excel-rib-row">
+            <button type="button" class="excel-rib-btn excel-rib-sm" id="insNewEntryBtn" title="Insert via Text Entry Form">📝 Entry Form</button>
+            <select id="insSymbolSelect" class="excel-ribbon-select" title="Insert Symbol into active cell">
+              <option value="">Ω Symbol ▾</option>
+              <option value="✓">✓ Checkmark</option>
+              <option value="✗">✗ Cross</option>
+              <option value="﷼">﷼ Saudi Riyal</option>
+              <option value="★">★ Star</option>
+              <option value="→">→ Arrow</option>
+              <option value="⚠">⚠ Warning</option>
+              <option value="📞">📞 Phone</option>
+              <option value="©">© Copyright</option>
+            </select>
+          </div>
+        </div>
+        <div class="excel-rib-group-label">Links, Comments & Symbols</div>
+      </div>
+
+      <div class="excel-ribbon-group">
+        <div class="excel-rib-rows">
+          <div class="excel-rib-row">
+            <button type="button" class="excel-rib-btn excel-rib-sm" id="insImportExcelBtn" title="Import Excel (.xlsx, .csv)">📗 Excel</button>
+            <button type="button" class="excel-rib-btn excel-rib-sm" id="insImportPdfBtn" title="Import Employee PDF">📕 PDF</button>
+          </div>
+          <div class="excel-rib-row">
+            <button type="button" class="excel-rib-btn excel-rib-sm" id="insHeaderTitleBtn" title="Edit Sheet Header & Title">📌 Header</button>
+            <button type="button" class="excel-rib-btn excel-rib-sm" id="insManageColsBtn" title="Manage Columns">⚙ Cols</button>
+          </div>
+        </div>
+        <div class="excel-rib-group-label">Import & Header</div>
+      </div>
+    `;
+
+    // 3. PAGE LAYOUT TAB — Complete Original Microsoft Excel Page Layout (Themes, Page Setup, Print Area, Sheet Right-to-Left!)
+    const pageLayoutBody = `
+      <div class="excel-ribbon-group">
+        <div class="excel-rib-rows">
+          <div class="excel-rib-row">
+            <button type="button" class="excel-rib-btn excel-rib-sm${st.tableTheme === "default" ? " active" : ""}" data-page-theme="default">Default</button>
+            <button type="button" class="excel-rib-btn excel-rib-sm${st.tableTheme === "excel-green" ? " active" : ""}" data-page-theme="excel-green">Excel Green</button>
+          </div>
+          <div class="excel-rib-row">
+            <button type="button" class="excel-rib-btn excel-rib-sm${st.tableTheme === "excel-blue" ? " active" : ""}" data-page-theme="excel-blue">Ocean Blue</button>
+            <button type="button" class="excel-rib-btn excel-rib-sm${st.tableTheme === "excel-slate" ? " active" : ""}" data-page-theme="excel-slate">Slate Dark</button>
+          </div>
+        </div>
+        <div class="excel-rib-group-label">Themes</div>
+      </div>
+
+      <div class="excel-ribbon-group">
+        <div class="excel-rib-rows">
+          <div class="excel-rib-row">
+            <select id="plMarginsSelect" class="excel-ribbon-select" title="Page Print Margins">
+              <option value="normal" ${st.pageMargins === "normal" ? "selected" : ""}>Margins: Normal</option>
+              <option value="narrow" ${st.pageMargins === "narrow" ? "selected" : ""}>Margins: Narrow</option>
+              <option value="wide" ${st.pageMargins === "wide" ? "selected" : ""}>Margins: Wide</option>
+            </select>
+            <button type="button" class="excel-rib-btn excel-rib-sm active" id="plOrientationBtn" title="Toggle Portrait / Landscape print orientation">📄 ${st.pageOrientation === "landscape" ? "Landscape" : "Portrait"}</button>
+            <button type="button" class="excel-rib-btn excel-rib-sm" id="plSizeBtn" title="Toggle A4 / Letter paper size">📐 ${st.pageSize}</button>
+          </div>
+          <div class="excel-rib-row">
+            <button type="button" class="excel-rib-btn excel-rib-sm${hasPrintArea ? " active" : " excel-green"}" id="plSetPrintAreaBtn" title="Set Print Area from selected rows/columns (or entire sheet)">🖨 Set Print Area</button>
+            ${hasPrintArea ? `<button type="button" class="excel-rib-btn excel-rib-sm danger-ready" id="plClearPrintAreaBtn" title="Clear active Print Area">✕ Clear Area</button>` : ""}
+            <button type="button" class="excel-rib-btn excel-rib-sm" id="plPrintNowBtn" title="Print worksheet or Save as PDF">🖨 Print Preview</button>
+          </div>
+        </div>
+        <div class="excel-rib-group-label">Page Setup & Print Area</div>
+      </div>
+
+      <div class="excel-ribbon-group">
+        <div class="excel-rib-rows">
+          <div class="excel-rib-row">
+            <button type="button" class="excel-rib-btn excel-rib-sm${st.rtl ? " active" : " excel-green"}" id="plRtlBtn" title="Switch entire worksheet Right-to-Left (Arabic / RTL Excel layout)">⇄ Sheet Right-to-Left ${st.rtl ? "(ON)" : ""}</button>
+          </div>
+          <div class="excel-rib-row">
+            <button type="button" class="excel-rib-btn excel-rib-sm excel-check-btn${st.showGridlines ? " active" : ""}" id="plViewGridBtn">${st.showGridlines ? "☑" : "☐"} View Grid</button>
+            <button type="button" class="excel-rib-btn excel-rib-sm excel-check-btn${st.printGridlines ? " active" : ""}" id="plPrintGridBtn">${st.printGridlines ? "☑" : "☐"} Print Grid</button>
+            <button type="button" class="excel-rib-btn excel-rib-sm excel-check-btn${st.showHeadings ? " active" : ""}" id="plViewHeadBtn">${st.showHeadings ? "☑" : "☐"} Headings</button>
+          </div>
+        </div>
+        <div class="excel-rib-group-label">Sheet Options</div>
+      </div>
+    `;
+
+    // 4. FORMULAS TAB — Function Library (SUM, AVERAGE, COUNT, MAX, MIN, IF)
+    const formulasBody = `
+      <div class="excel-ribbon-group">
+        <div class="excel-rib-rows">
+          <div class="excel-rib-row">
+            <button type="button" class="excel-rib-btn excel-rib-sm excel-green" data-excel-fn="SUM" title="Calculate =SUM() on selected column or sheet">Σ SUM</button>
+            <button type="button" class="excel-rib-btn excel-rib-sm" data-excel-fn="AVERAGE" title="Calculate =AVERAGE()">x̄ AVERAGE</button>
+            <button type="button" class="excel-rib-btn excel-rib-sm" data-excel-fn="COUNT" title="Calculate =COUNT()"># COUNT</button>
+          </div>
+          <div class="excel-rib-row">
+            <button type="button" class="excel-rib-btn excel-rib-sm" data-excel-fn="MAX" title="Find =MAX() highest value">↑ MAX</button>
+            <button type="button" class="excel-rib-btn excel-rib-sm" data-excel-fn="MIN" title="Find =MIN() lowest value">↓ MIN</button>
+            <button type="button" class="excel-rib-btn excel-rib-sm" data-excel-fn="IF_DUE" title="Count unpaid rows via =COUNTIF(Due > 0)">⑂ IF Due</button>
+          </div>
+        </div>
+        <div class="excel-rib-group-label">Function Library</div>
+      </div>
+
+      <div class="excel-ribbon-group">
+        <div class="excel-rib-rows">
+          <div class="excel-rib-row">
+            <button type="button" class="excel-rib-btn excel-rib-sm${st.showFormulaBar ? " active" : ""}" id="fnToggleFormulaBarBtn">ƒx Formula Bar</button>
+            <button type="button" class="excel-rib-btn excel-rib-sm" id="fnRecalcBtn">🔄 Calculate Now</button>
+          </div>
+          <div class="excel-rib-row">
+            <span class="excel-rib-chip">Select any column or click Σ SUM</span>
+          </div>
+        </div>
+        <div class="excel-rib-group-label">Formula Auditing</div>
+      </div>
+    `;
+
+    // 5. DATA TAB — Get Data, Sort, Filter, Remove Duplicates, Data Validation
+    const isSort = (f, d) => state.sortField === f && state.sortDir === d;
+    const dataBody = `
+      <div class="excel-ribbon-group">
+        <div class="excel-rib-rows">
+          <div class="excel-rib-row">
+            ${ro ? "" : `<button type="button" class="excel-rib-btn excel-rib-sm" id="dataImportBtn">📗 From Excel/PDF</button>`}
+            <button type="button" class="excel-rib-btn excel-rib-sm" id="dataExportCsvBtn">⬇ Export CSV</button>
+          </div>
+          <div class="excel-rib-row">
+            <button type="button" class="excel-rib-btn excel-rib-sm excel-green" id="dataSyncCloudBtn">☁ Refresh All (Cloud Sync)</button>
+          </div>
+        </div>
+        <div class="excel-rib-group-label">Get & Transform</div>
+      </div>
+
+      <div class="excel-ribbon-group">
+        <div class="excel-rib-rows">
+          <div class="excel-rib-row">
+            <button type="button" class="excel-rib-btn excel-rib-sm${isSort("name", "asc") ? " active" : ""}" data-ribbon-sort="name:asc">A→Z</button>
+            <button type="button" class="excel-rib-btn excel-rib-sm${isSort("name", "desc") ? " active" : ""}" data-ribbon-sort="name:desc">Z→A</button>
+            <button type="button" class="excel-rib-btn excel-rib-sm${isSort("date", "desc") ? " active" : ""}" data-ribbon-sort="date:desc">📅 Latest</button>
+            <button type="button" class="excel-rib-btn excel-rib-sm${isSort("cost", "desc") ? " active" : ""}" data-ribbon-sort="cost:desc">💰 High→Low</button>
+            <button type="button" class="excel-rib-btn excel-rib-sm${isSort("cost", "asc") ? " active" : ""}" data-ribbon-sort="cost:asc">💰 Low→High</button>
+          </div>
+          <div class="excel-rib-row">
+            <button type="button" class="excel-rib-btn excel-rib-sm" id="dataFindBtn">🔍 Find</button>
+            <button type="button" class="excel-rib-btn excel-rib-sm${state.pendingOnly ? " active" : ""}" id="dataPendingOnlyBtn">⏳ Pending Only</button>
+            <button type="button" class="excel-rib-btn excel-rib-sm" id="dataClearFilterBtn">✕ Clear Filter</button>
+          </div>
+        </div>
+        <div class="excel-rib-group-label">Sort & Filter</div>
+      </div>
+
       ${ro ? "" : `
       <div class="excel-ribbon-group">
-        <div class="excel-rib-controls">
-          <button type="button" class="excel-rib-btn excel-green" id="ribbonAddColBtn" title="Insert 1 or more columns">+ Col</button>
-          <button type="button" class="excel-rib-btn excel-green" id="ribbonAddRowBtn" title="Insert new blank row">+ Row</button>
-          <button type="button" class="excel-rib-btn" id="ribbonDelColsBtn" disabled title="Select column letters (A, B, C...) then click to delete">🗑 Del Cols</button>
-          <button type="button" class="excel-rib-btn" id="ribbonDelRowsBtn" disabled title="Select row numbers (1, 2, 3...) then click to delete">🗑 Del Rows</button>
-          <button type="button" class="excel-rib-btn" id="ribbonClearCellsBtn" disabled title="Clear values in selected columns/rows/cell">⌫ Clear</button>
-          <button type="button" class="excel-rib-btn" id="ribbonAutoFitBtn" title="Auto-fit selected column widths (or all columns)">↔ Auto-Fit</button>
-          ${hiddenCount > 0 ? `<button type="button" class="excel-rib-btn excel-green" id="ribbonRestoreColsBtn" title="Restore ${hiddenCount} deleted built-in column(s)">↺ Restore (${hiddenCount})</button>` : ""}
+        <div class="excel-rib-rows">
+          <div class="excel-rib-row">
+            <button type="button" class="excel-rib-btn excel-rib-sm" id="dataRemoveDupesBtn" title="Find and remove duplicate rows in this sheet">🧹 Remove Duplicates</button>
+          </div>
+          <div class="excel-rib-row">
+            <button type="button" class="excel-rib-btn excel-rib-sm" id="dataValidationBtn" title="Edit allowed Status dropdown options for this sheet">✓ Data Validation</button>
+          </div>
         </div>
-        <div class="excel-rib-group-label">Cells & Editing</div>
+        <div class="excel-rib-group-label">Data Tools</div>
       </div>
       `}
     `;
 
-    const insertBody = `
+    // 6. REVIEW TAB — Workbook Statistics, Comments, Protect Sheet, Share
+    const reviewBody = `
       <div class="excel-ribbon-group">
-        <div class="excel-rib-controls">
-          <button type="button" class="excel-rib-btn excel-green" id="insAdd1RowBtn" title="Insert 1 blank row">+ 1 Row</button>
-          <button type="button" class="excel-rib-btn" id="insAdd5RowsBtn" title="Insert 5 blank rows">+ 5 Rows</button>
-          <button type="button" class="excel-rib-btn" id="insAdd10RowsBtn" title="Insert 10 blank rows">+ 10 Rows</button>
+        <div class="excel-rib-rows">
+          <div class="excel-rib-row">
+            <button type="button" class="excel-rib-btn excel-rib-sm excel-green" id="revStatsBtn" title="Show Workbook Statistics (sheets, rows, cells, totals)">📊 Workbook Statistics</button>
+          </div>
+          <div class="excel-rib-row">
+            <span class="excel-rib-chip">${state.sections.length} Sheets • ${state.records.length} Records</span>
+          </div>
         </div>
-        <div class="excel-rib-group-label">Rows</div>
+        <div class="excel-rib-group-label">Proofing</div>
       </div>
 
+      ${ro ? "" : `
       <div class="excel-ribbon-group">
-        <div class="excel-rib-controls">
-          <button type="button" class="excel-rib-btn excel-green" id="insAddColBtn" title="Add custom named column">+ Insert Column</button>
-          <button type="button" class="excel-rib-btn" id="insAdd3ColsBtn" title="Quickly add 3 new blank columns">+ 3 Blank Cols</button>
-          <button type="button" class="excel-rib-btn" id="insManageColsBtn" title="Reorder, rename or delete columns">⚙ Manage Cols</button>
+        <div class="excel-rib-rows">
+          <div class="excel-rib-row">
+            <button type="button" class="excel-rib-btn excel-rib-sm" id="revNewCommentBtn" title="Add or edit comment/note on active row">💬 New Comment</button>
+          </div>
+          <div class="excel-rib-row">
+            <button type="button" class="excel-rib-btn excel-rib-sm" id="revDelCommentBtn" title="Delete note from active row">🗑 Delete Comment</button>
+          </div>
         </div>
-        <div class="excel-rib-group-label">Columns</div>
+        <div class="excel-rib-group-label">Comments</div>
       </div>
+      `}
 
       <div class="excel-ribbon-group">
-        <div class="excel-rib-controls">
-          <button type="button" class="excel-rib-btn excel-green" id="insNewEntryBtn" title="Open full employee entry form">📝 New Entry Form</button>
-          <button type="button" class="excel-rib-btn" id="insNewSheetBtn" title="Create a new sidebar button & worksheet">📄 New Sheet / Button</button>
+        <div class="excel-rib-rows">
+          <div class="excel-rib-row">
+            <button type="button" class="excel-rib-btn excel-rib-sm${ro ? " active" : ""}" id="revProtectSheetBtn" title="${ro ? "Unlock Admin editing" : "Protect Sheet (Read-Only Viewer Lock)"}">${ro ? "🔓 Unprotect Sheet" : "🔒 Protect Sheet"}</button>
+            ${ro ? "" : `<button type="button" class="excel-rib-btn excel-rib-sm excel-green" id="revShareViewersBtn" title="Share Read-Only Viewer Link">🤝 Share / Viewers</button>`}
+          </div>
+          <div class="excel-rib-row">
+            <button type="button" class="excel-rib-btn excel-rib-sm" id="revCopySheetLinkBtn" title="Copy direct Link to This Sheet">📌 Link to This Sheet</button>
+          </div>
         </div>
-        <div class="excel-rib-group-label">Forms & Sheets</div>
-      </div>
-
-      <div class="excel-ribbon-group">
-        <div class="excel-rib-controls">
-          <button type="button" class="excel-rib-btn" id="insImportExcelBtn" title="Auto-import columns & rows from Microsoft Excel (.xlsx, .csv)">📗 Import Excel</button>
-          <button type="button" class="excel-rib-btn" id="insImportPdfBtn" title="Auto-extract employee records from PDF file">📕 Import PDF</button>
-        </div>
-        <div class="excel-rib-group-label">Import Data</div>
-      </div>
-
-      <div class="excel-ribbon-group">
-        <div class="excel-rib-controls">
-          <button type="button" class="excel-rib-btn" id="insChartsBtn" title="Jump to interactive Bar Charts on Home dashboard">📊 Charts</button>
-          <button type="button" class="excel-rib-btn" id="insNoteBtn" title="Insert or edit Note on active employee row">💬 Insert Note</button>
-          <button type="button" class="excel-rib-btn" id="insPrintBtn" title="Print worksheet or save as PDF">🖨 Print / PDF</button>
-        </div>
-        <div class="excel-rib-group-label">Charts & Output</div>
+        <div class="excel-rib-group-label">Protect & Share</div>
       </div>
     `;
 
-    const isSort = (f, d) => state.sortField === f && state.sortDir === d;
-    const dataBody = `
-      <div class="excel-ribbon-group">
-        <div class="excel-rib-controls">
-          <button type="button" class="excel-rib-btn${isSort("name", "asc") ? " active" : ""}" data-ribbon-sort="name:asc" title="Sort Name A to Z">A→Z Name</button>
-          <button type="button" class="excel-rib-btn${isSort("name", "desc") ? " active" : ""}" data-ribbon-sort="name:desc" title="Sort Name Z to A">Z→A Name</button>
-          <button type="button" class="excel-rib-btn${isSort("date", "desc") ? " active" : ""}" data-ribbon-sort="date:desc" title="Sort by Latest Date">📅 Latest Date</button>
-          <button type="button" class="excel-rib-btn${isSort("cost", "desc") ? " active" : ""}" data-ribbon-sort="cost:desc" title="Sort Highest Amount first">💰 High→Low</button>
-          <button type="button" class="excel-rib-btn${isSort("cost", "asc") ? " active" : ""}" data-ribbon-sort="cost:asc" title="Sort Lowest Amount first">💰 Low→High</button>
-        </div>
-        <div class="excel-rib-group-label">Sort</div>
-      </div>
-
-      <div class="excel-ribbon-group">
-        <div class="excel-rib-controls">
-          <button type="button" class="excel-rib-btn" id="dataFindBtn" title="Search across every column in this sheet">🔍 Find</button>
-          <button type="button" class="excel-rib-btn${state.pendingOnly ? " active" : ""}" id="dataPendingOnlyBtn" title="Show only Pending / Due balance rows">⏳ Pending Only</button>
-          <button type="button" class="excel-rib-btn" id="dataClearFilterBtn" title="Clear search, status & pending filters">✕ Clear Filter</button>
-        </div>
-        <div class="excel-rib-group-label">Filter</div>
-      </div>
-
-      <div class="excel-ribbon-group">
-        <div class="excel-rib-controls">
-          ${ro ? "" : `<button type="button" class="excel-rib-btn" id="dataImportBtn" title="Import Excel or PDF file">📥 Import</button>`}
-          <button type="button" class="excel-rib-btn" id="dataExportCsvBtn" title="Download this sheet as Excel CSV">⬇ Export CSV</button>
-          <button type="button" class="excel-rib-btn excel-green" id="dataSyncCloudBtn" title="Sync latest changes with Cloud">☁ Cloud Sync</button>
-        </div>
-        <div class="excel-rib-group-label">Data Tools</div>
-      </div>
-    `;
-
+    // 7. VIEW TAB — Workbook Views, Freeze Panes, Show, Zoom, Row Density
     const viewBody = `
       <div class="excel-ribbon-group">
-        <div class="excel-rib-controls">
-          <button type="button" class="excel-rib-btn${st.freezeHeader && st.freezeCols === 0 ? " active" : (st.freezeHeader ? " freeze-partial" : "")}" id="viewFreezeHeaderBtn" title="Freeze top column letters (A–Z), header rows & bottom Total row while scrolling">❄️ Freeze Top Header</button>
-          <button type="button" class="excel-rib-btn${st.freezeCols === 1 ? " active" : ""}" id="viewFreezeCol1Btn" title="Freeze First Column (# + Column A) while scrolling horizontally">❄️ Freeze First Col</button>
-          <button type="button" class="excel-rib-btn${st.freezeHeader && st.freezeCols === 2 ? " active" : ""}" id="viewFreezeHeader2ColsBtn" title="Freeze Top Header + First 2 Columns (A & B) simultaneously">❄️ Header + 2 Cols</button>
-          <button type="button" class="excel-rib-btn${!st.freezeHeader && st.freezeCols === 0 ? " active" : ""}" id="viewUnfreezeAllBtn" title="Unfreeze all frozen rows and columns">🔓 Unfreeze All</button>
+        <div class="excel-rib-rows">
+          <div class="excel-rib-row">
+            <button type="button" class="excel-rib-btn excel-rib-sm${!st.pageLayoutView && !state.fullScreenSheet ? " active" : ""}" id="viewNormalBtn">⊞ Normal</button>
+            <button type="button" class="excel-rib-btn excel-rib-sm${st.pageLayoutView ? " active" : ""}" id="viewPageLayoutBtn">📄 Page Layout</button>
+          </div>
+          <div class="excel-rib-row">
+            <button type="button" class="excel-rib-btn excel-rib-sm${state.fullScreenSheet ? " active" : " excel-green"}" id="viewFullScreenBtn">${state.fullScreenSheet ? "✕ Exit Full Screen" : "⛶ Full Screen"}</button>
+          </div>
+        </div>
+        <div class="excel-rib-group-label">Workbook Views</div>
+      </div>
+
+      <div class="excel-ribbon-group">
+        <div class="excel-rib-rows">
+          <div class="excel-rib-row">
+            <button type="button" class="excel-rib-btn excel-rib-sm${st.freezeHeader && st.freezeCols === 0 ? " active" : (st.freezeHeader ? " freeze-partial" : "")}" id="viewFreezeHeaderBtn" title="Freeze top column letters (A–Z), header rows & bottom Total row">❄️ Freeze Top Header</button>
+            <button type="button" class="excel-rib-btn excel-rib-sm${st.freezeCols === 1 ? " active" : ""}" id="viewFreezeCol1Btn" title="Freeze First Column (# + Col A)">❄️ Freeze First Col</button>
+          </div>
+          <div class="excel-rib-row">
+            <button type="button" class="excel-rib-btn excel-rib-sm${st.freezeHeader && st.freezeCols === 2 ? " active" : ""}" id="viewFreezeHeader2ColsBtn" title="Freeze Top Header + First 2 Columns (A & B)">❄️ Header + 2 Cols</button>
+            <button type="button" class="excel-rib-btn excel-rib-sm${!st.freezeHeader && st.freezeCols === 0 ? " active" : ""}" id="viewUnfreezeAllBtn" title="Unfreeze all rows & columns">🔓 Unfreeze All</button>
+          </div>
         </div>
         <div class="excel-rib-group-label">Freeze Panes</div>
       </div>
 
       <div class="excel-ribbon-group">
-        <div class="excel-rib-controls">
-          <button type="button" class="excel-rib-btn excel-check-btn${st.showGridlines ? " active" : ""}" id="viewToggleGridlinesBtn" title="Show or hide Excel cell gridlines">${st.showGridlines ? "☑" : "☐"} Gridlines</button>
-          <button type="button" class="excel-rib-btn excel-check-btn${st.showHeadings ? " active" : ""}" id="viewToggleHeadingsBtn" title="Show or hide A–Z column letters and 1–9 row numbers">${st.showHeadings ? "☑" : "☐"} Headings</button>
-          <button type="button" class="excel-rib-btn excel-check-btn${st.showFormulaBar ? " active" : ""}" id="viewToggleFormulaBtn" title="Show or hide the fx Formula Bar">${st.showFormulaBar ? "☑" : "☐"} Formula Bar</button>
-          <button type="button" class="excel-rib-btn excel-check-btn${st.showBanner ? " active" : ""}" id="viewToggleBannerBtn" title="Show or hide top KPI summary cards">${st.showBanner ? "☑" : "☐"} Summary Cards</button>
+        <div class="excel-rib-rows">
+          <div class="excel-rib-row">
+            <button type="button" class="excel-rib-btn excel-rib-sm excel-check-btn${st.showGridlines ? " active" : ""}" id="viewToggleGridlinesBtn">${st.showGridlines ? "☑" : "☐"} Gridlines</button>
+            <button type="button" class="excel-rib-btn excel-rib-sm excel-check-btn${st.showHeadings ? " active" : ""}" id="viewToggleHeadingsBtn">${st.showHeadings ? "☑" : "☐"} Headings</button>
+          </div>
+          <div class="excel-rib-row">
+            <button type="button" class="excel-rib-btn excel-rib-sm excel-check-btn${st.showFormulaBar ? " active" : ""}" id="viewToggleFormulaBtn">${st.showFormulaBar ? "☑" : "☐"} Formula Bar</button>
+            <button type="button" class="excel-rib-btn excel-rib-sm excel-check-btn${st.showBanner ? " active" : ""}" id="viewToggleBannerBtn">${st.showBanner ? "☑" : "☐"} Summary Cards</button>
+          </div>
         </div>
         <div class="excel-rib-group-label">Show</div>
       </div>
 
       <div class="excel-ribbon-group">
-        <div class="excel-rib-controls">
-          <button type="button" class="excel-rib-btn" id="viewZoomOutBtn" title="Zoom Out">−</button>
-          <button type="button" class="excel-rib-btn" id="viewZoomResetBtn" title="Reset Zoom to 100%">${st.zoom}%</button>
-          <button type="button" class="excel-rib-btn" id="viewZoomInBtn" title="Zoom In">+</button>
+        <div class="excel-rib-rows">
+          <div class="excel-rib-row">
+            <button type="button" class="excel-rib-btn excel-rib-sm" id="viewZoomOutBtn" title="Zoom Out">−</button>
+            <button type="button" class="excel-rib-btn excel-rib-sm" id="viewZoomResetBtn" title="Reset Zoom to 100%">${st.zoom}%</button>
+            <button type="button" class="excel-rib-btn excel-rib-sm" id="viewZoomInBtn" title="Zoom In">+</button>
+          </div>
+          <div class="excel-rib-row">
+            <button type="button" class="excel-rib-btn excel-rib-sm${st.rowDensity === "compact" ? " active" : ""}" data-row-density="compact">Compact</button>
+            <button type="button" class="excel-rib-btn excel-rib-sm${st.rowDensity === "normal" ? " active" : ""}" data-row-density="normal">Normal</button>
+            <button type="button" class="excel-rib-btn excel-rib-sm${st.rowDensity === "tall" ? " active" : ""}" data-row-density="tall">Tall</button>
+          </div>
         </div>
-        <div class="excel-rib-group-label">Zoom</div>
-      </div>
-
-      <div class="excel-ribbon-group">
-        <div class="excel-rib-controls">
-          <button type="button" class="excel-rib-btn${st.rowDensity === "compact" ? " active" : ""}" data-row-density="compact" title="Compact row height (more rows visible)">Compact</button>
-          <button type="button" class="excel-rib-btn${st.rowDensity === "normal" ? " active" : ""}" data-row-density="normal" title="Normal Excel row height">Normal</button>
-          <button type="button" class="excel-rib-btn${st.rowDensity === "tall" ? " active" : ""}" data-row-density="tall" title="Spacious row height">Tall</button>
-          <button type="button" class="excel-rib-btn${state.fullScreenSheet ? " active" : " excel-green"}" id="viewFullScreenBtn" title="Expand Excel sheet to Full Screen (Esc to exit)">${state.fullScreenSheet ? "✕ Exit Full Screen" : "⛶ Full Screen"}</button>
-        </div>
-        <div class="excel-rib-group-label">Window & Rows</div>
+        <div class="excel-rib-group-label">Zoom & Rows</div>
       </div>
     `;
 
     const activePanelHTML =
-      curTab === "insert" ? insertBody :
-      curTab === "data"   ? dataBody :
-      curTab === "view"   ? viewBody :
+      curTab === "insert"      ? insertBody :
+      curTab === "page-layout" ? pageLayoutBody :
+      curTab === "formulas"    ? formulasBody :
+      curTab === "data"        ? dataBody :
+      curTab === "review"      ? reviewBody :
+      curTab === "view"        ? viewBody :
       homeBody;
 
     return `
       <div class="excel-ribbon-shell" id="excelRibbonShell">
         <div class="excel-ribbon-tabs" role="tablist" aria-label="Microsoft Excel Ribbon Tabs">
           <div class="excel-ribbon-tab-list">
+            <button type="button" class="excel-rib-tab excel-file-tab" id="excelFileTabBtn" title="File Menu (Info, New, Open, Save, Print, Share, Export, Options)">File</button>
             <button type="button" class="excel-rib-tab${curTab === "home" ? " active" : ""}" data-ribbon-tab="home" role="tab" aria-selected="${curTab === "home"}">Home</button>
             ${ro ? "" : `<button type="button" class="excel-rib-tab${curTab === "insert" ? " active" : ""}" data-ribbon-tab="insert" role="tab" aria-selected="${curTab === "insert"}">Insert</button>`}
+            <button type="button" class="excel-rib-tab${curTab === "page-layout" ? " active" : ""}" data-ribbon-tab="page-layout" role="tab" aria-selected="${curTab === "page-layout"}">Page Layout</button>
+            <button type="button" class="excel-rib-tab${curTab === "formulas" ? " active" : ""}" data-ribbon-tab="formulas" role="tab" aria-selected="${curTab === "formulas"}">Formulas</button>
             <button type="button" class="excel-rib-tab${curTab === "data" ? " active" : ""}" data-ribbon-tab="data" role="tab" aria-selected="${curTab === "data"}">Data</button>
+            <button type="button" class="excel-rib-tab${curTab === "review" ? " active" : ""}" data-ribbon-tab="review" role="tab" aria-selected="${curTab === "review"}">Review</button>
             <button type="button" class="excel-rib-tab${curTab === "view" ? " active" : ""}" data-ribbon-tab="view" role="tab" aria-selected="${curTab === "view"}">View</button>
           </div>
           <div class="excel-ribbon-tab-right">
+            <div class="excel-share-menu-wrap" id="excelShareMenuWrap">
+              <button type="button" class="excel-share-top-btn" id="excelShareDropdownBtn" aria-expanded="false" title="Share, Copy Link, Link to This Sheet">🤝 Share ▾</button>
+              <div class="excel-share-dropdown hidden" id="excelShareDropdown" role="menu">
+                ${ro ? "" : `<button type="button" class="excel-share-item" id="shareDropOpenModalBtn"><span>🤝</span><div><strong>Share</strong><small>Manage Read-Only Viewers & PIN</small></div></button>`}
+                <button type="button" class="excel-share-item" id="shareDropCopyLinkBtn"><span>🔗</span><div><strong>Copy Link</strong><small>Copy live Read-Only Workbook link</small></div></button>
+                <button type="button" class="excel-share-item" id="shareDropLinkSheetBtn"><span>📌</span><div><strong>Link to This Sheet</strong><small>Direct link to "${escapeHtml(sec.label)}"</small></div></button>
+                <div class="excel-share-divider"></div>
+                <button type="button" class="excel-share-item" id="shareDropCopyTableBtn"><span>📋</span><div><strong>Copy Table</strong><small>Paste straight into Excel / WhatsApp</small></div></button>
+              </div>
+            </div>
             <button type="button" class="excel-freeze-chip${freezeOn ? " on" : ""}" id="ribbonFreezeStatusChip" title="Click to open View → Freeze Panes">${freezeText}</button>
             <span class="excel-zoom-chip" title="Current worksheet zoom">${st.zoom}%</span>
-            <button type="button" class="excel-tab-mini-btn${state.fullScreenSheet ? " active" : ""}" id="ribbonTabFullScreenBtn" title="${state.fullScreenSheet ? "Exit Full Screen (Esc)" : "Full Screen Excel View"}">${state.fullScreenSheet ? "✕ Exit Full" : "⛶ Full"}</button>
+            <button type="button" class="excel-tab-mini-btn${state.fullScreenSheet ? " active" : ""}" id="ribbonTabFullScreenBtn" title="${state.fullScreenSheet ? "Exit Full Screen (Esc)" : "Full Screen Excel View"}">${state.fullScreenSheet ? "✕ Exit" : "⛶ Full"}</button>
             <button type="button" class="excel-tab-mini-btn" id="ribbonCollapseBtn" title="${state.ribbonCollapsed ? "Expand Ribbon" : "Collapse Ribbon"}">${state.ribbonCollapsed ? "▼" : "▲"}</button>
           </div>
         </div>
@@ -1499,11 +1947,13 @@
         </div>
       </div>
 
+      ${renderExcelSlicerHTML(sec)}
+
       ${st.showFormulaBar ? `
       <div class="excel-formula-bar" id="excelFormulaBar">
-        <div class="excel-name-box" id="excelNameBox" title="Selected cell or column range">—</div>
+        <div class="excel-name-box" id="excelNameBox" title="Selected cell, Header, or column range">—</div>
         <div class="excel-fx-badge">fx</div>
-        <input type="text" id="excelFormulaInput" class="excel-formula-input" ${ro ? "readonly" : ""} placeholder="${ro ? "Click any cell to inspect or copy its full value..." : "Click any cell to edit here, or click & drag column letters (A, B, C...) to select multiple columns..."}" />
+        <input type="text" id="excelFormulaInput" class="excel-formula-input" ${ro ? "readonly" : ""} placeholder="${ro ? "Click any cell to inspect or copy its full value..." : "Click any cell to edit here, click #▸ to select ONLY the Header row, or drag column letters (A, B, C...)..."}" />
       </div>
       ` : ""}
     `;
@@ -1628,7 +2078,7 @@
           ${ro ? "" : `<button type="button" id="editIvBannerBtn" class="iv-banner-edit-btn" title="Rename sheet title banner">✎ Edit Title</button>`}
         </div>
         <div class="table-scroll" id="excelTableScroll">
-          <table class="excel-table iv-excel-table excel-resizable" id="activeExcelTable"${buildTableFontStyleAttr(sec)}>
+          <table class="excel-table iv-excel-table excel-resizable" id="activeExcelTable" dir="${sheetSt.rtl ? "rtl" : "ltr"}"${buildTableFontStyleAttr(sec)}>
             ${buildColGroupHTML(sec, visibleAllCols, ro)}
             <thead>
               <tr class="excel-col-letters">
@@ -1636,22 +2086,22 @@
                 ${letterCells.join("")}
                 ${ro ? "" : `<th class="excel-add-col-th" id="headerQuickAddCol" title="Add a new column">+</th>`}
               </tr>
-              <tr class="iv-group-row">
-                <th class="row-num-col" rowspan="2">#</th>
-                ${grpCounts.facility ? `<th colspan="${grpCounts.facility}" class="iv-grp-facility">Facility Data - بيانات المنشأة</th>` : ""}
-                ${grpCounts.visa ? `<th colspan="${grpCounts.visa}" class="iv-grp-visa">Visa Data - بيانات التأشيرة</th>` : ""}
-                ${grpCounts.customer ? `<th colspan="${grpCounts.customer}" class="iv-grp-customer">Customer - العميل</th>` : ""}
-                ${grpCounts.wakalah ? `<th colspan="${grpCounts.wakalah}" class="iv-grp-wakalah">Wakalah - الوكالة</th>` : ""}
-                ${extraCols.length ? `<th colspan="${extraCols.length}" class="iv-grp-extra">Custom Columns (+${extraCols.length})</th>` : ""}
-                <th class="center" rowspan="2">${ro ? "Copy" : "Actions"}</th>
+              <tr class="iv-group-row excel-main-header-row">
+                <th class="row-num-col${ro ? "" : " header-select-trigger"}" id="excelHeaderSelectBtn" rowspan="2" title="${ro ? "Header Row" : "Click arrow (▸) to select ONLY the Header row & change Header color!"}"><span class="hdr-num-wrap">#${ro ? "" : `<span class="header-sel-arrow">▸</span>`}</span></th>
+                ${grpCounts.facility ? `<th colspan="${grpCounts.facility}" class="iv-grp-facility"${buildHeaderFormatStyleAttr(sec)}>Facility Data - بيانات المنشأة</th>` : ""}
+                ${grpCounts.visa ? `<th colspan="${grpCounts.visa}" class="iv-grp-visa"${buildHeaderFormatStyleAttr(sec)}>Visa Data - بيانات التأشيرة</th>` : ""}
+                ${grpCounts.customer ? `<th colspan="${grpCounts.customer}" class="iv-grp-customer"${buildHeaderFormatStyleAttr(sec)}>Customer - العميل</th>` : ""}
+                ${grpCounts.wakalah ? `<th colspan="${grpCounts.wakalah}" class="iv-grp-wakalah"${buildHeaderFormatStyleAttr(sec)}>Wakalah - الوكالة</th>` : ""}
+                ${extraCols.length ? `<th colspan="${extraCols.length}" class="iv-grp-extra"${buildHeaderFormatStyleAttr(sec)}>Custom Columns (+${extraCols.length})</th>` : ""}
+                <th class="center" rowspan="2"${buildHeaderFormatStyleAttr(sec)}>${ro ? "Copy" : "Actions"}</th>
                 ${ro ? "" : `<th class="center" rowspan="2" style="width:44px;min-width:44px;padding:6px;"><button type="button" class="row-btn" id="headerAddColBtn2" title="Add new column">+</button></th>`}
               </tr>
-              <tr class="iv-col-header-row">
+              <tr class="iv-col-header-row excel-main-header-row">
                 ${visibleBaseCols.map((col, idx) => {
                   const lbl = getIvColLabel(sec, col);
                   const sortKey = col.storage === "core" ? col.key : ("extra:" + col.key);
                   return `
-                    <th class="${col.hdCls} sortable has-resizer" data-col-idx="${idx}" data-col-key="${escapeHtml(col.key)}" data-sort="${escapeHtml(sortKey)}">
+                    <th class="${col.hdCls} sortable has-resizer" data-col-idx="${idx}" data-col-key="${escapeHtml(col.key)}" data-sort="${escapeHtml(sortKey)}"${buildHeaderFormatStyleAttr(sec)}>
                       ${col.sub ? `<span class="iv-th-ar">${escapeHtml(col.sub)}</span>` : ""}
                       <span class="col-th-inner" style="justify-content:center;">
                         <span class="iv-th-en">${escapeHtml(lbl)}${sortArrow(sortKey)}</span>
@@ -1665,7 +2115,7 @@
                   const idx = visibleBaseCols.length + eIdx;
                   const sortKey = "extra:" + col.id;
                   return `
-                    <th class="iv-hd-extra extra-col-th sortable has-resizer${col.type === "number" ? " num" : ""}" data-col-idx="${idx}" data-col-key="extra:${escapeHtml(col.id)}" data-sort="${escapeHtml(sortKey)}">
+                    <th class="iv-hd-extra extra-col-th sortable has-resizer${col.type === "number" ? " num" : ""}" data-col-idx="${idx}" data-col-key="extra:${escapeHtml(col.id)}" data-sort="${escapeHtml(sortKey)}"${buildHeaderFormatStyleAttr(sec)}>
                       <span class="col-th-inner" style="justify-content:center;">
                         <span class="iv-th-en">${escapeHtml(col.label)}${sortArrow(sortKey)}</span>
                         ${
@@ -1735,7 +2185,8 @@
                     const dataAttr = col.storage === "core"
                       ? `data-field="${col.key}"`
                       : `data-extra-col="${col.key}"`;
-                    return `<td class="${(extraCls + alignCls + edCls).trim()}" ${colMetaAttrs} ${ro ? "" : `data-inline-edit="${r.id}" ${dataAttr} data-kind="${col.kind}"`}${fmtStyle}>${escapeHtml(String(val || ""))}</td>`;
+                    const cellHtml = formatRichCellHTML(val, r.id, col.key, col.kind, sec, ro);
+                    return `<td class="${(extraCls + alignCls + edCls).trim()}" ${colMetaAttrs} ${ro ? "" : `data-inline-edit="${r.id}" ${dataAttr} data-kind="${col.kind}"`}${fmtStyle}>${cellHtml}</td>`;
                   }).join("");
 
                   const extraTds = extraCols
@@ -1744,16 +2195,16 @@
                       const colKey = "extra:" + col.id;
                       const rawVal = ex[col.id];
                       const isNum = col.type === "number";
-                      const displayVal = rawVal != null && rawVal !== ""
-                        ? (isNum ? Number(rawVal).toLocaleString("en-US", { maximumFractionDigits: 2 }) : escapeHtml(String(rawVal)))
-                        : "";
+                      const displayVal = formatRichCellHTML(rawVal, r.id, colKey, col.type || "text", sec, ro);
                       const fmtStyle = buildCellFormatStyleAttr(sec, r.id, colKey);
                       return `<td class="extra-col-td${isNum ? " num" : " center"}${edCls}" data-col-idx="${cIdx}" data-col-key="${escapeHtml(colKey)}" data-row-idx="${rowIdx}" data-rec-id="${r.id}" ${ro ? "" : `data-inline-edit="${r.id}" data-extra-col="${escapeHtml(col.id)}" data-kind="${escapeHtml(col.type || "text")}"`}${fmtStyle}>${displayVal}</td>`;
                     })
                     .join("");
 
+                  const ivDue = Math.max(0, (Number(r.cost) || 0) - (Number(r.paid) || 0));
+                  const condCls = sheetSt.condFmt ? (ivDue > 0 ? " excel-cond-due" : " excel-cond-paid") : "";
                   return `
-                    <tr data-row-id="${r.id}" data-row-idx="${rowIdx}">
+                    <tr class="${condCls.trim()}" data-row-id="${r.id}" data-row-idx="${rowIdx}">
                       <td class="excel-row-num${ro ? "" : " row-selectable"}" data-select-row="${r.id}" data-row-idx="${rowIdx}" title="${ro ? "" : "Click or Shift-Click to select row(s)"}">${rowIdx + 1}</td>
                       ${baseTds}
                       ${extraTds}
@@ -1939,7 +2390,7 @@
         ${renderExcelRibbonAndFormulaHTML(sec, ro)}
 
         <div class="table-scroll" id="excelTableScroll">
-          <table class="excel-table excel-resizable" id="activeExcelTable"${buildTableFontStyleAttr(sec)}>
+          <table class="excel-table excel-resizable" id="activeExcelTable" dir="${sheetSt.rtl ? "rtl" : "ltr"}"${buildTableFontStyleAttr(sec)}>
             ${buildColGroupHTML(sec, visibleAllCols, ro)}
             <thead>
               <tr class="excel-col-letters">
@@ -1947,15 +2398,15 @@
                 ${letterCells.join("")}
                 ${ro ? "" : `<th class="excel-add-col-th" id="headerQuickAddCol" title="Add a new column">+</th>`}
               </tr>
-              <tr>
-                <th class="row-num-col">#</th>
+              <tr class="excel-main-header-row">
+                <th class="row-num-col${ro ? "" : " header-select-trigger"}" id="excelHeaderSelectBtn" title="${ro ? "Header Row" : "Click arrow (▸) to select ONLY the Header row & change Header color!"}"><span class="hdr-num-wrap">#${ro ? "" : `<span class="header-sel-arrow">▸</span>`}</span></th>
                 ${visibleBaseCols.map((c, idx) => {
                   const lbl = c.labelProp ? (sec[c.labelProp] || c.defaultLabel) : c.defaultLabel;
                   const alignCls = c.align === "center" ? " center" : c.align === "right" ? " num" : "";
                   const sortCls = c.sortable ? " sortable" : "";
                   const sortAttr = c.sortable ? ` data-sort="${c.key}"` : "";
                   const renameHtml = c.labelProp ? builtinRenameBtn(c.labelProp, lbl) : "";
-                  return `<th class="${(alignCls + sortCls + " has-resizer").trim()}" data-col-idx="${idx}" data-col-key="${c.key}"${sortAttr}><span class="col-th-inner"><span>${escapeHtml(lbl)}${c.sortable ? sortArrow(c.key) : ""}</span>${renameHtml}</span>${ro ? "" : `<span class="col-resize-handle" data-resize-col="${c.key}" data-resize-idx="${idx}"></span>`}</th>`;
+                  return `<th class="${(alignCls + sortCls + " has-resizer").trim()}" data-col-idx="${idx}" data-col-key="${c.key}"${sortAttr}${buildHeaderFormatStyleAttr(sec)}><span class="col-th-inner"><span>${escapeHtml(lbl)}${c.sortable ? sortArrow(c.key) : ""}</span>${renameHtml}</span>${ro ? "" : `<span class="col-resize-handle" data-resize-col="${c.key}" data-resize-idx="${idx}"></span>`}</th>`;
                 }).join("")}
                 ${extraCols
                   .map((col, eIdx) => {
@@ -1963,7 +2414,7 @@
                     const sortKey = "extra:" + col.id;
                     const isNum = col.type === "number";
                     return `
-                      <th class="extra-col-th sortable has-resizer${isNum ? " num" : ""}" data-col-idx="${idx}" data-col-key="extra:${escapeHtml(col.id)}" data-sort="${escapeHtml(sortKey)}">
+                      <th class="extra-col-th sortable has-resizer${isNum ? " num" : ""}" data-col-idx="${idx}" data-col-key="extra:${escapeHtml(col.id)}" data-sort="${escapeHtml(sortKey)}"${buildHeaderFormatStyleAttr(sec)}>
                         <span class="col-th-inner">
                           <span>${escapeHtml(col.label)}${sortArrow(sortKey)}</span>
                           ${
@@ -1980,7 +2431,7 @@
                     `;
                   })
                   .join("")}
-                <th class="center">${ro ? "Copy" : "Actions"}</th>
+                <th class="center"${buildHeaderFormatStyleAttr(sec)}>${ro ? "Copy" : "Actions"}</th>
                 ${ro ? "" : `<th class="center" style="width:44px;min-width:44px;padding:6px;"><button type="button" class="row-btn" id="headerAddColBtn2" title="Add new column">+</button></th>`}
               </tr>
             </thead>
@@ -2026,12 +2477,14 @@
                       return `<td class="num cell-strong${edCls}" ${colMetaAttrs} ${ro ? "" : `data-inline-edit="${r.id}" data-field="cost" data-kind="number"`}${fmtStyle}>${fmtMoney(r.cost)}</td>`;
                     }
                     if (c.key === "paid") {
-                      return `<td class="num cell-green${edCls}" ${colMetaAttrs} ${ro ? "" : `data-inline-edit="${r.id}" data-field="paid" data-kind="number"`}${fmtStyle}>${fmtMoney(r.paid)}</td>`;
+                      const pct = (Number(r.cost) || 0) > 0 ? Math.min(100, Math.round(((Number(r.paid) || 0) / Number(r.cost)) * 100)) : 100;
+                      const sparkHtml = sheetSt.showSparklines ? `<div class="excel-spark-track" title="Paid ${pct}%"><div class="excel-spark-fill" style="width:${pct}%"></div></div>` : "";
+                      return `<td class="num cell-green${edCls}" ${colMetaAttrs} ${ro ? "" : `data-inline-edit="${r.id}" data-field="paid" data-kind="number"`}${fmtStyle}>${fmtMoney(r.paid)}${sparkHtml}</td>`;
                     }
                     if (c.key === "due") {
                       return `<td class="num ${due > 0 ? "cell-red" : "cell-zero"}" ${colMetaAttrs}${fmtStyle}>${fmtMoney(due)}</td>`;
                     }
-                    return `<td class="cell-muted${edCls}" ${colMetaAttrs} ${ro ? "" : `data-inline-edit="${r.id}" data-field="notes" data-kind="text"`}${fmtStyle}>${escapeHtml(r.notes || "")}</td>`;
+                    return `<td class="cell-muted${edCls}" ${colMetaAttrs} ${ro ? "" : `data-inline-edit="${r.id}" data-field="notes" data-kind="text"`}${fmtStyle}>${formatRichCellHTML(r.notes || "", r.id, "notes", "text", sec, ro)}</td>`;
                   }).join("");
 
                   const extraTds = extraCols
@@ -2040,15 +2493,14 @@
                       const colKey = "extra:" + col.id;
                       const rawVal = extraMap[col.id];
                       const isNum = col.type === "number";
-                      const displayVal = rawVal != null && rawVal !== ""
-                        ? (isNum ? Number(rawVal).toLocaleString("en-US", { maximumFractionDigits: 2 }) : escapeHtml(String(rawVal)))
-                        : "";
+                      const displayVal = formatRichCellHTML(rawVal, r.id, colKey, col.type || "text", sec, ro);
                       const fmtStyle = buildCellFormatStyleAttr(sec, r.id, colKey);
-                      return `<td class="extra-col-td${isNum ? " num" : ""}${edCls}" data-col-idx="${cIdx}" data-col-key="${escapeHtml(colKey)}" data-row-idx="${rowIdx}" data-rec-id="${r.id}" ${ro ? "" : `data-inline-edit="${r.id}" data-extra-col="${escapeHtml(col.id)}" data-kind="${escapeHtml(col.type || "text")}"`}${fmtStyle}>${displayVal}</td>`;
+                      return `<td class="extra-col-td${isNum ? " num" : (col.type === "checkbox" || col.type === "image" ? " center" : "")}${edCls}" data-col-idx="${cIdx}" data-col-key="${escapeHtml(colKey)}" data-row-idx="${rowIdx}" data-rec-id="${r.id}" ${ro ? "" : `data-inline-edit="${r.id}" data-extra-col="${escapeHtml(col.id)}" data-kind="${escapeHtml(col.type || "text")}"`}${fmtStyle}>${displayVal}</td>`;
                     })
                     .join("");
+                  const condCls = sheetSt.condFmt ? (due > 0 ? " excel-cond-due" : " excel-cond-paid") : "";
                   return `
-                    <tr data-row-id="${r.id}" data-row-idx="${rowIdx}">
+                    <tr class="${condCls.trim()}" data-row-id="${r.id}" data-row-idx="${rowIdx}">
                       <td class="excel-row-num${ro ? "" : " row-selectable"}" data-select-row="${r.id}" data-row-idx="${rowIdx}" title="${ro ? "" : "Click or Shift-Click to select row(s)"}">${rowIdx + 1}</td>
                       ${baseTds}
                       ${extraTds}
@@ -2166,6 +2618,19 @@
   function startInlineCellEdit(td, sec) {
     if (isViewerMode()) return;
     if (td.querySelector("input, select")) return;
+
+    // If Format Painter is active, paint formatting onto this cell instead of opening text input
+    if (excelClip.formatPainterStyle && td.dataset.recId && td.dataset.colKey) {
+      const st = getSheetStyle(sec);
+      st.cellStyles[`${td.dataset.recId}::${td.dataset.colKey}`] = { ...excelClip.formatPainterStyle };
+      excelClip.formatPainterStyle = null;
+      saveJSON(STORAGE_KEY_SECTIONS, state.sections);
+      syncWorkspaceToCloud();
+      showToast("🖌 Format painted onto cell");
+      renderPreservingTableScroll(null);
+      return;
+    }
+
     const recId = td.dataset.inlineEdit;
     const field = td.dataset.field || "";
     const extraColId = td.dataset.extraCol || "";
@@ -2176,6 +2641,10 @@
     const currentVal = extraColId
       ? ((rec.extra && rec.extra[extraColId] != null) ? rec.extra[extraColId] : "")
       : (rec[field] ?? "");
+
+    // Skip raw inline text editor for interactive checkbox & image cells
+    const strCur = String(currentVal || "");
+    if (kind === "checkbox" || strCur.startsWith("__CHK__:") || strCur.startsWith("__IMG__::")) return;
     let editor;
 
     if (kind === "type") {
@@ -2569,11 +3038,18 @@
       if (excelSel.cols.has(vc.colKey)) selectedIdxSet.add(i);
     });
 
-    // Update corner triangle highlight
+    // Update corner triangle & Header-Only arrow highlights
     const cornerTh = document.getElementById("excelCornerSelectAll");
     if (cornerTh) {
       cornerTh.classList.toggle("all-selected", Boolean(excelSel.allSelected));
     }
+    const hdrSelectTh = document.getElementById("excelHeaderSelectBtn");
+    if (hdrSelectTh) {
+      hdrSelectTh.classList.toggle("header-selected-btn", Boolean(excelSel.headerSelected));
+    }
+    tbl.querySelectorAll("thead tr.excel-main-header-row").forEach((tr) => {
+      tr.classList.toggle("header-row-selected", Boolean(excelSel.headerSelected));
+    });
 
     // Update column letter highlights
     tbl.querySelectorAll("th.excel-col-letter").forEach((th) => {
@@ -2617,19 +3093,25 @@
     if (delColsBtn) {
       delColsBtn.disabled = colCount === 0;
       delColsBtn.classList.toggle("danger-ready", colCount > 0);
-      delColsBtn.textContent = colCount > 0 ? `🗑 Delete Cols (${colCount})` : "🗑 Delete Cols";
+      delColsBtn.textContent = colCount > 0 ? `🗑 Del Cols (${colCount})` : "🗑 Del Cols";
     }
     if (delRowsBtn) {
       delRowsBtn.disabled = rowCount === 0;
       delRowsBtn.classList.toggle("danger-ready", rowCount > 0);
-      delRowsBtn.textContent = rowCount > 0 ? `🗑 Delete Rows (${rowCount})` : "🗑 Delete Rows";
+      delRowsBtn.textContent = rowCount > 0 ? `🗑 Del Rows (${rowCount})` : "🗑 Del Rows";
     }
     if (clearBtn) {
-      clearBtn.disabled = colCount === 0 && rowCount === 0 && !excelSel.activeCell;
+      clearBtn.disabled = !excelSel.headerSelected && colCount === 0 && rowCount === 0 && !excelSel.activeCell;
     }
 
     if (nameBox && fxInput) {
-      if (excelSel.allSelected) {
+      if (excelSel.headerSelected) {
+        nameBox.textContent = "HEADER";
+        if (document.activeElement !== fxInput) {
+          fxInput.value = "";
+          fxInput.placeholder = "Header row selected — pick Fill Color (🪣), Text Color (A), Bold (B), Italic (I), or Alignment to style ONLY the Header!";
+        }
+      } else if (excelSel.allSelected) {
         nameBox.textContent = "ALL";
         if (document.activeElement !== fxInput) {
           fxInput.value = "";
@@ -2670,15 +3152,19 @@
   function applyExcelFormatChange(sec, patchFn) {
     if (isViewerMode() || !sec) return;
     const st = getSheetStyle(sec);
+    const hasHeader = Boolean(excelSel.headerSelected);
     const hasCols = excelSel.cols.size > 0;
     const hasCell = Boolean(excelSel.activeCell);
 
-    if (!hasCols && !hasCell) {
-      showToast("Select a column (click letter A, B, C...) or a cell first!");
+    if (!hasHeader && !hasCols && !hasCell) {
+      showToast("Click #▸ for Header, click a column letter (A, B, C...), or click a cell first!");
       return;
     }
 
-    if (hasCols) {
+    if (hasHeader) {
+      const prev = st.headerStyle || {};
+      st.headerStyle = patchFn({ ...prev });
+    } else if (hasCols) {
       excelSel.cols.forEach((colKey) => {
         const prev = st.colStyles[colKey] || {};
         st.colStyles[colKey] = patchFn({ ...prev });
@@ -2753,6 +3239,15 @@
 
   function clearSelectedExcelValues(sec) {
     if (isViewerMode() || !sec) return;
+    if (excelSel.headerSelected) {
+      const st = getSheetStyle(sec);
+      st.headerStyle = {};
+      saveJSON(STORAGE_KEY_SECTIONS, state.sections);
+      syncWorkspaceToCloud();
+      showToast("Header formatting reset to default");
+      renderPreservingTableScroll(null);
+      return;
+    }
     const secRecords = getYearRecords().filter((r) => r.section === sec.key);
     const modified = [];
 
@@ -2795,28 +3290,97 @@
     }
   }
 
+  function applyExcelPrintPageStyles(st) {
+    let styleEl = document.getElementById("excelPrintPageStyle");
+    if (!styleEl) {
+      styleEl = document.createElement("style");
+      styleEl.id = "excelPrintPageStyle";
+      document.head.appendChild(styleEl);
+    }
+    const marginVal = st.pageMargins === "narrow" ? "6mm" : st.pageMargins === "wide" ? "20mm" : "12mm";
+    const sizeVal = `${st.pageSize || "A4"} ${st.pageOrientation || "landscape"}`;
+    styleEl.textContent = `
+      @page { size: ${sizeVal}; margin: ${marginVal}; }
+      @media print {
+        ${st.printGridlines === false ? "table.excel-table td, table.excel-table th { border-color: transparent !important; }" : ""}
+        ${st.printHeadings === false ? "table.excel-table thead tr.excel-col-letters, table.excel-table th.row-num-col, table.excel-table td.excel-row-num { display: none !important; }" : ""}
+      }
+    `;
+  }
+
   function applyExcelViewAndFreeze(sec) {
     const scrollEl = document.getElementById("excelTableScroll");
     const tbl = document.getElementById("activeExcelTable");
     if (!scrollEl || !tbl || !sec) return;
     const st = getSheetStyle(sec);
 
-    // Apply body Full Screen state
+    // Apply body Full Screen & Print @page rules
     document.body.classList.toggle("excel-fullscreen", Boolean(state.fullScreenSheet && state.view !== "home"));
+    applyExcelPrintPageStyles(st);
 
-    // Toggle worksheet view classes
+    // Apply real Merge & Center (colSpan) from st.merges
+    const merges = Array.isArray(st.merges) ? st.merges : [];
+    merges.forEach((m) => {
+      if (!m || !m.recId || !m.startColKey || !(m.span >= 2)) return;
+      const startTd = tbl.querySelector(`tbody td[data-rec-id="${CSS.escape(m.recId)}"][data-col-key="${CSS.escape(m.startColKey)}"]`);
+      if (!startTd || startTd.dataset.mergedApplied === "1") return;
+      const toHide = [];
+      let sib = startTd.nextElementSibling;
+      for (let i = 1; i < m.span && sib && sib.dataset && sib.dataset.colKey; i++) {
+        toHide.push(sib);
+        sib = sib.nextElementSibling;
+      }
+      if (toHide.length > 0) {
+        startTd.colSpan = toHide.length + 1;
+        startTd.dataset.mergedApplied = "1";
+        startTd.classList.add("excel-merged-cell");
+        toHide.forEach((el) => el.remove());
+      }
+    });
+
+    // Apply Print Area highlights & print exclusion markers
+    const pa = st.printArea;
+    const hasPa = Boolean(pa && ((pa.rowIds && pa.rowIds.length) || (pa.colKeys && pa.colKeys.length)));
+    tbl.classList.toggle("print-area-active", hasPa);
+    if (hasPa) {
+      const paRows = new Set(pa.rowIds || []);
+      const paCols = new Set(pa.colKeys || []);
+      tbl.querySelectorAll("tbody tr[data-row-id]").forEach((tr) => {
+        const inRow = paRows.size === 0 || paRows.has(tr.dataset.rowId);
+        tr.classList.toggle("print-area-excluded", !inRow);
+        tr.querySelectorAll("td[data-col-key]").forEach((td) => {
+          const inCol = paCols.size === 0 || paCols.has(td.dataset.colKey);
+          td.classList.toggle("print-area-cell", inRow && inCol);
+          td.classList.toggle("print-area-excluded", !(inRow && inCol));
+        });
+      });
+      tbl.querySelectorAll("thead th[data-col-key]").forEach((th) => {
+        const inCol = paCols.size === 0 || paCols.has(th.dataset.colKey);
+        th.classList.toggle("print-area-excluded", !inCol);
+      });
+    }
+
+    // Toggle worksheet view, theme, RTL & layout classes
     scrollEl.classList.toggle("freeze-header-on", Boolean(st.freezeHeader));
     scrollEl.classList.toggle("freeze-cols-on", st.freezeCols > 0);
+    scrollEl.classList.toggle("excel-rtl", Boolean(st.rtl));
+    scrollEl.classList.toggle("excel-page-layout-view", Boolean(st.pageLayoutView));
+    tbl.dir = st.rtl ? "rtl" : "ltr";
     tbl.classList.toggle("no-gridlines", !st.showGridlines);
     tbl.classList.toggle("no-headings", !st.showHeadings);
     tbl.classList.toggle("wrap-text-on", Boolean(st.wrapText));
     tbl.classList.toggle("density-compact", st.rowDensity === "compact");
     tbl.classList.toggle("density-tall", st.rowDensity === "tall");
+    tbl.classList.remove("theme-excel-green", "theme-excel-blue", "theme-excel-slate");
+    if (st.tableTheme && st.tableTheme !== "default") {
+      tbl.classList.add("theme-" + st.tableTheme);
+    }
 
     // Reset previously applied inline sticky coordinates & freeze classes
     tbl.querySelectorAll("thead th, tbody td, tfoot td").forEach((cell) => {
       cell.style.top = "";
       cell.style.left = "";
+      cell.style.right = "";
       cell.style.zIndex = "";
       cell.classList.remove("excel-frozen-col", "excel-frozen-edge", "excel-frozen-corner", "excel-frozen-head");
     });
@@ -2843,26 +3407,26 @@
       });
     }
 
-    // 2. Horizontal Freeze: Pin '#' column (if headings shown) + first st.freezeCols data columns
+    // 2. Horizontal Freeze (LTR pins on `left`, RTL pins on `right`!)
+    const sideProp = st.rtl ? "right" : "left";
     const rowNumTh = tbl.querySelector("thead th.row-num-col");
     const col0W = st.showHeadings
       ? Math.round((rowNumTh && rowNumTh.getBoundingClientRect().width) || 42)
       : 0;
 
-    // Always pin '#' row-number column on left when headings are visible
     if (st.showHeadings) {
       tbl.querySelectorAll("thead th.excel-corner, thead th.row-num-col").forEach((th) => {
-        th.style.left = "0px";
+        th.style[sideProp] = "0px";
         th.style.zIndex = st.freezeHeader ? "30" : "18";
         th.classList.add("excel-frozen-corner");
       });
       tbl.querySelectorAll("tbody td.excel-row-num").forEach((td) => {
-        td.style.left = "0px";
+        td.style[sideProp] = "0px";
         td.style.zIndex = "12";
         td.classList.add("excel-frozen-col");
       });
       tbl.querySelectorAll("tfoot td.excel-foot-sticky").forEach((td) => {
-        td.style.left = "0px";
+        td.style[sideProp] = "0px";
         td.style.zIndex = st.freezeHeader ? "19" : "14";
         td.classList.add("excel-frozen-col");
       });
@@ -2870,45 +3434,625 @@
 
     const freezeCount = Number(st.freezeCols) || 0;
     if (freezeCount > 0) {
-      let cumLeft = col0W;
+      let cumSide = col0W;
       for (let k = 0; k < freezeCount; k++) {
         const headerTh = tbl.querySelector(`thead th[data-col-idx="${k}"]:not(.excel-col-letter)`);
         const letterTh = tbl.querySelector(`thead th.excel-col-letter[data-col-idx="${k}"]`);
         const refEl = headerTh || letterTh;
         if (!refEl) break;
 
-        const leftPx = Math.round(cumLeft);
+        const offsetPx = Math.round(cumSide);
         const isEdge = k === freezeCount - 1;
         const colW = refEl.getBoundingClientRect().width || 120;
 
-        // Pin individual column header cells (skip group colspan headers intentionally)
         [letterTh, headerTh].forEach((th) => {
           if (!th) return;
-          th.style.left = leftPx + "px";
+          th.style[sideProp] = offsetPx + "px";
           th.style.zIndex = st.freezeHeader ? "28" : "17";
           th.classList.add("excel-frozen-col", "excel-frozen-corner");
           if (isEdge) th.classList.add("excel-frozen-edge");
         });
 
-        // Pin tbody cells (both data rows & blank rows)
         tbl.querySelectorAll(`tbody td[data-col-idx="${k}"]`).forEach((td) => {
-          td.style.left = leftPx + "px";
+          td.style[sideProp] = offsetPx + "px";
           td.style.zIndex = "12";
           td.classList.add("excel-frozen-col");
           if (isEdge) td.classList.add("excel-frozen-edge");
         });
 
-        // Pin tfoot cells
         tbl.querySelectorAll(`tfoot td[data-col-idx="${k}"]`).forEach((td) => {
-          td.style.left = leftPx + "px";
+          td.style[sideProp] = offsetPx + "px";
           td.style.zIndex = st.freezeHeader ? "18" : "13";
           td.classList.add("excel-frozen-col");
           if (isEdge) td.classList.add("excel-frozen-edge");
         });
 
-        cumLeft += colW;
+        cumSide += colW;
       }
     }
+  }
+
+  // ==================== EXCEL BACKSTAGE (FILE MENU), LIGHTBOX & TOOL MODALS ====================
+  function ensureDynamicOverlayRoot() {
+    let root = document.getElementById("excelDynamicOverlayRoot");
+    if (!root) {
+      root = document.createElement("div");
+      root.id = "excelDynamicOverlayRoot";
+      document.body.appendChild(root);
+    }
+    return root;
+  }
+
+  function closeDynamicOverlay() {
+    const root = document.getElementById("excelDynamicOverlayRoot");
+    if (root) root.innerHTML = "";
+  }
+
+  function openExcelToolModal(title, subtitle, bodyHTML) {
+    const root = ensureDynamicOverlayRoot();
+    root.innerHTML = `
+      <div class="modal-backdrop" id="excelToolModalBackdrop" role="dialog" aria-modal="true">
+        <div class="modal-card modal-lg">
+          <div class="modal-header">
+            <div>
+              <h2 class="modal-title">${escapeHtml(title)}</h2>
+              <p class="modal-subtitle">${escapeHtml(subtitle || "")}</p>
+            </div>
+            <button type="button" class="icon-btn" id="closeExcelToolModal" aria-label="Close">✕</button>
+          </div>
+          <div class="excel-tool-modal-body">${bodyHTML}</div>
+        </div>
+      </div>
+    `;
+    const bd = document.getElementById("excelToolModalBackdrop");
+    document.getElementById("closeExcelToolModal").addEventListener("click", closeDynamicOverlay);
+    bd.addEventListener("click", (e) => { if (e.target === bd) closeDynamicOverlay(); });
+  }
+
+  function openExcelImageLightbox(src, recId, colKey, sec) {
+    const ro = isViewerMode();
+    const root = ensureDynamicOverlayRoot();
+    root.innerHTML = `
+      <div class="modal-backdrop" id="excelImgLightbox" role="dialog" aria-modal="true">
+        <div class="modal-card modal-md" style="text-align:center;">
+          <div class="modal-header">
+            <div>
+              <h2 class="modal-title">Cell Image Preview</h2>
+              <p class="modal-subtitle">${escapeHtml(sec ? sec.label : "Worksheet")}</p>
+            </div>
+            <button type="button" class="icon-btn" id="closeImgLightboxBtn" aria-label="Close">✕</button>
+          </div>
+          <div style="padding:14px 20px;">
+            <img src="${escapeHtml(src)}" alt="Preview" style="max-width:100%;max-height:62vh;border-radius:10px;border:1px solid #cbd5e1;box-shadow:0 8px 24px rgba(15,23,42,0.14);" />
+          </div>
+          <div class="modal-actions" style="padding:12px 20px 18px;justify-content:center;">
+            <a href="${escapeHtml(src)}" download="zf-cell-image.jpg" class="btn btn-secondary btn-sm">⬇ Download Image</a>
+            ${ro ? "" : `<button type="button" class="btn btn-danger btn-sm" id="removeCellImgBtn">🗑 Remove Image</button>`}
+            <button type="button" class="btn btn-primary btn-sm" id="doneImgLightboxBtn">Close</button>
+          </div>
+        </div>
+      </div>
+    `;
+    const bd = document.getElementById("excelImgLightbox");
+    document.getElementById("closeImgLightboxBtn").addEventListener("click", closeDynamicOverlay);
+    document.getElementById("doneImgLightboxBtn").addEventListener("click", closeDynamicOverlay);
+    bd.addEventListener("click", (e) => { if (e.target === bd) closeDynamicOverlay(); });
+    const remBtn = document.getElementById("removeCellImgBtn");
+    if (remBtn && !ro && recId && colKey && sec) {
+      remBtn.addEventListener("click", () => {
+        const rec = state.records.find((r) => r.id === recId);
+        if (rec && setRecordCellRawValue(rec, colKey, "", sec)) {
+          saveJSON(STORAGE_KEY_RECORDS, state.records);
+          syncRecordToCloud(rec);
+          closeDynamicOverlay();
+          showToast("Image removed from cell");
+          renderPreservingTableScroll(null);
+        }
+      });
+    }
+  }
+
+  function compressImageFileToDataUrl(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error("Could not read image"));
+      reader.onload = () => {
+        const img = new Image();
+        img.onerror = () => reject(new Error("Invalid image file"));
+        img.onload = () => {
+          const maxDim = 320;
+          let w = img.width;
+          let h = img.height;
+          if (w > maxDim || h > maxDim) {
+            if (w >= h) { h = Math.round((h * maxDim) / w); w = maxDim; }
+            else { w = Math.round((w * maxDim) / h); h = maxDim; }
+          }
+          const canvas = document.createElement("canvas");
+          canvas.width = Math.max(1, w);
+          canvas.height = Math.max(1, h);
+          const ctx = canvas.getContext("2d");
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          resolve(canvas.toDataURL("image/jpeg", 0.72));
+        };
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  function openExcelFileBackstage(sec, initialSection) {
+    const ro = isViewerMode();
+    const activeSec = sec || (state.view !== "home" ? getSection(state.view) : null);
+    let currentPane = initialSection || "info";
+    const root = ensureDynamicOverlayRoot();
+
+    const renderBackstage = () => {
+      const yrRecs = getYearRecords();
+      const overall = calcStats(yrRecs);
+      const secRecs = activeSec ? yrRecs.filter((r) => r.section === activeSec.key) : yrRecs;
+      const cur = state.config.currency || "SAR";
+      const sheetName = activeSec ? activeSec.label : "Home Overview";
+      const st = activeSec ? getSheetStyle(activeSec) : null;
+
+      let rightHTML = "";
+      if (currentPane === "info") {
+        rightHTML = `
+          <h2 class="bs-heading">Workbook Info</h2>
+          <p class="bs-sub">${escapeHtml(state.config.appName || "ZF Employee Accounting")} • Version ${CURRENT_APP_VERSION}</p>
+          <div class="bs-card-grid">
+            <div class="bs-info-card">
+              <div class="bs-card-title">📊 Active Sheet</div>
+              <div class="bs-card-val">${escapeHtml(sheetName)}</div>
+              <div class="bs-card-meta">${secRecs.length} rows in view • ${state.sections.length} total worksheets</div>
+            </div>
+            <div class="bs-info-card">
+              <div class="bs-card-title">☁ Cloud Sync</div>
+              <div class="bs-card-val">${escapeHtml(state.cloudStatus || "synced")}</div>
+              <div class="bs-card-meta">Currency: ${escapeHtml(cur)} • Year Filter: ${escapeHtml(state.year)}</div>
+            </div>
+            <div class="bs-info-card">
+              <div class="bs-card-title">💰 Workbook Totals</div>
+              <div class="bs-card-val">${fmtMoney(overall.cost)}</div>
+              <div class="bs-card-meta">Paid: ${fmtMoney(overall.paid)} • Due: ${fmtMoney(overall.due)}</div>
+            </div>
+            <div class="bs-info-card">
+              <div class="bs-card-title">🔒 Access Mode</div>
+              <div class="bs-card-val">${ro ? "Read-Only Viewer" : "Admin (Full Edit)"}</div>
+              <div class="bs-card-meta">${ro ? "View, Filter, Freeze & Copy enabled" : "Editing, Formatting & Cloud Sync active"}</div>
+            </div>
+          </div>
+          <div class="bs-action-list">
+            <button type="button" class="bs-action-row" id="bsInfoProtectBtn">
+              <span class="bs-act-ico">${ro ? "🔓" : "🔒"}</span>
+              <div><strong>${ro ? "Unlock Admin Mode" : "Protect Workbook (Viewer Lock)"}</strong><small>Switch between full editing and read-only viewer protection</small></div>
+            </button>
+            <button type="button" class="bs-action-row" id="bsInfoStatsBtn">
+              <span class="bs-act-ico">📈</span>
+              <div><strong>Workbook Statistics</strong><small>View full breakdown across every worksheet & column</small></div>
+            </button>
+          </div>
+        `;
+      } else if (currentPane === "new") {
+        rightHTML = `
+          <h2 class="bs-heading">New</h2>
+          <p class="bs-sub">Create a new worksheet page or insert new employee records</p>
+          <div class="bs-action-list">
+            <button type="button" class="bs-action-row" id="bsNewSheetBtn">
+              <span class="bs-act-ico">📄</span>
+              <div><strong>Blank Worksheet / Sidebar Button</strong><small>Adds a brand-new Excel sheet & clickable button to the left sidebar</small></div>
+            </button>
+            <button type="button" class="bs-action-row" id="bsNewEntryBtn">
+              <span class="bs-act-ico">📝</span>
+              <div><strong>New Employee Entry Form</strong><small>Add a structured accounting record to ${escapeHtml(sheetName)}</small></div>
+            </button>
+            ${activeSec ? `<button type="button" class="bs-action-row" id="bsNewBlankRowsBtn"><span class="bs-act-ico">➕</span><div><strong>Insert 5 Blank Excel Rows</strong><small>Instantly append 5 editable grid rows into ${escapeHtml(activeSec.label)}</small></div></button>` : ""}
+          </div>
+        `;
+      } else if (currentPane === "open") {
+        rightHTML = `
+          <h2 class="bs-heading">Open / Import</h2>
+          <p class="bs-sub">Auto-detect columns and rows from Microsoft Excel or PDF files</p>
+          <div class="bs-action-list">
+            <button type="button" class="bs-action-row" id="bsOpenExcelBtn">
+              <span class="bs-act-ico">📗</span>
+              <div><strong>Import Microsoft Excel (.xlsx, .xls, .csv)</strong><small>Automatically creates every detected column & enters all rows</small></div>
+            </button>
+            <button type="button" class="bs-action-row" id="bsOpenPdfBtn">
+              <span class="bs-act-ico">📕</span>
+              <div><strong>Import Employee PDF (.pdf)</strong><small>Extracts employee details from PDF documents straight into your sheet</small></div>
+            </button>
+            <button type="button" class="bs-action-row" id="bsOpenBackupBtn">
+              <span class="bs-act-ico">🗂</span>
+              <div><strong>Restore JSON Backup</strong><small>Open Settings & Backup to restore a saved workbook file</small></div>
+            </button>
+          </div>
+        `;
+      } else if (currentPane === "save") {
+        rightHTML = `
+          <h2 class="bs-heading">Save & Cloud Sync</h2>
+          <p class="bs-sub">Changes save automatically to local storage and Cloud Firestore</p>
+          <div class="bs-action-list">
+            <button type="button" class="bs-action-row" id="bsSaveSyncBtn">
+              <span class="bs-act-ico">☁</span>
+              <div><strong>Sync Now with Cloud</strong><small>Force sync latest records, styles & columns with your Google account</small></div>
+            </button>
+            <button type="button" class="bs-action-row" id="bsSaveJsonBtn">
+              <span class="bs-act-ico">💾</span>
+              <div><strong>Save Copy (Download JSON Backup)</strong><small>Download a complete offline backup of all sheets & records</small></div>
+            </button>
+          </div>
+        `;
+      } else if (currentPane === "print") {
+        rightHTML = `
+          <h2 class="bs-heading">Print</h2>
+          <p class="bs-sub">Print "${escapeHtml(sheetName)}" or save directly as a PDF document</p>
+          <div class="bs-info-card" style="margin-bottom:14px;">
+            <div class="bs-card-title">Current Page Setup</div>
+            <div class="bs-card-meta">
+              Orientation: <strong>${st ? st.pageOrientation.toUpperCase() : "LANDSCAPE"}</strong> •
+              Paper: <strong>${st ? st.pageSize : "A4"}</strong> •
+              Margins: <strong>${st ? st.pageMargins : "normal"}</strong> •
+              Gridlines: <strong>${!st || st.printGridlines ? "ON" : "OFF"}</strong>
+            </div>
+          </div>
+          <div class="bs-action-list">
+            <button type="button" class="bs-action-row bs-primary" id="bsPrintNowBtn">
+              <span class="bs-act-ico">🖨</span>
+              <div><strong>Print / Save as PDF</strong><small>Opens your browser print dialog with current Page Layout & Print Area</small></div>
+            </button>
+            ${activeSec ? `<button type="button" class="bs-action-row" id="bsGoPageLayoutBtn"><span class="bs-act-ico">📐</span><div><strong>Configure Page Layout & Print Area</strong><small>Switch to Page Layout tab to change Orientation, Margins, RTL or Print Area</small></div></button>` : ""}
+          </div>
+        `;
+      } else if (currentPane === "share") {
+        rightHTML = `
+          <h2 class="bs-heading">Share</h2>
+          <p class="bs-sub">Share read-only access or copy direct links to this workbook or sheet</p>
+          <div class="bs-action-list">
+            ${ro ? "" : `
+            <button type="button" class="bs-action-row bs-primary" id="bsShareModalBtn">
+              <span class="bs-act-ico">🤝</span>
+              <div><strong>Share with Viewers (Read-Only)</strong><small>Add viewers, set Admin PIN, and generate Read-Only Snapshot links</small></div>
+            </button>`}
+            <button type="button" class="bs-action-row" id="bsShareCopyLinkBtn">
+              <span class="bs-act-ico">🔗</span>
+              <div><strong>Copy Link</strong><small>Instantly copy a Read-Only link to the entire workbook</small></div>
+            </button>
+            <button type="button" class="bs-action-row" id="bsShareSheetLinkBtn">
+              <span class="bs-act-ico">📌</span>
+              <div><strong>Link to This Sheet (${escapeHtml(sheetName)})</strong><small>Copy a direct link that opens straight on "${escapeHtml(sheetName)}"</small></div>
+            </button>
+            <button type="button" class="bs-action-row" id="bsShareCopyTableBtn">
+              <span class="bs-act-ico">📋</span>
+              <div><strong>Copy Sheet Table</strong><small>Copy formatted rows & totals to paste into Excel or WhatsApp</small></div>
+            </button>
+          </div>
+        `;
+      } else if (currentPane === "export") {
+        rightHTML = `
+          <h2 class="bs-heading">Export</h2>
+          <p class="bs-sub">Download spreadsheets ready to open in Microsoft Excel</p>
+          <div class="bs-action-list">
+            ${activeSec ? `
+            <button type="button" class="bs-action-row bs-primary" id="bsExportCurrentCsvBtn">
+              <span class="bs-act-ico">📗</span>
+              <div><strong>Export Current Sheet (.csv for Excel)</strong><small>Download "${escapeHtml(activeSec.label)}" with all ${getVisibleSheetCols(activeSec).length} columns</small></div>
+            </button>` : ""}
+            <button type="button" class="bs-action-row" id="bsExportAllCsvBtn">
+              <span class="bs-act-ico">📚</span>
+              <div><strong>Export Entire Workbook (All Sheets .csv)</strong><small>Download all ${state.sections.length} sheets combined into one Excel CSV</small></div>
+            </button>
+            <button type="button" class="bs-action-row" id="bsExportPrintPdfBtn">
+              <span class="bs-act-ico">📕</span>
+              <div><strong>Create PDF / Print Document</strong><small>Save a clean formatted PDF of this worksheet</small></div>
+            </button>
+            ${ro ? "" : `
+            <button type="button" class="bs-action-row" id="bsExportJsonBtn">
+              <span class="bs-act-ico">💾</span>
+              <div><strong>Export Full JSON Backup</strong><small>Full portable backup of settings, styles, sections & records</small></div>
+            </button>`}
+          </div>
+        `;
+      } else if (currentPane === "options") {
+        rightHTML = `
+          <h2 class="bs-heading">Options</h2>
+          <p class="bs-sub">Customize workbook, sheets, sidebar buttons & desktop app</p>
+          <div class="bs-action-list">
+            ${!ro && activeSec ? `<button type="button" class="bs-action-row" id="bsOptSheetSettingsBtn"><span class="bs-act-ico">⚙</span><div><strong>Current Sheet Settings</strong><small>Edit "${escapeHtml(activeSec.label)}" title, icon, columns & statuses</small></div></button>` : ""}
+            ${ro ? "" : `<button type="button" class="bs-action-row" id="bsOptAppSettingsBtn"><span class="bs-act-ico">🏢</span><div><strong>App Name, Logo & Currency (${escapeHtml(cur)})</strong><small>Open Settings & Backup modal</small></div></button>`}
+            ${ro ? "" : `<button type="button" class="bs-action-row" id="bsOptManageBtnsBtn"><span class="bs-act-ico">📑</span><div><strong>Manage Sidebar Buttons</strong><small>Reorder, rename, or remove navigation tabs</small></div></button>`}
+            <button type="button" class="bs-action-row" id="bsOptInstallBtn">
+              <span class="bs-act-ico">💻</span>
+              <div><strong>Install Desktop App (PWA)</strong><small>Install ZF Employee Accounting with the ZF Excel icon on your desktop</small></div>
+            </button>
+          </div>
+        `;
+      }
+
+      const navItems = [
+        { id: "info",    label: "Info",           ico: "ℹ",  show: true },
+        { id: "new",     label: "New",            ico: "📄", show: !ro },
+        { id: "open",    label: "Open / Import",  ico: "📂", show: !ro },
+        { id: "save",    label: "Save / Sync",    ico: "💾", show: !ro },
+        { id: "print",   label: "Print",          ico: "🖨", show: true },
+        { id: "share",   label: "Share",          ico: "🤝", show: true },
+        { id: "export",  label: "Export",         ico: "📤", show: true },
+        { id: "options", label: "Options",        ico: "⚙",  show: true },
+      ].filter((x) => x.show);
+
+      root.innerHTML = `
+        <div class="excel-backstage-backdrop" id="excelBackstageBackdrop" role="dialog" aria-modal="true" aria-label="Excel File Menu">
+          <div class="excel-backstage-shell">
+            <aside class="excel-bs-sidebar">
+              <button type="button" class="excel-bs-back" id="bsBackBtn" title="Return to Sheet (Esc)">← Back</button>
+              <div class="excel-bs-brand">ZF Excel • File</div>
+              <nav class="excel-bs-nav">
+                ${navItems.map((item) => `
+                  <button type="button" class="excel-bs-nav-item${currentPane === item.id ? " active" : ""}" data-bs-pane="${item.id}">
+                    <span>${item.ico}</span><span>${item.label}</span>
+                  </button>
+                `).join("")}
+              </nav>
+            </aside>
+            <section class="excel-bs-content">
+              ${rightHTML}
+            </section>
+          </div>
+        </div>
+      `;
+
+      const bd = document.getElementById("excelBackstageBackdrop");
+      document.getElementById("bsBackBtn").addEventListener("click", closeDynamicOverlay);
+      bd.addEventListener("click", (e) => { if (e.target === bd) closeDynamicOverlay(); });
+      root.querySelectorAll("[data-bs-pane]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          currentPane = btn.dataset.bsPane;
+          renderBackstage();
+        });
+      });
+
+      const wire = (id, fn) => { const el = document.getElementById(id); if (el) el.addEventListener("click", fn); };
+      wire("bsInfoProtectBtn", () => {
+        closeDynamicOverlay();
+        if (ro) {
+          const unlockBtn = document.getElementById("unlockAdminBtn");
+          if (unlockBtn) unlockBtn.click();
+        } else {
+          openShareModal();
+        }
+      });
+      wire("bsInfoStatsBtn", () => { closeDynamicOverlay(); showWorkbookStatsModal(activeSec); });
+      wire("bsNewSheetBtn", () => { closeDynamicOverlay(); openSectionModal(null); });
+      wire("bsNewEntryBtn", () => { closeDynamicOverlay(); openRecordModal(activeSec ? activeSec.key : (state.sections[0] && state.sections[0].key)); });
+      wire("bsNewBlankRowsBtn", () => { closeDynamicOverlay(); if (activeSec) addQuickBlankRow(activeSec, 5); });
+      wire("bsOpenExcelBtn", () => { closeDynamicOverlay(); openImportModal(activeSec ? activeSec.key : null); });
+      wire("bsOpenPdfBtn", () => { closeDynamicOverlay(); openImportModal(activeSec ? activeSec.key : null); });
+      wire("bsOpenBackupBtn", () => { closeDynamicOverlay(); openSettingsModal(); });
+      wire("bsSaveSyncBtn", () => {
+        closeDynamicOverlay();
+        const syncEl = document.getElementById("syncNowBtn") || document.getElementById("cloudSyncPill");
+        if (syncEl) syncEl.click();
+      });
+      wire("bsSaveJsonBtn", () => { closeDynamicOverlay(); openSettingsModal(); });
+      wire("bsPrintNowBtn", () => { closeDynamicOverlay(); setTimeout(() => window.print(), 80); });
+      wire("bsGoPageLayoutBtn", () => {
+        closeDynamicOverlay();
+        state.ribbonTab = "page-layout";
+        state.ribbonCollapsed = false;
+        renderPreservingTableScroll(null);
+      });
+      wire("bsShareModalBtn", () => { closeDynamicOverlay(); openShareModal(); });
+      wire("bsShareCopyLinkBtn", async () => {
+        const url = await buildViewerShareUrl("Shared Viewer");
+        closeDynamicOverlay();
+        copyToClipboard(url, "🔗 Read-Only Workbook link copied!");
+      });
+      wire("bsShareSheetLinkBtn", async () => {
+        const key = activeSec ? activeSec.key : "";
+        const url = ro
+          ? (window.location.origin + window.location.pathname + (key ? `#sheet=${encodeURIComponent(key)}` : ""))
+          : await buildViewerShareUrl("Sheet Viewer", key);
+        closeDynamicOverlay();
+        copyToClipboard(url, `📌 Direct link to "${sheetName}" copied!`);
+      });
+      wire("bsShareCopyTableBtn", () => {
+        closeDynamicOverlay();
+        const btn = document.getElementById("copySectionTableBtn") || document.getElementById("copyHomeSummaryBtn");
+        if (btn) btn.click();
+      });
+      wire("bsExportCurrentCsvBtn", () => { closeDynamicOverlay(); if (activeSec) exportCSV(activeSec.key); });
+      wire("bsExportAllCsvBtn", () => { closeDynamicOverlay(); exportCSV(null); });
+      wire("bsExportPrintPdfBtn", () => { closeDynamicOverlay(); setTimeout(() => window.print(), 80); });
+      wire("bsExportJsonBtn", () => { closeDynamicOverlay(); openSettingsModal(); });
+      wire("bsOptSheetSettingsBtn", () => { closeDynamicOverlay(); if (activeSec) openSectionModal(activeSec.key); });
+      wire("bsOptAppSettingsBtn", () => { closeDynamicOverlay(); openSettingsModal(); });
+      wire("bsOptManageBtnsBtn", () => { closeDynamicOverlay(); openManageModal(); });
+      wire("bsOptInstallBtn", () => {
+        closeDynamicOverlay();
+        const inst = document.getElementById("installAppBtn");
+        if (inst) inst.click();
+      });
+    };
+
+    renderBackstage();
+  }
+
+  function showWorkbookStatsModal(activeSec) {
+    const yrRecs = getYearRecords();
+    const overall = calcStats(yrRecs);
+    const rows = state.sections.map((s) => {
+      const sRecs = yrRecs.filter((r) => r.section === s.key);
+      const st = calcStats(sRecs);
+      const cols = getVisibleSheetCols(s).length;
+      return `<tr><td><strong>${escapeHtml(s.label)}</strong>${activeSec && activeSec.key === s.key ? " <span class='kpi-chip kpi-chip-teal'>Active</span>" : ""}</td><td class="center">${st.count}</td><td class="center">${cols}</td><td class="num">${fmtMoney(st.cost)}</td><td class="num cell-green">${fmtMoney(st.paid)}</td><td class="num ${st.due > 0 ? "cell-red" : "cell-zero"}">${fmtMoney(st.due)}</td></tr>`;
+    }).join("");
+    openExcelToolModal(
+      "Workbook Statistics",
+      `${state.sections.length} Worksheets • ${overall.count} Records • ${overall.pending} Pending`,
+      `
+        <div class="table-scroll" style="margin-top:6px;">
+          <table class="excel-table" style="min-width:520px;">
+            <thead><tr><th>Worksheet</th><th class="center">Rows</th><th class="center">Cols</th><th class="num">Total Cost</th><th class="num">Paid</th><th class="num">Due</th></tr></thead>
+            <tbody>${rows}</tbody>
+            <tfoot><tr><td>Grand Total</td><td class="center">${overall.count}</td><td class="center">—</td><td class="num">${fmtMoney(overall.cost)}</td><td class="num">${fmtMoney(overall.paid)}</td><td class="num">${fmtMoney(overall.due)}</td></tr></tfoot>
+          </table>
+        </div>
+      `
+    );
+  }
+
+  function showSheetPivotSummaryModal(sec) {
+    const recs = getYearRecords().filter((r) => r.section === sec.key);
+    const byStatus = {};
+    recs.forEach((r) => {
+      const k = (r.status || "Unspecified").trim() || "Unspecified";
+      if (!byStatus[k]) byStatus[k] = { count: 0, cost: 0, paid: 0, due: 0 };
+      const c = Number(r.cost) || 0;
+      const p = Number(r.paid) || 0;
+      byStatus[k].count += 1;
+      byStatus[k].cost += c;
+      byStatus[k].paid += p;
+      byStatus[k].due += Math.max(0, c - p);
+    });
+    const totals = calcStats(recs);
+    const rows = Object.entries(byStatus).map(([k, v]) => `
+      <tr>
+        <td><strong>${escapeHtml(k)}</strong></td>
+        <td class="center">${v.count}</td>
+        <td class="num">${fmtMoney(v.cost)}</td>
+        <td class="num cell-green">${fmtMoney(v.paid)}</td>
+        <td class="num ${v.due > 0 ? "cell-red" : "cell-zero"}">${fmtMoney(v.due)}</td>
+      </tr>
+    `).join("") || `<tr><td colspan="5" class="center cell-muted">No rows in this sheet yet.</td></tr>`;
+    openExcelToolModal(
+      `Pivot Summary — ${sec.label}`,
+      `Grouped automatically by Status (${recs.length} rows)`,
+      `
+        <div class="table-scroll">
+          <table class="excel-table" style="min-width:480px;">
+            <thead><tr><th>Row Label (Status)</th><th class="center">Count</th><th class="num">Sum of Cost</th><th class="num">Sum of Paid</th><th class="num">Sum of Due</th></tr></thead>
+            <tbody>${rows}</tbody>
+            <tfoot><tr><td>Grand Total</td><td class="center">${totals.count}</td><td class="num">${fmtMoney(totals.cost)}</td><td class="num">${fmtMoney(totals.paid)}</td><td class="num">${fmtMoney(totals.due)}</td></tr></tfoot>
+          </table>
+        </div>
+      `
+    );
+  }
+
+  function showSheetChartModal(sec, kind) {
+    const recs = getYearRecords().filter((r) => r.section === sec.key);
+    const groups = {};
+    recs.forEach((r) => {
+      const k = (r.status || "Other").trim() || "Other";
+      if (!groups[k]) groups[k] = { count: 0, cost: 0, paid: 0, due: 0 };
+      groups[k].count += 1;
+      groups[k].cost += Number(r.cost) || 0;
+      groups[k].paid += Number(r.paid) || 0;
+      groups[k].due += Math.max(0, (Number(r.cost) || 0) - (Number(r.paid) || 0));
+    });
+    const entries = Object.entries(groups);
+    const palette = ["#107c41", "#0ea5e9", "#f59e0b", "#ef4444", "#8b5cf6", "#14b8a6"];
+
+    if (kind === "pie") {
+      const total = entries.reduce((a, [, v]) => a + v.count, 0) || 1;
+      let startAngle = -Math.PI / 2;
+      const slices = entries.map(([label, v], i) => {
+        const frac = v.count / total;
+        const angle = frac * Math.PI * 2;
+        const endAngle = startAngle + angle;
+        const x1 = 110 + 90 * Math.cos(startAngle);
+        const y1 = 110 + 90 * Math.sin(startAngle);
+        const x2 = 110 + 90 * Math.cos(endAngle);
+        const y2 = 110 + 90 * Math.sin(endAngle);
+        const large = angle > Math.PI ? 1 : 0;
+        const color = palette[i % palette.length];
+        const d = entries.length === 1
+          ? `M110,20 A90,90 0 1,1 109.9,20 Z`
+          : `M110,110 L${x1.toFixed(1)},${y1.toFixed(1)} A90,90 0 ${large},1 ${x2.toFixed(1)},${y2.toFixed(1)} Z`;
+        startAngle = endAngle;
+        return { label, v, frac, color, d };
+      });
+      openExcelToolModal(
+        `Status Pie Chart — ${sec.label}`,
+        `${recs.length} total rows grouped by Status`,
+        `
+          <div style="display:flex;align-items:center;justify-content:center;gap:28px;flex-wrap:wrap;padding:12px;">
+            <svg width="220" height="220" viewBox="0 0 220 220">
+              ${slices.map((s) => `<path d="${s.d}" fill="${s.color}" stroke="#ffffff" stroke-width="2"><title>${escapeHtml(s.label)}: ${s.v.count}</title></path>`).join("")}
+            </svg>
+            <div style="display:flex;flex-direction:column;gap:8px;min-width:200px;">
+              ${slices.map((s) => `<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:13px;"><span style="display:inline-flex;align-items:center;gap:7px;"><span style="width:12px;height:12px;border-radius:3px;background:${s.color};display:inline-block;"></span><strong>${escapeHtml(s.label)}</strong></span><span>${s.v.count} (${(s.frac * 100).toFixed(0)}%)</span></div>`).join("")}
+            </div>
+          </div>
+        `
+      );
+      return;
+    }
+
+    const maxCost = Math.max(100, ...entries.map(([, v]) => Math.max(v.cost, v.paid, v.due)));
+    const barsHTML = entries.map(([label, v], i) => {
+      const pct = Math.max(4, Math.round((v.cost / maxCost) * 100));
+      const color = palette[i % palette.length];
+      return `
+        <div style="margin-bottom:12px;">
+          <div style="display:flex;justify-content:space-between;font-size:13px;font-weight:700;margin-bottom:4px;">
+            <span>${escapeHtml(label)} (${v.count})</span>
+            <span>${fmtMoney(v.cost)} • Due ${fmtMoney(v.due)}</span>
+          </div>
+          <div style="height:18px;background:#e2e8f0;border-radius:6px;overflow:hidden;">
+            <div style="width:${pct}%;height:100%;background:${color};border-radius:6px;"></div>
+          </div>
+        </div>
+      `;
+    }).join("") || `<p class="cell-muted">No rows to chart yet.</p>`;
+    openExcelToolModal(`Column Chart — ${sec.label}`, `Amount breakdown by Status`, `<div style="padding:8px 4px;">${barsHTML}</div>`);
+  }
+
+  function runExcelFormulaFunction(sec, fnName) {
+    if (!sec) return;
+    const visCols = getVisibleSheetCols(sec);
+    const secRecs = getYearRecords().filter((r) => r.section === sec.key);
+    const fxInput = document.getElementById("excelFormulaInput");
+    const nameBox = document.getElementById("excelNameBox");
+
+    if (fnName === "IF_DUE") {
+      const dueRows = secRecs.filter((r) => Math.max(0, (Number(r.cost) || 0) - (Number(r.paid) || 0)) > 0);
+      const totalDue = dueRows.reduce((a, r) => a + Math.max(0, (Number(r.cost) || 0) - (Number(r.paid) || 0)), 0);
+      const out = `=COUNTIF(Due, ">0") → ${dueRows.length} Unpaid Rows (Total Due: ${fmtMoney(totalDue)})`;
+      if (nameBox) nameBox.textContent = "⑂ IF";
+      if (fxInput) fxInput.value = out;
+      showToast(`${dueRows.length} rows have unpaid Due (${fmtMoney(totalDue)})`);
+      return;
+    }
+
+    let targetColKey = excelSel.cols.size === 1
+      ? Array.from(excelSel.cols)[0]
+      : (excelSel.activeCell ? excelSel.activeCell.colKey : "cost");
+    const vc = visCols.find((v) => v.colKey === targetColKey) || visCols.find((v) => v.colKey === "cost");
+    if (!vc) { runExcelAutoSum(sec); return; }
+
+    const isStdNum = ["cost", "paid", "due"].includes(vc.colKey);
+    const nums = secRecs.map((r) => {
+      if (vc.colKey === "due") return Math.max(0, (Number(r.cost) || 0) - (Number(r.paid) || 0));
+      if (isStdNum) return Number(r[vc.colKey]) || 0;
+      const raw = getRecordCellRawValue(r, vc.colKey, sec);
+      const n = Number(raw);
+      return raw !== "" && !Number.isNaN(n) ? n : null;
+    }).filter((n) => n !== null);
+
+    const colIdx = visCols.indexOf(vc);
+    const L = colIdx >= 0 ? colIndexToLetter(colIdx) : "A";
+    const rangeRef = `${L}1:${L}${Math.max(1, secRecs.length)}`;
+    let val = 0;
+    if (fnName === "SUM") val = nums.reduce((a, b) => a + b, 0);
+    else if (fnName === "AVERAGE") val = nums.length ? nums.reduce((a, b) => a + b, 0) / nums.length : 0;
+    else if (fnName === "COUNT") val = nums.length;
+    else if (fnName === "MAX") val = nums.length ? Math.max(...nums) : 0;
+    else if (fnName === "MIN") val = nums.length ? Math.min(...nums) : 0;
+
+    const pretty = fnName === "COUNT" ? String(val) : (isStdNum ? fmtMoney(val) : val.toLocaleString("en-US", { maximumFractionDigits: 2 }));
+    if (nameBox) nameBox.textContent = `ƒ ${fnName}`;
+    if (fxInput) fxInput.value = `=${fnName}(${rangeRef}) → ${pretty}`;
+    showToast(`${fnName}(${vc.label}) = ${pretty}`);
   }
 
   function updateSheetViewSetting(sec, mutatorFn, toastMsg) {
@@ -2975,7 +4119,251 @@
     const ro = isViewerMode();
     const visCols = getVisibleSheetCols(sec);
 
-    // ===== 1. RIBBON TAB SWITCHING, VIEW, DATA & CLIPBOARD (Works in BOTH Admin & Viewer Mode) =====
+    // ===== 1. FILE TAB, SHARE DROPDOWN, RIBBON TABS, VIEW, PAGE LAYOUT, FORMULAS, DATA, REVIEW =====
+    const fileTabBtn = document.getElementById("excelFileTabBtn");
+    if (fileTabBtn) {
+      fileTabBtn.addEventListener("click", () => openExcelFileBackstage(sec, "info"));
+    }
+
+    // Excel Share ▾ Dropdown (Share, Copy Link, Link to This Sheet, Copy Table)
+    const shareDropBtn = document.getElementById("excelShareDropdownBtn");
+    const shareDropMenu = document.getElementById("excelShareDropdown");
+    if (shareDropBtn && shareDropMenu) {
+      shareDropBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const isOpen = !shareDropMenu.classList.contains("hidden");
+        shareDropMenu.classList.toggle("hidden", isOpen);
+        shareDropBtn.setAttribute("aria-expanded", String(!isOpen));
+      });
+      document.addEventListener("click", (e) => {
+        if (!shareDropMenu.classList.contains("hidden") && !e.target.closest("#excelShareMenuWrap")) {
+          shareDropMenu.classList.add("hidden");
+          shareDropBtn.setAttribute("aria-expanded", "false");
+        }
+      }, { once: false });
+    }
+
+    const sdOpen = document.getElementById("shareDropOpenModalBtn");
+    if (sdOpen && !ro) {
+      sdOpen.addEventListener("click", () => {
+        if (shareDropMenu) shareDropMenu.classList.add("hidden");
+        openShareModal();
+      });
+    }
+    const sdCopyLink = document.getElementById("shareDropCopyLinkBtn");
+    if (sdCopyLink) {
+      sdCopyLink.addEventListener("click", async () => {
+        if (shareDropMenu) shareDropMenu.classList.add("hidden");
+        const url = await buildViewerShareUrl("Shared Viewer");
+        copyToClipboard(url, "🔗 Read-Only Workbook link copied!");
+      });
+    }
+    const sdLinkSheet = document.getElementById("shareDropLinkSheetBtn");
+    if (sdLinkSheet) {
+      sdLinkSheet.addEventListener("click", async () => {
+        if (shareDropMenu) shareDropMenu.classList.add("hidden");
+        const url = ro
+          ? `${window.location.origin}${window.location.pathname}#sheet=${encodeURIComponent(sec.key)}`
+          : await buildViewerShareUrl("Sheet Viewer", sec.key);
+        copyToClipboard(url, `📌 Direct link to "${sec.label}" copied!`);
+      });
+    }
+    const sdCopyTable = document.getElementById("shareDropCopyTableBtn");
+    if (sdCopyTable) {
+      sdCopyTable.addEventListener("click", () => {
+        if (shareDropMenu) shareDropMenu.classList.add("hidden");
+        const copyTblBtn = document.getElementById("copySectionTableBtn");
+        if (copyTblBtn) copyTblBtn.click();
+      });
+    }
+
+    // Excel Slicer Pills (when Insert -> Slicer is ON)
+    document.querySelectorAll("[data-slicer-status]").forEach((pill) => {
+      pill.addEventListener("click", () => {
+        state.statusFilter = pill.dataset.slicerStatus || "all";
+        state.pendingOnly = false;
+        renderPreservingTableScroll(null);
+      });
+    });
+    const slicerPend = document.getElementById("slicerPendingBtn");
+    if (slicerPend) {
+      slicerPend.addEventListener("click", () => {
+        state.pendingOnly = !state.pendingOnly;
+        renderPreservingTableScroll(null);
+      });
+    }
+
+    // Rich Cell Listeners: Image Lightbox Preview + Link Click + Checkbox Toggle
+    tbl.querySelectorAll("img.excel-cell-img[data-preview-img]").forEach((img) => {
+      img.addEventListener("click", (e) => {
+        e.stopPropagation();
+        openExcelImageLightbox(img.dataset.previewImg, img.dataset.imgRec, img.dataset.imgCol, sec);
+      });
+    });
+    tbl.querySelectorAll("a[data-excel-link]").forEach((a) => {
+      a.addEventListener("click", (e) => e.stopPropagation());
+    });
+    if (!ro) {
+      tbl.querySelectorAll("button.excel-cell-checkbox[data-toggle-chk-rec]").forEach((btn) => {
+        btn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          const rec = state.records.find((r) => r.id === btn.dataset.toggleChkRec);
+          const colKey = btn.dataset.toggleChkCol;
+          if (!rec || !colKey) return;
+          const curVal = String(getRecordCellRawValue(rec, colKey, sec) || "");
+          const isChecked = curVal === "__CHK__:1" || curVal === "1" || curVal === "true" || curVal === "✓";
+          const nextVal = isChecked ? "__CHK__:0" : "__CHK__:1";
+          if (setRecordCellRawValue(rec, colKey, nextVal, sec)) {
+            saveJSON(STORAGE_KEY_RECORDS, state.records);
+            syncRecordToCloud(rec);
+            renderPreservingTableScroll(null);
+          }
+        });
+      });
+    }
+
+    // Page Layout Tab Handlers (Themes, Margins, Orientation, Size, Print Area, Sheet Right-to-Left!)
+    document.querySelectorAll("[data-page-theme]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        updateSheetViewSetting(sec, (st) => { st.tableTheme = btn.dataset.pageTheme; }, `Theme: ${btn.textContent.trim()}`);
+      });
+    });
+    const plMargins = document.getElementById("plMarginsSelect");
+    if (plMargins) {
+      plMargins.addEventListener("change", (e) => {
+        updateSheetViewSetting(sec, (st) => { st.pageMargins = e.target.value; }, `Margins set to ${e.target.value}`);
+      });
+    }
+    const plOrient = document.getElementById("plOrientationBtn");
+    if (plOrient) {
+      plOrient.addEventListener("click", () => {
+        const next = getSheetStyle(sec).pageOrientation === "landscape" ? "portrait" : "landscape";
+        updateSheetViewSetting(sec, (st) => { st.pageOrientation = next; }, `Orientation: ${next.toUpperCase()}`);
+      });
+    }
+    const plSize = document.getElementById("plSizeBtn");
+    if (plSize) {
+      plSize.addEventListener("click", () => {
+        const next = getSheetStyle(sec).pageSize === "A4" ? "Letter" : "A4";
+        updateSheetViewSetting(sec, (st) => { st.pageSize = next; }, `Paper Size: ${next}`);
+      });
+    }
+    const plSetPA = document.getElementById("plSetPrintAreaBtn");
+    if (plSetPA) {
+      plSetPA.addEventListener("click", () => {
+        const selRows = Array.from(excelSel.rows);
+        const selCols = Array.from(excelSel.cols);
+        if (!selRows.length && !selCols.length && excelSel.activeCell) {
+          selRows.push(excelSel.activeCell.recId);
+        }
+        if (!selRows.length && !selCols.length) {
+          showToast("Select rows (1, 2, 3...) or columns (A, B, C...) first, then click Set Print Area!");
+          return;
+        }
+        updateSheetViewSetting(sec, (st) => {
+          st.printArea = { rowIds: selRows, colKeys: selCols };
+        }, `🖨 Print Area set (${selRows.length || "all"} rows × ${selCols.length || "all"} cols)`);
+      });
+    }
+    const plClearPA = document.getElementById("plClearPrintAreaBtn");
+    if (plClearPA) {
+      plClearPA.addEventListener("click", () => {
+        updateSheetViewSetting(sec, (st) => { st.printArea = null; }, "Print Area cleared");
+      });
+    }
+    const plPrintNow = document.getElementById("plPrintNowBtn");
+    if (plPrintNow) plPrintNow.addEventListener("click", () => window.print());
+    const plRtl = document.getElementById("plRtlBtn");
+    if (plRtl) {
+      plRtl.addEventListener("click", () => {
+        const next = !getSheetStyle(sec).rtl;
+        updateSheetViewSetting(sec, (st) => { st.rtl = next; }, next ? "⇄ Sheet Right-to-Left (RTL) ON" : "⇄ Sheet Left-to-Right (LTR) ON");
+      });
+    }
+    const plViewGrid = document.getElementById("plViewGridBtn");
+    if (plViewGrid) plViewGrid.addEventListener("click", () => updateSheetViewSetting(sec, (st) => { st.showGridlines = !st.showGridlines; }));
+    const plPrintGrid = document.getElementById("plPrintGridBtn");
+    if (plPrintGrid) plPrintGrid.addEventListener("click", () => updateSheetViewSetting(sec, (st) => { st.printGridlines = !st.printGridlines; }));
+    const plViewHead = document.getElementById("plViewHeadBtn");
+    if (plViewHead) plViewHead.addEventListener("click", () => updateSheetViewSetting(sec, (st) => { st.showHeadings = !st.showHeadings; }));
+
+    // Formulas Tab Handlers
+    document.querySelectorAll("[data-excel-fn]").forEach((btn) => {
+      btn.addEventListener("click", () => runExcelFormulaFunction(sec, btn.dataset.excelFn));
+    });
+    const fnToggleFx = document.getElementById("fnToggleFormulaBarBtn");
+    if (fnToggleFx) fnToggleFx.addEventListener("click", () => updateSheetViewSetting(sec, (st) => { st.showFormulaBar = !st.showFormulaBar; }));
+    const fnRecalc = document.getElementById("fnRecalcBtn");
+    if (fnRecalc) {
+      fnRecalc.addEventListener("click", () => {
+        renderPreservingTableScroll(null);
+        showToast("🔄 All sheet formulas & totals recalculated");
+      });
+    }
+
+    // Review Tab Handlers
+    const revStats = document.getElementById("revStatsBtn");
+    if (revStats) revStats.addEventListener("click", () => showWorkbookStatsModal(sec));
+    const revProtect = document.getElementById("revProtectSheetBtn");
+    if (revProtect) {
+      revProtect.addEventListener("click", () => {
+        if (ro) {
+          const u = document.getElementById("unlockAdminBtn");
+          if (u) u.click();
+        } else {
+          openShareModal();
+        }
+      });
+    }
+    const revShare = document.getElementById("revShareViewersBtn");
+    if (revShare && !ro) revShare.addEventListener("click", () => openShareModal());
+    const revCopySheetLink = document.getElementById("revCopySheetLinkBtn");
+    if (revCopySheetLink) {
+      revCopySheetLink.addEventListener("click", async () => {
+        const url = ro
+          ? `${window.location.origin}${window.location.pathname}#sheet=${encodeURIComponent(sec.key)}`
+          : await buildViewerShareUrl("Sheet Viewer", sec.key);
+        copyToClipboard(url, `📌 Direct link to "${sec.label}" copied!`);
+      });
+    }
+
+    // View Normal & Page Layout View Buttons
+    const viewNormalBtn = document.getElementById("viewNormalBtn");
+    if (viewNormalBtn) {
+      viewNormalBtn.addEventListener("click", () => {
+        state.fullScreenSheet = false;
+        updateSheetViewSetting(sec, (st) => { st.pageLayoutView = false; });
+      });
+    }
+    const viewPageLayoutBtn = document.getElementById("viewPageLayoutBtn");
+    if (viewPageLayoutBtn) {
+      viewPageLayoutBtn.addEventListener("click", () => {
+        updateSheetViewSetting(sec, (st) => { st.pageLayoutView = !st.pageLayoutView; });
+      });
+    }
+
+    // Home Quick Sort & Quick Find (works in Viewer too)
+    const qSortBtn = document.getElementById("ribbonQuickSortBtn");
+    if (qSortBtn) {
+      qSortBtn.addEventListener("click", () => {
+        if (state.sortField === "name" && state.sortDir === "asc") {
+          state.sortDir = "desc";
+        } else {
+          state.sortField = "name";
+          state.sortDir = "asc";
+        }
+        showToast(`Sorted Name (${state.sortDir === "asc" ? "A→Z" : "Z→A"})`);
+        renderPreservingTableScroll(null);
+      });
+    }
+    const qFindBtn = document.getElementById("ribbonQuickFindBtn");
+    if (qFindBtn) {
+      qFindBtn.addEventListener("click", () => {
+        const s = document.getElementById("tableSearch");
+        if (s) { s.scrollIntoView({ behavior: "smooth", block: "center" }); s.focus(); s.select(); }
+      });
+    }
+
     document.querySelectorAll("[data-ribbon-tab]").forEach((tabBtn) => {
       tabBtn.addEventListener("click", () => {
         const nextTab = tabBtn.dataset.ribbonTab;
@@ -3019,6 +4407,10 @@
         if (excelSel.activeCell) {
           const rec = state.records.find((r) => r.id === excelSel.activeCell.recId);
           const val = rec ? getRecordCellRawValue(rec, excelSel.activeCell.colKey, sec) : "";
+          excelClip.text = String(val);
+          excelClip.isCut = false;
+          excelClip.cutRecId = "";
+          excelClip.cutColKey = "";
           copyToClipboard(String(val), `Copied cell ${excelSel.activeCell.addr}: "${String(val).slice(0, 40)}"`);
         } else {
           const copyTblBtn = document.getElementById("copySectionTableBtn");
@@ -3219,6 +4611,7 @@
         const colIdx = Number(td.dataset.colIdx);
         const rowIdx = Number(td.dataset.rowIdx);
         excelSel.allSelected = false;
+        excelSel.headerSelected = false;
         excelSel.cols.clear();
         excelSel.rows.clear();
         excelSel.activeCell = {
@@ -3241,7 +4634,505 @@
       return;
     }
 
-    // ===== 2. ADMIN-ONLY RIBBON & SELECTION CONTROLS (Insert, Format, Resize, Delete) =====
+    // ===== 2. ADMIN-ONLY RIBBON & SELECTION CONTROLS (Header-Only Arrow, Home, Insert, Data, Review, Resize) =====
+    // Header-Only Select Arrow (#▸) — selects ONLY the Header row so user can recolor/style ONLY the Header!
+    const hdrSelectEl = document.getElementById("excelHeaderSelectBtn");
+    if (hdrSelectEl) {
+      hdrSelectEl.addEventListener("click", (e) => {
+        e.stopPropagation();
+        if (excelSel.headerSelected) {
+          excelSel.headerSelected = false;
+        } else {
+          excelSel.headerSelected = true;
+          excelSel.allSelected = false;
+          excelSel.cols.clear();
+          excelSel.rows.clear();
+          excelSel.activeCell = null;
+          showToast("Header selected — pick Fill Color (🪣), Text Color (A), or Bold to style ONLY the Header!");
+        }
+        refreshExcelSelectionUI(sec);
+      });
+    }
+
+    // Home Clipboard: Cut, Paste, Format Painter
+    const ribCut = document.getElementById("ribbonCutBtn");
+    if (ribCut) {
+      ribCut.addEventListener("click", () => {
+        if (!excelSel.activeCell) { showToast("Select a cell to Cut first"); return; }
+        const rec = state.records.find((r) => r.id === excelSel.activeCell.recId);
+        const val = rec ? getRecordCellRawValue(rec, excelSel.activeCell.colKey, sec) : "";
+        excelClip.text = String(val);
+        excelClip.isCut = true;
+        excelClip.cutRecId = excelSel.activeCell.recId;
+        excelClip.cutColKey = excelSel.activeCell.colKey;
+        copyToClipboard(String(val), `✂ Cut ${excelSel.activeCell.addr} — click target cell & Paste`);
+      });
+    }
+
+    const ribPaste = document.getElementById("ribbonPasteBtn");
+    if (ribPaste) {
+      ribPaste.addEventListener("click", async () => {
+        if (!excelSel.activeCell) { showToast("Click a target cell first to Paste"); return; }
+        let clipText = excelClip.text;
+        if (!clipText && navigator.clipboard && navigator.clipboard.readText) {
+          try { clipText = await navigator.clipboard.readText(); } catch (_) {}
+        }
+        if (clipText == null || clipText === "") { showToast("Nothing copied yet — select a cell and click Copy or Cut first"); return; }
+        const targetRec = state.records.find((r) => r.id === excelSel.activeCell.recId);
+        if (!targetRec) return;
+        if (setRecordCellRawValue(targetRec, excelSel.activeCell.colKey, clipText, sec)) {
+          if (excelClip.isCut && excelClip.cutRecId && excelClip.cutColKey) {
+            const srcRec = state.records.find((r) => r.id === excelClip.cutRecId);
+            if (srcRec && (srcRec.id !== targetRec.id || excelClip.cutColKey !== excelSel.activeCell.colKey)) {
+              setRecordCellRawValue(srcRec, excelClip.cutColKey, "", sec);
+              syncRecordToCloud(srcRec);
+            }
+            excelClip.isCut = false;
+          }
+          saveJSON(STORAGE_KEY_RECORDS, state.records);
+          syncRecordToCloud(targetRec);
+          showToast(`📋 Pasted into ${excelSel.activeCell.addr}`);
+          renderPreservingTableScroll(null);
+        }
+      });
+    }
+
+    const ribPainter = document.getElementById("ribbonFormatPainterBtn");
+    if (ribPainter) {
+      ribPainter.addEventListener("click", () => {
+        if (excelClip.formatPainterStyle) {
+          excelClip.formatPainterStyle = null;
+          showToast("Format Painter cancelled");
+          renderPreservingTableScroll(null);
+          return;
+        }
+        const st = getSheetStyle(sec);
+        let styleToCopy = null;
+        if (excelSel.headerSelected) styleToCopy = { ...(st.headerStyle || {}) };
+        else if (excelSel.activeCell) styleToCopy = getMergedCellFormat(sec, excelSel.activeCell.recId, excelSel.activeCell.colKey);
+        else if (excelSel.cols.size === 1) styleToCopy = { ...(st.colStyles[Array.from(excelSel.cols)[0]] || {}) };
+        if (!styleToCopy) { showToast("Click a styled cell first, then click Format Painter"); return; }
+        excelClip.formatPainterStyle = styleToCopy;
+        showToast("🖌 Format Painter ON — click any target cell to apply formatting");
+        renderPreservingTableScroll(null);
+      });
+    }
+
+    // Home Borders, Vertical Align, Real Merge & Center, Number Format, Decimals, Conditional Formatting, Table Styles, Cell Styles
+    const ribBorder = document.getElementById("ribbonBorderCycleBtn");
+    if (ribBorder) {
+      ribBorder.addEventListener("mousedown", (e) => e.preventDefault());
+      ribBorder.addEventListener("click", () => {
+        const order = ["", "thick", "bottom", "none"];
+        applyExcelFormatChange(sec, (prev) => {
+          const curIdx = order.indexOf(prev.borderStyle || "");
+          const next = order[(curIdx + 1) % order.length];
+          const copy = { ...prev };
+          if (next) copy.borderStyle = next; else delete copy.borderStyle;
+          return copy;
+        });
+      });
+    }
+
+    document.querySelectorAll("[data-fmt-valign]").forEach((btn) => {
+      btn.addEventListener("mousedown", (e) => e.preventDefault());
+      btn.addEventListener("click", () => {
+        applyExcelFormatChange(sec, (prev) => ({ ...prev, vAlign: btn.dataset.fmtValign }));
+      });
+    });
+
+    const ribMergeCenter = document.getElementById("ribbonMergeCenterBtn");
+    if (ribMergeCenter) {
+      ribMergeCenter.addEventListener("mousedown", (e) => e.preventDefault());
+      ribMergeCenter.addEventListener("click", () => {
+        const st = getSheetStyle(sec);
+        if (!Array.isArray(st.merges)) st.merges = [];
+
+        // Case 1: Active cell is clicked — toggle Merge & Center (unmerge if merged, or merge across N columns)
+        if (excelSel.activeCell) {
+          const { recId, colKey, colIdx } = excelSel.activeCell;
+          const existingIdx = st.merges.findIndex((m) => m.recId === recId && m.startColKey === colKey);
+          if (existingIdx >= 0) {
+            st.merges.splice(existingIdx, 1);
+            saveJSON(STORAGE_KEY_SECTIONS, state.sections);
+            syncWorkspaceToCloud();
+            showToast("Unmerged cells");
+            renderPreservingTableScroll(null);
+            return;
+          }
+          const maxSpan = Math.max(2, visCols.length - colIdx);
+          if (visCols.length - colIdx < 2) {
+            showToast("Select a cell that has at least 1 column to its right to Merge & Center");
+            return;
+          }
+          const rawSpan = prompt(`Merge & Center how many columns across starting at ${excelSel.activeCell.addr}? (2–${Math.min(10, maxSpan)})`, "2");
+          if (rawSpan === null) return;
+          const span = Math.max(2, Math.min(maxSpan, parseInt(rawSpan, 10) || 2));
+          st.merges.push({ recId, startColKey: colKey, span });
+          const ck = `${recId}::${colKey}`;
+          st.cellStyles[ck] = { ...(st.cellStyles[ck] || {}), align: "center" };
+          saveJSON(STORAGE_KEY_SECTIONS, state.sections);
+          syncWorkspaceToCloud();
+          showToast(`⊞ Merged & Centered ${span} cells from ${excelSel.activeCell.addr}`);
+          renderPreservingTableScroll(null);
+          return;
+        }
+
+        // Case 2: Multiple columns selected + 1+ rows selected — merge across those columns on selected rows
+        if (excelSel.cols.size >= 2) {
+          const idxs = visCols.map((vc, i) => excelSel.cols.has(vc.colKey) ? i : -1).filter((i) => i >= 0);
+          const startIdx = idxs[0];
+          const span = idxs.length;
+          const startColKey = visCols[startIdx].colKey;
+          const targetRowIds = excelSel.rows.size > 0
+            ? Array.from(excelSel.rows)
+            : (getYearRecords().filter((r) => r.section === sec.key).slice(0, 1).map((r) => r.id));
+          if (!targetRowIds.length) { showToast("No row available to merge"); return; }
+          targetRowIds.forEach((rid) => {
+            st.merges = st.merges.filter((m) => !(m.recId === rid && m.startColKey === startColKey));
+            st.merges.push({ recId: rid, startColKey, span });
+            const ck = `${rid}::${startColKey}`;
+            st.cellStyles[ck] = { ...(st.cellStyles[ck] || {}), align: "center" };
+          });
+          saveJSON(STORAGE_KEY_SECTIONS, state.sections);
+          syncWorkspaceToCloud();
+          showToast(`⊞ Merged & Centered ${span} columns on ${targetRowIds.length} row(s)`);
+          renderPreservingTableScroll(null);
+          return;
+        }
+
+        showToast("Click a cell first, then click ⊞ Merge & Center!");
+      });
+    }
+
+    const numFmtSel = document.getElementById("ribbonNumFmtSelect");
+    if (numFmtSel) {
+      numFmtSel.addEventListener("change", (e) => {
+        const val = e.target.value;
+        applyExcelFormatChange(sec, (prev) => {
+          const next = { ...prev };
+          if (val) next.numFmt = val; else delete next.numFmt;
+          return next;
+        });
+      });
+    }
+    document.querySelectorAll("[data-num-fmt]").forEach((btn) => {
+      btn.addEventListener("mousedown", (e) => e.preventDefault());
+      btn.addEventListener("click", () => {
+        const fmt = btn.dataset.numFmt;
+        applyExcelFormatChange(sec, (prev) => ({ ...prev, numFmt: fmt }));
+      });
+    });
+    const decInc = document.getElementById("ribbonDecIncBtn");
+    if (decInc) {
+      decInc.addEventListener("mousedown", (e) => e.preventDefault());
+      decInc.addEventListener("click", () => {
+        applyExcelFormatChange(sec, (prev) => ({ ...prev, numFmt: prev.numFmt || "number", decimals: Math.min(4, (typeof prev.decimals === "number" ? prev.decimals : 1) + 1) }));
+      });
+    }
+    const decDec = document.getElementById("ribbonDecDecBtn");
+    if (decDec) {
+      decDec.addEventListener("mousedown", (e) => e.preventDefault());
+      decDec.addEventListener("click", () => {
+        applyExcelFormatChange(sec, (prev) => ({ ...prev, numFmt: prev.numFmt || "number", decimals: Math.max(0, (typeof prev.decimals === "number" ? prev.decimals : 2) - 1) }));
+      });
+    }
+
+    const condFmtBtn = document.getElementById("ribbonCondFmtBtn");
+    if (condFmtBtn) {
+      condFmtBtn.addEventListener("click", () => {
+        const next = !getSheetStyle(sec).condFmt;
+        updateSheetViewSetting(sec, (st) => { st.condFmt = next; }, next ? "🎨 Conditional Formatting ON (Due = Red, Paid = Green)" : "Conditional Formatting OFF");
+      });
+    }
+    const tblThemeBtn = document.getElementById("ribbonTableThemeBtn");
+    if (tblThemeBtn) {
+      tblThemeBtn.addEventListener("click", () => {
+        const themes = ["default", "excel-green", "excel-blue", "excel-slate"];
+        const curT = getSheetStyle(sec).tableTheme || "default";
+        const nextT = themes[(themes.indexOf(curT) + 1) % themes.length];
+        updateSheetViewSetting(sec, (st) => { st.tableTheme = nextT; }, `Table Theme: ${nextT}`);
+      });
+    }
+    const cellStyleSel = document.getElementById("ribbonCellStyleSelect");
+    if (cellStyleSel) {
+      cellStyleSel.addEventListener("change", (e) => {
+        const preset = e.target.value;
+        e.target.value = "";
+        if (!preset) return;
+        const map = {
+          good:    { bg: "#d1fae5", color: "#065f46", bold: true },
+          bad:     { bg: "#fee2e2", color: "#991b1b", bold: true },
+          neutral: { bg: "#fef3c7", color: "#92400e", bold: true },
+          heading: { bg: "#115e59", color: "#ffffff", bold: true },
+          accent:  { bg: "#dbeafe", color: "#1e40af", bold: true },
+          normal:  null,
+        };
+        applyExcelFormatChange(sec, () => (map[preset] ? { ...map[preset] } : {}));
+      });
+    }
+
+    // Helper to ensure an extra column exists (used by Insert Image / Checkbox / Link when no suitable cell is selected)
+    function ensureExtraColByType(defaultLabel, colType) {
+      if (!Array.isArray(sec.extraColumns)) sec.extraColumns = [];
+      let col = sec.extraColumns.find((c) => c.type === colType);
+      if (!col) {
+        col = { id: "col_" + colType + "_" + Date.now().toString(36), label: defaultLabel, type: colType };
+        sec.extraColumns.push(col);
+        saveJSON(STORAGE_KEY_SECTIONS, state.sections);
+        syncWorkspaceToCloud();
+      }
+      return col;
+    }
+
+    // Insert Tab: Pivot Summary, Pictures/Image, Image URL, Shapes/Badge, Checkbox, Checkbox Col, Charts, Sparkline, Slicer, Link, Symbol, Header Title
+    const insPivot = document.getElementById("insPivotSummaryBtn");
+    if (insPivot) insPivot.addEventListener("click", () => showSheetPivotSummaryModal(sec));
+
+    const insBarChart = document.getElementById("insSheetBarChartBtn");
+    if (insBarChart) insBarChart.addEventListener("click", () => showSheetChartModal(sec, "bar"));
+
+    const insPieChart = document.getElementById("insSheetPieChartBtn");
+    if (insPieChart) insPieChart.addEventListener("click", () => showSheetChartModal(sec, "pie"));
+
+    const insSpark = document.getElementById("insSparklineBtn");
+    if (insSpark) {
+      insSpark.addEventListener("click", () => {
+        const next = !getSheetStyle(sec).showSparklines;
+        updateSheetViewSetting(sec, (st) => { st.showSparklines = next; }, next ? "⚡ Sparklines ON" : "Sparklines OFF");
+      });
+    }
+    const insSlicer = document.getElementById("insSlicerBtn");
+    if (insSlicer) {
+      insSlicer.addEventListener("click", () => {
+        const next = !getSheetStyle(sec).showSlicer;
+        updateSheetViewSetting(sec, (st) => { st.showSlicer = next; }, next ? "🎚 Status Slicer bar added" : "Slicer hidden");
+      });
+    }
+
+    const insCheckboxCell = document.getElementById("insCheckboxCellBtn");
+    if (insCheckboxCell) {
+      insCheckboxCell.addEventListener("click", () => {
+        if (excelSel.activeCell) {
+          const rec = state.records.find((r) => r.id === excelSel.activeCell.recId);
+          if (rec && excelSel.activeCell.colKey !== "cost" && excelSel.activeCell.colKey !== "paid" && excelSel.activeCell.colKey !== "due" && excelSel.activeCell.colKey !== "name") {
+            if (setRecordCellRawValue(rec, excelSel.activeCell.colKey, "__CHK__:0", sec)) {
+              saveJSON(STORAGE_KEY_RECORDS, state.records);
+              syncRecordToCloud(rec);
+              showToast(`☑ Checkbox inserted in ${excelSel.activeCell.addr}`);
+              renderPreservingTableScroll(null);
+              return;
+            }
+          }
+        }
+        // Otherwise create a dedicated Checkbox column across the whole sheet!
+        const lbl = prompt("Insert Checkbox Column name:", "Verified");
+        if (lbl === null) return;
+        if (!Array.isArray(sec.extraColumns)) sec.extraColumns = [];
+        sec.extraColumns.push({ id: "col_chk_" + Date.now().toString(36), label: lbl.trim() || "Check", type: "checkbox" });
+        saveJSON(STORAGE_KEY_SECTIONS, state.sections);
+        syncWorkspaceToCloud();
+        showToast(`☑ Inserted Checkbox column "${lbl.trim() || "Check"}"`);
+        renderPreservingTableScroll(null);
+      });
+    }
+
+    const insCheckboxCol = document.getElementById("insCheckboxColBtn");
+    if (insCheckboxCol) {
+      insCheckboxCol.addEventListener("click", () => {
+        const lbl = prompt("New Checkbox Column Name:", "Done");
+        if (lbl === null) return;
+        if (!Array.isArray(sec.extraColumns)) sec.extraColumns = [];
+        sec.extraColumns.push({ id: "col_chk_" + Date.now().toString(36), label: lbl.trim() || "Done", type: "checkbox" });
+        saveJSON(STORAGE_KEY_SECTIONS, state.sections);
+        syncWorkspaceToCloud();
+        showToast(`☑ Checkbox column "${lbl.trim() || "Done"}" added`);
+        renderPreservingTableScroll(null);
+      });
+    }
+
+    const insImgFile = document.getElementById("insImageFileBtn");
+    if (insImgFile) {
+      insImgFile.addEventListener("click", () => {
+        const input = document.createElement("input");
+        input.type = "file";
+        input.accept = "image/*";
+        input.addEventListener("change", async () => {
+          const file = input.files && input.files[0];
+          if (!file) return;
+          try {
+            const dataUrl = await compressImageFileToDataUrl(file);
+            let rec = excelSel.activeCell ? state.records.find((r) => r.id === excelSel.activeCell.recId) : null;
+            if (!rec) rec = getYearRecords().find((r) => r.section === sec.key);
+            if (!rec) { showToast("Add at least 1 row before inserting an image"); return; }
+            // Always store image data-URL inside rec.extra (so Firestore string length limits on core fields are never hit)
+            let targetColKey = (excelSel.activeCell && excelSel.activeCell.colKey.startsWith("extra:")) ? excelSel.activeCell.colKey : null;
+            if (!targetColKey) {
+              const imgCol = ensureExtraColByType("Photo / File", "image");
+              targetColKey = "extra:" + imgCol.id;
+            }
+            if (setRecordCellRawValue(rec, targetColKey, "__IMG__::" + dataUrl, sec)) {
+              saveJSON(STORAGE_KEY_RECORDS, state.records);
+              syncRecordToCloud(rec);
+              showToast(`🖼 Image inserted for "${rec.name || "Row"}"`);
+              renderPreservingTableScroll(null);
+            }
+          } catch (err) {
+            showToast("Could not load image: " + (err && err.message ? err.message : "unknown error"));
+          }
+        });
+        input.click();
+      });
+    }
+
+    const insImgUrl = document.getElementById("insImageUrlBtn");
+    if (insImgUrl) {
+      insImgUrl.addEventListener("click", () => {
+        const url = prompt("Paste Image URL (https://...):", "");
+        if (!url || !url.trim()) return;
+        let rec = excelSel.activeCell ? state.records.find((r) => r.id === excelSel.activeCell.recId) : null;
+        if (!rec) rec = getYearRecords().find((r) => r.section === sec.key);
+        if (!rec) { showToast("Add at least 1 row before inserting an image"); return; }
+        let targetColKey = (excelSel.activeCell && excelSel.activeCell.colKey.startsWith("extra:")) ? excelSel.activeCell.colKey : null;
+        if (!targetColKey) {
+          const imgCol = ensureExtraColByType("Photo / File", "image");
+          targetColKey = "extra:" + imgCol.id;
+        }
+        if (setRecordCellRawValue(rec, targetColKey, "__IMG__::" + url.trim(), sec)) {
+          saveJSON(STORAGE_KEY_RECORDS, state.records);
+          syncRecordToCloud(rec);
+          showToast("🖼 Image URL inserted");
+          renderPreservingTableScroll(null);
+        }
+      });
+    }
+
+    const insLink = document.getElementById("insLinkBtn");
+    if (insLink) {
+      insLink.addEventListener("click", () => {
+        const url = prompt("Insert Link URL (e.g. https://qiwa.sa or Google Drive link):", "https://");
+        if (!url || !url.trim() || url.trim() === "https://") return;
+        const label = prompt("Link display text (optional):", url.trim().replace(/^https?:\/\/(www\.)?/i, "").slice(0, 28));
+        if (label === null) return;
+        let rec = excelSel.activeCell ? state.records.find((r) => r.id === excelSel.activeCell.recId) : null;
+        if (!rec) rec = getYearRecords().find((r) => r.section === sec.key);
+        if (!rec) { showToast("Add at least 1 row first"); return; }
+        let targetColKey = (excelSel.activeCell && (excelSel.activeCell.colKey.startsWith("extra:") || excelSel.activeCell.colKey === "notes")) ? excelSel.activeCell.colKey : null;
+        if (!targetColKey) {
+          const linkCol = ensureExtraColByType("Document Link", "link");
+          targetColKey = "extra:" + linkCol.id;
+        }
+        const token = `__LINK__::${url.trim()}::${(label || url).trim()}`;
+        if (setRecordCellRawValue(rec, targetColKey, token, sec)) {
+          saveJSON(STORAGE_KEY_RECORDS, state.records);
+          syncRecordToCloud(rec);
+          showToast("🔗 Clickable link inserted");
+          renderPreservingTableScroll(null);
+        }
+      });
+    }
+
+    const insShapeSel = document.getElementById("insShapeBadgeSelect");
+    if (insShapeSel) {
+      insShapeSel.addEventListener("change", (e) => {
+        const badge = e.target.value;
+        e.target.value = "";
+        if (!badge) return;
+        if (!excelSel.activeCell) { showToast("Click any cell first to insert a Shape / Badge"); return; }
+        const rec = state.records.find((r) => r.id === excelSel.activeCell.recId);
+        if (rec && setRecordCellRawValue(rec, excelSel.activeCell.colKey, badge, sec)) {
+          saveJSON(STORAGE_KEY_RECORDS, state.records);
+          syncRecordToCloud(rec);
+          showToast(`Inserted "${badge}"`);
+          renderPreservingTableScroll(null);
+        }
+      });
+    }
+
+    const insSymbolSel = document.getElementById("insSymbolSelect");
+    if (insSymbolSel) {
+      insSymbolSel.addEventListener("change", (e) => {
+        const sym = e.target.value;
+        e.target.value = "";
+        if (!sym) return;
+        if (!excelSel.activeCell) { showToast("Click any cell first to insert a Symbol"); return; }
+        const rec = state.records.find((r) => r.id === excelSel.activeCell.recId);
+        if (!rec) return;
+        const prev = String(getRecordCellRawValue(rec, excelSel.activeCell.colKey, sec) || "");
+        const nextVal = prev ? `${prev} ${sym}` : sym;
+        if (setRecordCellRawValue(rec, excelSel.activeCell.colKey, nextVal, sec)) {
+          saveJSON(STORAGE_KEY_RECORDS, state.records);
+          syncRecordToCloud(rec);
+          showToast(`Inserted symbol ${sym}`);
+          renderPreservingTableScroll(null);
+        }
+      });
+    }
+
+    const insHdrTitle = document.getElementById("insHeaderTitleBtn");
+    if (insHdrTitle) {
+      insHdrTitle.addEventListener("click", () => {
+        const editIv = document.getElementById("editIvBannerBtn");
+        if (editIv) editIv.click();
+        else openSectionModal(sec.key);
+      });
+    }
+
+    // Data Tools: Remove Duplicates & Data Validation
+    const removeDupesBtn = document.getElementById("dataRemoveDupesBtn");
+    if (removeDupesBtn) {
+      removeDupesBtn.addEventListener("click", () => {
+        const seen = new Set();
+        const dupeIds = [];
+        state.records.filter((r) => r.section === sec.key).forEach((r) => {
+          const sig = `${(r.name || "").trim().toLowerCase()}|${(r.docNo || "").trim().toLowerCase()}|${r.date || ""}|${Number(r.cost) || 0}`;
+          if (seen.has(sig)) dupeIds.push(r.id);
+          else seen.add(sig);
+        });
+        if (!dupeIds.length) {
+          showToast("✓ No duplicate rows found in this sheet!");
+          return;
+        }
+        if (!confirm(`Found ${dupeIds.length} exact duplicate row(s) in ${sec.label}. Remove them now?`)) return;
+        const dupeSet = new Set(dupeIds);
+        state.records = state.records.filter((r) => !dupeSet.has(r.id));
+        saveJSON(STORAGE_KEY_RECORDS, state.records);
+        deleteRecordsFromCloud(dupeIds);
+        showToast(`🧹 Removed ${dupeIds.length} duplicate row(s)`);
+        renderPreservingTableScroll(null);
+      });
+    }
+    const dataValBtn = document.getElementById("dataValidationBtn");
+    if (dataValBtn) dataValBtn.addEventListener("click", () => openSectionModal(sec.key));
+
+    // Review Comments (Admin)
+    const revNewC = document.getElementById("revNewCommentBtn");
+    if (revNewC) {
+      revNewC.addEventListener("click", () => {
+        const rec = excelSel.activeCell ? state.records.find((r) => r.id === excelSel.activeCell.recId) : null;
+        if (!rec) { showToast("Click any row/cell first to add a Comment"); return; }
+        const txt = prompt(`Comment / Note for "${rec.name || "Row"}":`, rec.notes || "");
+        if (txt === null) return;
+        rec.notes = txt.trim();
+        saveJSON(STORAGE_KEY_RECORDS, state.records);
+        syncRecordToCloud(rec);
+        showToast("💬 Comment saved");
+        renderPreservingTableScroll(null);
+      });
+    }
+    const revDelC = document.getElementById("revDelCommentBtn");
+    if (revDelC) {
+      revDelC.addEventListener("click", () => {
+        const rec = excelSel.activeCell ? state.records.find((r) => r.id === excelSel.activeCell.recId) : null;
+        if (!rec) { showToast("Click any row/cell first"); return; }
+        rec.notes = "";
+        saveJSON(STORAGE_KEY_RECORDS, state.records);
+        syncRecordToCloud(rec);
+        showToast("Comment cleared");
+        renderPreservingTableScroll(null);
+      });
+    }
+
     // Insert Tab Handlers
     const ins1 = document.getElementById("insAdd1RowBtn");
     if (ins1) ins1.addEventListener("click", () => addQuickBlankRow(sec, 1));
@@ -3353,6 +5244,7 @@
         const idx = Number(th.dataset.colIdx);
         const colKey = th.dataset.colKey;
         excelSel.allSelected = false;
+        excelSel.headerSelected = false;
         excelSel.rows.clear();
         excelSel.activeCell = null;
 
@@ -3398,6 +5290,7 @@
         const rowId = td.dataset.selectRow;
         const rIdx = Number(td.dataset.rowIdx);
         excelSel.allSelected = false;
+        excelSel.headerSelected = false;
         excelSel.cols.clear();
         excelSel.activeCell = null;
 
@@ -3438,6 +5331,7 @@
     const cornerEl = document.getElementById("excelCornerSelectAll");
     if (cornerEl) {
       cornerEl.addEventListener("click", () => {
+        excelSel.headerSelected = false;
         if (excelSel.allSelected) {
           excelSel.allSelected = false;
           excelSel.cols.clear();
@@ -3713,10 +5607,17 @@
 
   document.addEventListener("keydown", (e) => {
     const tag = (document.activeElement && document.activeElement.tagName) || "";
-    if (e.key === "Escape" && state.fullScreenSheet) {
-      state.fullScreenSheet = false;
-      renderPreservingTableScroll(null);
-      return;
+    if (e.key === "Escape") {
+      const overlayRoot = document.getElementById("excelDynamicOverlayRoot");
+      if (overlayRoot && overlayRoot.innerHTML.trim()) {
+        closeDynamicOverlay();
+        return;
+      }
+      if (state.fullScreenSheet) {
+        state.fullScreenSheet = false;
+        renderPreservingTableScroll(null);
+        return;
+      }
     }
     if (isViewerMode()) return;
     if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
@@ -3731,8 +5632,9 @@
         e.preventDefault();
         deleteSelectedExcelRows(sec);
       }
-    } else if (e.key === "Escape" && (excelSel.allSelected || excelSel.cols.size > 0 || excelSel.rows.size > 0 || excelSel.activeCell)) {
+    } else if (e.key === "Escape" && (excelSel.allSelected || excelSel.headerSelected || excelSel.cols.size > 0 || excelSel.rows.size > 0 || excelSel.activeCell)) {
       excelSel.allSelected = false;
+      excelSel.headerSelected = false;
       excelSel.cols.clear();
       excelSel.rows.clear();
       excelSel.activeCell = null;
@@ -5618,7 +7520,7 @@
   const installAppBtn = document.getElementById("installAppBtn");
 
   if ("serviceWorker" in navigator && window.location.protocol.startsWith("http")) {
-    navigator.serviceWorker.register("./sw.js?v=23").catch(() => {});
+    navigator.serviceWorker.register("./sw.js?v=24").catch(() => {});
   }
 
   window.addEventListener("beforeinstallprompt", (e) => {
