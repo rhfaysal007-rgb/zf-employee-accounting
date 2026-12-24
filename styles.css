@@ -4464,6 +4464,34 @@ html[data-app-theme="emerald-sand"] {
   cursor: pointer;
 }
 
+.linked-embed-frame-wrap {
+  border: 1.5px solid #94a3b8;
+  border-radius: 9px;
+  overflow: hidden;
+  margin-bottom: 10px;
+  background: #ffffff;
+}
+
+.linked-embed-frame-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  background: #0f172a;
+  color: #e2e8f0;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.linked-embed-iframe {
+  width: 100%;
+  height: 440px;
+  border: none;
+  display: block;
+  background: #ffffff;
+}
+
 html[data-app-theme="ios-dark"] .linked-excel-bar {
   background: #161d2d;
   border-color: #33425f;

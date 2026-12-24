@@ -1,6 +1,6 @@
 {
-  "version": "3.4.0",
+  "version": "3.5.0",
   "releasedAt": "2026-12-24",
-  "title": "Linked Online Excel Bar (Al Jubail Office 101 OneDrive + Google Sheets Live CSV Auto-Sync)",
-  "notes": "Linked Al Jubail Office 101.xlsx (OneDrive) directly to the Issue Visa sheet with 1-click Open Excel, Import Updated .xlsx (auto-creating columns & skipping duplicates), and Link Settings. Also added true 60-second automatic background row sync for Google Sheets Published CSV links."
+  "title": "New Visa Page (Al Jubail Office 101) + Microsoft OneDrive Graph OAuth Auto-Sync & Live Embed",
+  "notes": "Created dedicated New Visa sidebar page mirroring Al Jubail Office 101 with built-in Microsoft OneDrive Graph API (OAuth2 PKCE) 30-second live auto-sync, row update + insert mirroring, interactive Live Excel Embed view toggle, and 1-click Drop .xlsx mirror import."
 }

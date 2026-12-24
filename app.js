@@ -4,13 +4,13 @@
 
   // Self-heal if CDN/browser served a stale cached index.html alongside the updated app.js
   if (!document.getElementById("sectionForm") || !document.getElementById("sidebarNav") || !document.getElementById("shareModal") || !document.getElementById("notifBtn") || !document.getElementById("authOverlay") || !document.getElementById("importModal") || !document.getElementById("addColModal")) {
-    if (window.location.protocol.startsWith("http") && !window.location.search.includes("v=27")) {
-      window.location.replace(window.location.pathname + "?v=27" + window.location.hash);
+    if (window.location.protocol.startsWith("http") && !window.location.search.includes("v=28")) {
+      window.location.replace(window.location.pathname + "?v=28" + window.location.hash);
     }
     return;
   }
 
-  const CURRENT_APP_VERSION  = "3.4.0";
+  const CURRENT_APP_VERSION  = "3.5.0";
   const STORAGE_KEY_RECORDS  = "zf_employee_accounting_v1";
   const STORAGE_KEY_SECTIONS = "zf_employee_accounting_sections_v2";
   const STORAGE_KEY_CONFIG   = "zf_employee_accounting_config_v2";
@@ -226,6 +226,40 @@
     return sec.extraColumns;
   }
 
+  const DEFAULT_JUBAIL_ONEDRIVE_LINK = {
+    name: "مكتب الجبيل 101 Al Jubail Office 101.xlsx",
+    url: "https://1drv.ms/x/c/a550e9b13889deb9/IQCCGtb4dnBkTbII9uH7YO2lARDloU43hKvFZvbPQtZF6Ok?e=Ay40b3&nav=MTVfe0VEREFGRjRFLTNERTctNEQ0OS04OEY2LTc4MTlBNUE1QzlCOX0",
+    embedUrl: "",
+    embedOpen: false,
+    msClientId: "",
+    autoSync: true,
+    lastSyncAt: "",
+    lastSyncSummary: "",
+  };
+
+  function getDefaultNewVisaSection() {
+    return {
+      key: "new-visa",
+      label: "New Visa",
+      icon: "visa",
+      sheetLayout: "issue-visa-excel",
+      title: "New Visa — Al Jubail Office 101",
+      subtitle: "Mirrors Al Jubail Office 101 OneDrive Excel with live column & row auto-sync",
+      kpiLabel: "Total New Visa Cost",
+      trackerTitle: "Al Jubail Office 101 Sheet",
+      bannerTitle: "مكتب الجبيل 101 - Al Jubail Office 101",
+      nameLabel: "Customer Name",
+      docLabel: "Visa Number",
+      typeLabel: "Occupation",
+      costLabel: "Wakalah Amount",
+      notesLabel: "Delegated Office",
+      types: ["Driver - BD", "Technician - IN", "Cleaner - PK", "Helper - BD", "Electrician - NP", "Sales - EG", "Other"],
+      statuses: ["Issued", "Processing", "Pending", "Rejected"],
+      extraColumns: [],
+      linkedExcel: { ...DEFAULT_JUBAIL_ONEDRIVE_LINK },
+    };
+  }
+
   function getDefaultSections() {
     return [
       {
@@ -279,6 +313,7 @@
         statuses: ["Issued", "Processing", "Pending", "Rejected"],
         extraColumns: [],
       },
+      getDefaultNewVisaSection(),
       {
         key: "new-worker",
         label: "New Worker",
@@ -506,10 +541,10 @@
         writer.close();
         const buf = await new Response(cs.readable).arrayBuffer();
         const token = bytesToBase64Url(new Uint8Array(buf));
-        return `${baseUrl}?v=27#vz=${token}`;
+        return `${baseUrl}?v=28#vz=${token}`;
       } catch (_) {}
     }
-    return `${baseUrl}?v=27#view=${bytesToBase64Url(jsonBytes)}`;
+    return `${baseUrl}?v=28#view=${bytesToBase64Url(jsonBytes)}`;
   }
 
   async function tryLoadSharedViewerHash() {
@@ -586,13 +621,6 @@
     state.sections = getDefaultSections();
     saveJSON(STORAGE_KEY_SECTIONS, state.sections);
   }
-  const DEFAULT_JUBAIL_ONEDRIVE_LINK = {
-    name: "مكتب الجبيل 101 Al Jubail Office 101.xlsx",
-    url: "https://1drv.ms/x/c/a550e9b13889deb9/IQCCGtb4dnBkTbII9uH7YO2lARDloU43hKvFZvbPQtZF6Ok?e=Ay40b3&nav=MTVfe0VEREFGRjRFLTNERTctNEQ0OS04OEY2LTc4MTlBNUE1QzlCOX0",
-    autoSync: false,
-    lastSyncAt: "",
-    lastSyncSummary: "",
-  };
 
   function ensureAllSectionsHaveColumns(syncCloud) {
     let changed = false;
@@ -601,11 +629,32 @@
         sec.extraColumns = getDefaultExtraColumnsForSection(sec.key);
         changed = true;
       }
-      if (isIssueVisaSheet(sec) && !sec.linkedExcel) {
-        sec.linkedExcel = { ...DEFAULT_JUBAIL_ONEDRIVE_LINK };
+    });
+    const firstSec = state.sections[0];
+    if (firstSec && !firstSec.migratedNewVisa) {
+      // Move pre-attached Al Jubail link off Issue Visa (if unused) onto dedicated New Visa page
+      const ivSec = state.sections.find((s) => s.key === "issue-visa");
+      if (ivSec && ivSec.linkedExcel && ivSec.linkedExcel.url === DEFAULT_JUBAIL_ONEDRIVE_LINK.url && !ivSec.linkedExcel.lastSyncAt) {
+        delete ivSec.linkedExcel;
+      }
+      if (!state.sections.some((s) => s.key === "new-visa")) {
+        const ivIdx = state.sections.findIndex((s) => s.key === "issue-visa");
+        const nvSec = getDefaultNewVisaSection();
+        if (ivIdx >= 0) state.sections.splice(ivIdx + 1, 0, nvSec);
+        else state.sections.push(nvSec);
+      } else {
+        const nvSec = state.sections.find((s) => s.key === "new-visa");
+        if (nvSec && !nvSec.linkedExcel) nvSec.linkedExcel = { ...DEFAULT_JUBAIL_ONEDRIVE_LINK };
+      }
+      firstSec.migratedNewVisa = true;
+      changed = true;
+    } else {
+      const nvSec = state.sections.find((s) => s.key === "new-visa");
+      if (nvSec && !nvSec.linkedExcel) {
+        nvSec.linkedExcel = { ...DEFAULT_JUBAIL_ONEDRIVE_LINK };
         changed = true;
       }
-    });
+    }
     if (changed) {
       saveJSON(STORAGE_KEY_SECTIONS, state.sections);
       if (syncCloud) syncWorkspaceToCloud();
@@ -1878,6 +1927,7 @@
         <div class="excel-rib-rows">
           <div class="excel-rib-row">
             ${ro ? "" : `<button type="button" class="excel-rib-btn excel-rib-sm" id="dataImportBtn">📗 From Excel/PDF</button>`}
+            ${ro ? "" : `<button type="button" class="excel-rib-btn excel-rib-sm" id="dataLinkExcelBtn" title="Connect OneDrive Excel or Google Sheets live sync">🔗 Link Excel</button>`}
             <button type="button" class="excel-rib-btn excel-rib-sm" id="dataExportCsvBtn">⬇ Export CSV</button>
           </div>
           <div class="excel-rib-row">
@@ -4603,6 +4653,9 @@
     const dataImportBtn = document.getElementById("dataImportBtn");
     if (dataImportBtn && !ro) dataImportBtn.addEventListener("click", () => openImportModal(sec.key));
 
+    const dataLinkExcelBtn = document.getElementById("dataLinkExcelBtn");
+    if (dataLinkExcelBtn && !ro) dataLinkExcelBtn.addEventListener("click", () => openLinkedExcelModal(sec));
+
     const dataExportBtn = document.getElementById("dataExportCsvBtn");
     if (dataExportBtn) dataExportBtn.addEventListener("click", () => exportCSV(sec.key));
 
@@ -5841,8 +5894,32 @@
     }
   });
 
-  // ==================== LINKED EXTERNAL EXCEL (ONEDRIVE / GOOGLE SHEETS LIVE CSV SYNC) ====================
+  // ==================== LINKED EXTERNAL EXCEL (MICROSOFT GRAPH ONEDRIVE + LIVE EMBED + CSV SYNC) ====================
+  const STORAGE_KEY_MS_CLIENT = "zf_ms_graph_client_id_v1";
+  const STORAGE_KEY_MS_TOKEN  = "zf_ms_graph_token_v1";
+  const STORAGE_KEY_MS_PKCE   = "zf_ms_graph_pkce_pending_v1";
   let linkedAutoSyncTimer = null;
+
+  function loadMsToken() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY_MS_TOKEN);
+      return raw ? JSON.parse(raw) : null;
+    } catch (_) { return null; }
+  }
+
+  function saveMsToken(tok) {
+    try {
+      if (!tok) localStorage.removeItem(STORAGE_KEY_MS_TOKEN);
+      else localStorage.setItem(STORAGE_KEY_MS_TOKEN, JSON.stringify(tok));
+    } catch (_) {}
+  }
+
+  function extractEmbedSrc(input) {
+    const raw = String(input || "").trim();
+    if (!raw) return "";
+    const iframeMatch = raw.match(/src\s*=\s*["']([^"']+)["']/i);
+    return iframeMatch ? iframeMatch[1].trim() : raw;
+  }
 
   function detectLinkedSheetKind(rawUrl) {
     const u = String(rawUrl || "").trim().toLowerCase();
@@ -5868,22 +5945,212 @@
     return u;
   }
 
+  function encodeOneDriveSharingId(shareUrl) {
+    const utf8 = new TextEncoder().encode(String(shareUrl || "").trim());
+    const b64u = bytesToBase64Url(utf8);
+    return "u!" + b64u;
+  }
+
+  async function sha256Base64Url(str) {
+    const bytes = new TextEncoder().encode(str);
+    const digest = await crypto.subtle.digest("SHA-256", bytes);
+    return bytesToBase64Url(new Uint8Array(digest));
+  }
+
+  function randomPkceVerifier() {
+    const arr = new Uint8Array(32);
+    crypto.getRandomValues(arr);
+    return bytesToBase64Url(arr);
+  }
+
+  async function startMicrosoftGraphAuth(sec, explicitClientId) {
+    const clientId = (explicitClientId || (sec && sec.linkedExcel && sec.linkedExcel.msClientId) || localStorage.getItem(STORAGE_KEY_MS_CLIENT) || "").trim();
+    if (!clientId || !/^[0-9a-f-]{20,}$/i.test(clientId)) {
+      openLinkedExcelModal(sec);
+      showToast("Enter your Microsoft Azure Application (client) ID first");
+      return;
+    }
+    localStorage.setItem(STORAGE_KEY_MS_CLIENT, clientId);
+    if (sec && sec.linkedExcel) {
+      sec.linkedExcel.msClientId = clientId;
+      saveJSON(STORAGE_KEY_SECTIONS, state.sections);
+      syncWorkspaceToCloud();
+    }
+    const verifier = randomPkceVerifier();
+    const challenge = await sha256Base64Url(verifier);
+    const redirectUri = window.location.origin + window.location.pathname;
+    localStorage.setItem(STORAGE_KEY_MS_PKCE, JSON.stringify({
+      verifier,
+      clientId,
+      secKey: sec ? sec.key : "new-visa",
+      redirectUri,
+      createdAt: Date.now(),
+    }));
+    const params = new URLSearchParams({
+      client_id: clientId,
+      response_type: "code",
+      redirect_uri: redirectUri,
+      response_mode: "query",
+      scope: "Files.Read User.Read offline_access",
+      code_challenge: challenge,
+      code_challenge_method: "S256",
+      prompt: "select_account",
+    });
+    window.location.href = `https://login.microsoftonline.com/common/oauth2/v2.0/authorize?${params.toString()}`;
+  }
+
+  async function handleMicrosoftAuthCallback() {
+    const sp = new URLSearchParams(window.location.search);
+    const code = sp.get("code");
+    const errDesc = sp.get("error_description") || sp.get("error");
+    const pendingRaw = localStorage.getItem(STORAGE_KEY_MS_PKCE);
+    if (!code && !errDesc) return null;
+    if (!pendingRaw) return null;
+    localStorage.removeItem(STORAGE_KEY_MS_PKCE);
+
+    let pending = null;
+    try { pending = JSON.parse(pendingRaw); } catch (_) {}
+
+    // Clean OAuth params from URL bar while preserving v=28 and hash
+    sp.delete("code");
+    sp.delete("state");
+    sp.delete("session_state");
+    sp.delete("error");
+    sp.delete("error_description");
+    const cleanSearch = sp.toString();
+    history.replaceState(null, "", window.location.pathname + (cleanSearch ? "?" + cleanSearch : "?v=28") + window.location.hash);
+
+    if (errDesc || !code || !pending) {
+      showToast("Microsoft sign-in cancelled: " + (errDesc || "unknown error"));
+      return null;
+    }
+
+    try {
+      const body = new URLSearchParams({
+        client_id: pending.clientId,
+        scope: "Files.Read User.Read offline_access",
+        code,
+        redirect_uri: pending.redirectUri,
+        grant_type: "authorization_code",
+        code_verifier: pending.verifier,
+      });
+      const res = await fetch("https://login.microsoftonline.com/common/oauth2/v2.0/token", {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: body.toString(),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.access_token) {
+        throw new Error(data.error_description || data.error || "Token exchange failed");
+      }
+      saveMsToken({
+        access_token: data.access_token,
+        refresh_token: data.refresh_token || "",
+        expires_at: Date.now() + ((Number(data.expires_in) || 3600) * 1000) - 60000,
+        client_id: pending.clientId,
+      });
+      showToast("✅ Microsoft OneDrive Connected! Syncing sheet...");
+      return pending.secKey || "new-visa";
+    } catch (err) {
+      showToast("Microsoft token error: " + (err && err.message ? err.message : String(err)));
+      return null;
+    }
+  }
+
+  async function getValidMsAccessToken(clientId) {
+    const tok = loadMsToken();
+    if (!tok) return null;
+    if (clientId && tok.client_id && tok.client_id !== clientId) return null;
+    if (tok.access_token && Date.now() < (Number(tok.expires_at) || 0)) {
+      return tok.access_token;
+    }
+    if (!tok.refresh_token || !(tok.client_id || clientId)) return null;
+    try {
+      const body = new URLSearchParams({
+        client_id: tok.client_id || clientId,
+        scope: "Files.Read User.Read offline_access",
+        refresh_token: tok.refresh_token,
+        grant_type: "refresh_token",
+      });
+      const res = await fetch("https://login.microsoftonline.com/common/oauth2/v2.0/token", {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: body.toString(),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.access_token) {
+        saveMsToken(null);
+        return null;
+      }
+      const nextTok = {
+        access_token: data.access_token,
+        refresh_token: data.refresh_token || tok.refresh_token,
+        expires_at: Date.now() + ((Number(data.expires_in) || 3600) * 1000) - 60000,
+        client_id: tok.client_id || clientId,
+      };
+      saveMsToken(nextTok);
+      return nextTok.access_token;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  async function fetchOneDriveExcelFileViaGraph(shareUrl, fileName, accessToken) {
+    const shareId = encodeOneDriveSharingId(shareUrl);
+    const metaRes = await fetch(`https://graph.microsoft.com/v1.0/shares/${shareId}/driveItem`, {
+      headers: { Authorization: `Bearer ${accessToken}` },
+      cache: "no-store",
+    });
+    if (!metaRes.ok) {
+      const errJson = await metaRes.json().catch(() => ({}));
+      const msg = (errJson && errJson.error && errJson.error.message) || `HTTP ${metaRes.status}`;
+      throw new Error(`OneDrive Graph error: ${msg}`);
+    }
+    const meta = await metaRes.json();
+    const dlUrl = meta["@microsoft.graph.downloadUrl"] || `https://graph.microsoft.com/v1.0/shares/${shareId}/driveItem/content`;
+    const headers = meta["@microsoft.graph.downloadUrl"] ? {} : { Authorization: `Bearer ${accessToken}` };
+    const binRes = await fetch(dlUrl, { headers, cache: "no-store" });
+    if (!binRes.ok) throw new Error(`OneDrive download HTTP ${binRes.status}`);
+    const buf = await binRes.arrayBuffer();
+    const finalName = meta.name || fileName || "onedrive-sheet.xlsx";
+    return new File([buf], finalName, { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+  }
+
   function renderLinkedExcelBarHTML(sec, ro) {
     const link = sec && sec.linkedExcel;
     if (!link || link.disabled || !link.url) {
-      if (ro) return "";
       return "";
     }
     const kind = detectLinkedSheetKind(link.url);
     const isOneDrive = kind === "onedrive";
-    const isAutoReady = kind === "gsheets" || kind === "csv";
+    const isAutoCsv = kind === "gsheets" || kind === "csv";
+    const msToken = loadMsToken();
+    const hasMsAuth = Boolean(isOneDrive && msToken && msToken.access_token);
+    const isAutoReady = isAutoCsv || hasMsAuth;
     const badgeCls = isAutoReady ? "ok" : "warn";
     const badgeTxt = isAutoReady
-      ? (link.autoSync ? "🟢 Auto-Sync ON" : "🟢 Live CSV Ready")
+      ? (link.autoSync ? "🟢 OneDrive Auto-Sync ON" : (hasMsAuth ? "🟢 OneDrive Connected" : "🟢 Auto-Sync ON"))
       : (isOneDrive ? "🟡 OneDrive Linked" : "🔵 Linked Sheet");
     const noteTxt = isOneDrive
-      ? "Microsoft OneDrive blocks direct background reads (HTTP 403/CORS) — click Open Excel, or Import updated .xlsx (auto-syncs all rows & columns), or switch to a Google Sheets CSV link for automatic sync."
+      ? (hasMsAuth
+          ? `Connected via Microsoft Graph API • Last sync: ${link.lastSyncAt || "Just now"}`
+          : "OneDrive linked — click Connect MS / Setup to enable live Microsoft Graph auto-sync, or Drop .xlsx to mirror instantly.")
       : (link.lastSyncAt ? `Last synced: ${link.lastSyncAt}${link.lastSyncSummary ? " • " + link.lastSyncSummary : ""}` : "Ready to pull new rows automatically.");
+    const embedSrc = extractEmbedSrc(link.embedUrl || "");
+    const embedFrameHTML = (embedSrc && link.embedOpen)
+      ? `
+        <div class="linked-embed-frame-wrap" id="linkedEmbedFrameWrap">
+          <div class="linked-embed-frame-head">
+            <span>📊 Live Online Excel View — ${escapeHtml(link.name || sec.label)}</span>
+            <div style="display:flex;gap:6px;align-items:center;">
+              <a href="${escapeHtml(link.url)}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">↗ Full Tab</a>
+              ${ro ? "" : `<button type="button" id="linkedCloseEmbedBtn" class="btn btn-secondary btn-sm">✕ Hide Embed</button>`}
+            </div>
+          </div>
+          <iframe src="${escapeHtml(embedSrc)}" class="linked-embed-iframe" frameborder="0" allowfullscreen title="Live Excel View"></iframe>
+        </div>
+      `
+      : "";
 
     return `
       <div class="linked-excel-bar ${badgeCls}" id="linkedExcelBar">
@@ -5896,23 +6163,166 @@
         </div>
         <div class="linked-excel-actions">
           <a href="${escapeHtml(link.url)}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">↗ Open Excel</a>
+          ${embedSrc ? `<button type="button" id="linkedToggleEmbedBtn" class="btn btn-secondary btn-sm">${link.embedOpen ? "▾ Hide Embed" : "📺 Live View"}</button>` : ""}
           ${ro ? "" : `
             ${isAutoReady
-              ? `<button type="button" id="linkedSyncNowBtn" class="btn btn-sheet-quick btn-sm" title="Fetch & import latest rows automatically">↻ Sync Now</button>`
-              : `<button type="button" id="linkedSyncNowBtn" class="btn btn-sheet-quick btn-sm" title="See live auto-sync status & options">↻ Auto-Sync Info</button>`}
-            <button type="button" id="linkedImportFileBtn" class="btn btn-secondary btn-sm" title="Drop downloaded .xlsx file directly into ${escapeHtml(sec.label)}">📥 Import .xlsx</button>
-            <button type="button" id="linkedSettingsBtn" class="btn btn-secondary btn-sm" title="Edit or switch linked Excel / Google Sheets URL">⚙ Link</button>
+              ? `<button type="button" id="linkedSyncNowBtn" class="btn btn-sheet-quick btn-sm" title="Fetch & mirror latest rows + columns automatically">↻ Sync Now</button>`
+              : `<button type="button" id="linkedSyncNowBtn" class="btn btn-sheet-quick btn-sm" title="Connect Microsoft API / Auto-Sync">${link.msClientId ? "🔐 Connect Microsoft" : "↻ Auto-Sync Setup"}</button>`}
+            <button type="button" id="linkedImportFileBtn" class="btn btn-secondary btn-sm" title="Drop downloaded .xlsx file directly into ${escapeHtml(sec.label)}">📥 Drop .xlsx</button>
+            <button type="button" id="linkedSettingsBtn" class="btn btn-secondary btn-sm" title="Configure OneDrive API Client ID, Embed URL, or Link">⚙ Link</button>
           `}
         </div>
       </div>
+      ${embedFrameHTML}
     `;
+  }
+
+  async function applySyncedParsedFileToSection(sec, parsed) {
+    const rows = (parsed && parsed.rows) || [];
+    let createdCols = 0;
+    const colIdRemap = {};
+    if (!Array.isArray(sec.extraColumns)) sec.extraColumns = [];
+    const detectedCols = (parsed && parsed.detectedColumnsBySection && parsed.detectedColumnsBySection[sec.key]) || [];
+    detectedCols.forEach((col) => {
+      const existing = sec.extraColumns.find((x) => x.id === col.id || x.label.toLowerCase() === String(col.label || "").toLowerCase());
+      if (existing) {
+        colIdRemap[col.id] = existing.id;
+      } else {
+        sec.extraColumns.push({ id: col.id, label: String(col.label || "Column").slice(0, 60), type: col.type || "text" });
+        colIdRemap[col.id] = col.id;
+        createdCols++;
+      }
+    });
+
+    // Map existing records in this section by signature OR exact docNo+name so updates & new rows both mirror cleanly!
+    const existingSigSet = new Set();
+    const byDocOrName = new Map();
+    state.records.filter((r) => r.section === sec.key).forEach((r) => {
+      const nm = (r.name || "").trim().toLowerCase();
+      const doc = (r.docNo || "").trim().toLowerCase();
+      existingSigSet.add(`${nm}|${doc}|${r.date || ""}|${Number(r.cost) || 0}`);
+      if (doc && nm) byDocOrName.set(`dn:${doc}|${nm}`, r);
+      else if (doc) byDocOrName.set(`d:${doc}`, r);
+    });
+
+    const added = [];
+    const updated = [];
+    const now = Date.now();
+
+    rows.forEach((row, i) => {
+      const rawExtra = (row.extra && typeof row.extra === "object") ? row.extra : {};
+      const mappedExtra = {};
+      for (const [k, v] of Object.entries(rawExtra)) {
+        if (v == null || String(v).trim() === "") continue;
+        mappedExtra[colIdRemap[k] || k] = v;
+      }
+      const cleanName = String(row.name || "").trim() || (row.docNo ? `Worker ${row.docNo}` : `Row ${i + 1}`);
+      const cleanDoc = String(row.docNo || "").trim();
+      const cleanDate = row.date || todayISO();
+      const cleanCost = Math.max(0, Number(row.cost) || 0);
+      const cleanPaid = Math.max(0, Number(row.paid) || 0);
+      const cleanType = String(row.type || "").trim();
+      const cleanStatus = String(row.status || "Pending").trim();
+      const cleanNotes = String(row.notes || "").trim();
+
+      const sig = `${cleanName.toLowerCase()}|${cleanDoc.toLowerCase()}|${cleanDate}|${cleanCost}`;
+      if (existingSigSet.has(sig)) return;
+
+      const matchRec = (cleanDoc && byDocOrName.get(`dn:${cleanDoc.toLowerCase()}|${cleanName.toLowerCase()}`))
+        || (cleanDoc && byDocOrName.get(`d:${cleanDoc.toLowerCase()}`));
+
+      if (matchRec) {
+        let changed = false;
+        if (cleanStatus && matchRec.status !== cleanStatus) { matchRec.status = cleanStatus; changed = true; }
+        if (matchRec.cost !== cleanCost) { matchRec.cost = cleanCost; changed = true; }
+        if (matchRec.paid !== cleanPaid) { matchRec.paid = cleanPaid; changed = true; }
+        if (cleanNotes && matchRec.notes !== cleanNotes) { matchRec.notes = cleanNotes; changed = true; }
+        if (!matchRec.extra || typeof matchRec.extra !== "object") matchRec.extra = {};
+        for (const [ek, ev] of Object.entries(mappedExtra)) {
+          if (matchRec.extra[ek] !== ev) { matchRec.extra[ek] = ev; changed = true; }
+        }
+        if (changed) updated.push(matchRec);
+        existingSigSet.add(sig);
+        return;
+      }
+
+      const rec = {
+        id: `lnk-${now}-${i}-${Math.random().toString(36).slice(2, 6)}`,
+        section: sec.key,
+        date: cleanDate,
+        name: cleanName,
+        docNo: cleanDoc,
+        type: cleanType,
+        status: cleanStatus,
+        cost: cleanCost,
+        paid: cleanPaid,
+        notes: cleanNotes,
+        extra: mappedExtra,
+      };
+      existingSigSet.add(sig);
+      added.push(rec);
+    });
+
+    if (added.length > 0) {
+      state.records = [...added, ...state.records];
+    }
+    if (added.length > 0 || updated.length > 0) {
+      saveJSON(STORAGE_KEY_RECORDS, state.records);
+      runCloudWrite(async (cloud, uid) => {
+        for (const rec of [...added, ...updated]) await cloud.saveRecord(uid, rec);
+      });
+    }
+    return { added: added.length, updated: updated.length, createdCols };
   }
 
   async function syncLinkedExcelNow(sec, silent) {
     if (isViewerMode() || !sec || !sec.linkedExcel || !sec.linkedExcel.url) return;
     const link = sec.linkedExcel;
     const kind = detectLinkedSheetKind(link.url);
-    if (kind === "onedrive" || kind === "url") {
+    const clientId = (link.msClientId || localStorage.getItem(STORAGE_KEY_MS_CLIENT) || "").trim();
+
+    if (kind === "onedrive") {
+      const token = await getValidMsAccessToken(clientId);
+      if (!token) {
+        if (!silent) {
+          if (clientId) startMicrosoftGraphAuth(sec, clientId);
+          else openLinkedExcelModal(sec);
+        }
+        return;
+      }
+      if (!window.ZFImporter) {
+        if (!silent) showToast("Importer module not ready — refresh page");
+        return;
+      }
+      const btn = document.getElementById("linkedSyncNowBtn");
+      if (btn) { btn.disabled = true; btn.textContent = "↻ Syncing..."; }
+      try {
+        const xlsxFile = await fetchOneDriveExcelFileViaGraph(link.url, link.name, token);
+        const parsed = await window.ZFImporter.parseFiles([xlsxFile], state.sections, sec.key, sec.key);
+        const res = await applySyncedParsedFileToSection(sec, parsed);
+        const stamp = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+        link.lastSyncAt = stamp;
+        link.lastSyncSummary = res.added || res.updated
+          ? `+${res.added} new${res.updated ? `, ${res.updated} updated` : ""} (${stamp})`
+          : `Synced (${stamp})`;
+        saveJSON(STORAGE_KEY_SECTIONS, state.sections);
+        syncWorkspaceToCloud();
+        if (!silent || res.added > 0 || res.updated > 0 || res.createdCols > 0) {
+          showToast(res.added > 0 || res.updated > 0
+            ? `↻ OneDrive Synced: +${res.added} new, ${res.updated} updated${res.createdCols ? `, +${res.createdCols} cols` : ""}`
+            : `✓ ${sec.label} matches OneDrive`);
+        }
+        if (res.added > 0 || res.updated > 0 || res.createdCols > 0 || !silent) renderPreservingTableScroll(null);
+      } catch (err) {
+        link.lastSyncSummary = "OneDrive sync error";
+        if (!silent) showToast("OneDrive sync error: " + (err && err.message ? err.message : String(err)));
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = "↻ Sync Now"; }
+      }
+      return;
+    }
+
+    if (kind !== "gsheets" && kind !== "csv") {
       if (!silent) openLinkedExcelModal(sec);
       return;
     }
@@ -5934,75 +6344,22 @@
       }
       const fakeFile = new File([csvText], (link.name || "linked-sheet") + ".csv", { type: "text/csv" });
       const parsed = await window.ZFImporter.parseFiles([fakeFile], state.sections, sec.key, sec.key);
-      const rows = (parsed && parsed.rows) || [];
-
-      // Auto-create any new detected columns
-      let createdCols = 0;
-      const colIdRemap = {};
-      if (!Array.isArray(sec.extraColumns)) sec.extraColumns = [];
-      const detectedCols = (parsed && parsed.detectedColumnsBySection && parsed.detectedColumnsBySection[sec.key]) || [];
-      detectedCols.forEach((col) => {
-        const existing = sec.extraColumns.find((x) => x.id === col.id || x.label.toLowerCase() === String(col.label || "").toLowerCase());
-        if (existing) {
-          colIdRemap[col.id] = existing.id;
-        } else {
-          sec.extraColumns.push({ id: col.id, label: String(col.label || "Column").slice(0, 60), type: col.type || "text" });
-          colIdRemap[col.id] = col.id;
-          createdCols++;
-        }
-      });
-
-      // Deduplicate & add only brand-new rows
-      const existingKeys = new Set(
-        state.records.map((r) => `${r.section}|${(r.name || "").trim().toLowerCase()}|${(r.docNo || "").trim().toLowerCase()}|${r.date || ""}|${Number(r.cost) || 0}`)
-      );
-      const added = [];
-      const now = Date.now();
-      rows.forEach((row, i) => {
-        const rawExtra = (row.extra && typeof row.extra === "object") ? row.extra : {};
-        const mappedExtra = {};
-        for (const [k, v] of Object.entries(rawExtra)) {
-          if (v == null || String(v).trim() === "") continue;
-          mappedExtra[colIdRemap[k] || k] = v;
-        }
-        const rec = {
-          id: `lnk-${now}-${i}-${Math.random().toString(36).slice(2, 6)}`,
-          section: sec.key,
-          date: row.date || todayISO(),
-          name: String(row.name || "").trim() || (row.docNo ? `Worker ${row.docNo}` : `Row ${i + 1}`),
-          docNo: String(row.docNo || "").trim(),
-          type: String(row.type || "").trim(),
-          status: String(row.status || "Pending").trim(),
-          cost: Math.max(0, Number(row.cost) || 0),
-          paid: Math.max(0, Number(row.paid) || 0),
-          notes: String(row.notes || "").trim(),
-          extra: mappedExtra,
-        };
-        const dupeKey = `${rec.section}|${rec.name.toLowerCase()}|${rec.docNo.toLowerCase()}|${rec.date}|${rec.cost}`;
-        if (existingKeys.has(dupeKey)) return;
-        existingKeys.add(dupeKey);
-        added.push(rec);
-      });
+      const summary = await applySyncedParsedFileToSection(sec, parsed);
 
       const stamp = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
       link.lastSyncAt = stamp;
-      link.lastSyncSummary = added.length > 0 ? `+${added.length} new row(s)` : "Up to date";
-      if (added.length > 0) {
-        state.records = [...added, ...state.records];
-        saveJSON(STORAGE_KEY_RECORDS, state.records);
-        runCloudWrite(async (cloud, uid) => {
-          for (const rec of added) await cloud.saveRecord(uid, rec);
-        });
-      }
+      link.lastSyncSummary = summary.added > 0 || summary.updated > 0
+        ? `+${summary.added} new${summary.updated ? `, ${summary.updated} upd` : ""} (${stamp})`
+        : `Up to date (${stamp})`;
       saveJSON(STORAGE_KEY_SECTIONS, state.sections);
       syncWorkspaceToCloud();
 
-      if (!silent || added.length > 0 || createdCols > 0) {
-        showToast(added.length > 0
-          ? `↻ Synced +${added.length} new row(s)${createdCols ? ` + ${createdCols} new col(s)` : ""} into ${sec.label}!`
+      if (!silent || summary.added > 0 || summary.updated > 0 || summary.createdCols > 0) {
+        showToast(summary.added > 0 || summary.updated > 0
+          ? `↻ Synced +${summary.added} new row(s)${summary.createdCols ? ` + ${summary.createdCols} new col(s)` : ""} into ${sec.label}!`
           : `✓ ${sec.label} is already up to date`);
       }
-      if (added.length > 0 || createdCols > 0 || !silent) renderPreservingTableScroll(null);
+      if (summary.added > 0 || summary.updated > 0 || summary.createdCols > 0 || !silent) renderPreservingTableScroll(null);
     } catch (err) {
       link.lastSyncSummary = "Sync error";
       if (!silent) {
@@ -6015,24 +6372,28 @@
 
   function openLinkedExcelModal(sec) {
     if (isViewerMode() || !sec) return;
-    const link = sec.linkedExcel && !sec.linkedExcel.disabled ? sec.linkedExcel : { name: "", url: "", autoSync: false };
+    const link = sec.linkedExcel && !sec.linkedExcel.disabled ? sec.linkedExcel : { name: "", url: "", embedUrl: "", msClientId: "", autoSync: true };
+    const savedCid = (link.msClientId || localStorage.getItem(STORAGE_KEY_MS_CLIENT) || "").trim();
+    const msTok = loadMsToken();
+    const hasMsAuth = Boolean(msTok && msTok.access_token);
     const kind = detectLinkedSheetKind(link.url);
     const isOneDrive = kind === "onedrive";
     const statusBox = isOneDrive
-      ? `<div class="linked-modal-notice warn">
-           <strong>⚠️ OneDrive Direct Auto-Sync Limitation (Verified HTTP 403):</strong><br/>
-           Microsoft OneDrive (<code>1drv.ms</code>) blocks web apps from silently reading live rows in the background (returns <code>403 Forbidden</code> &amp; blocks CORS).<br/>
-           <strong>2 Easy Options:</strong><br/>
-           1️⃣ Click <strong>Import Updated .xlsx</strong> below whenever you download the file — all rows &amp; columns auto-enter without duplicates.<br/>
-           2️⃣ For <strong>100% Automatic Live Sync (every 60 sec)</strong>, upload that file to <strong>Google Sheets</strong> → <em>File → Share → Publish to web → CSV</em> and paste that CSV link here!
-         </div>`
+      ? (hasMsAuth
+          ? `<div class="linked-modal-notice ok"><strong>🟢 Microsoft OneDrive Connected!</strong> Auto-sync pulls new rows &amp; updates from <strong>${escapeHtml(link.name || "OneDrive")}</strong> automatically.</div>`
+          : `<div class="linked-modal-notice warn">
+               <strong>Microsoft OneDrive Live Auto-Sync Setup:</strong><br/>
+               1️⃣ <strong>Automatic OneDrive Sync:</strong> Paste your Microsoft Azure SPA <code>Application (client) ID</code> below &amp; click <strong>🔐 Connect Microsoft Account</strong>.<br/>
+               2️⃣ <strong>Instant Mirror (No Azure needed):</strong> Click <strong>📥 Drop .xlsx File</strong> to clone all columns &amp; rows identically right now.<br/>
+               3️⃣ <strong>Live View Inside Page:</strong> In Excel Online click <em>File → Share → Embed</em> and paste the Embed link below to display Excel live right inside <strong>${escapeHtml(sec.label)}</strong>.
+             </div>`)
       : (kind === "gsheets" || kind === "csv"
-          ? `<div class="linked-modal-notice ok"><strong>🟢 Live Auto-Sync Supported!</strong> Every time you open <strong>${escapeHtml(sec.label)}</strong> (and every 60s when Auto-Sync is ON), new rows &amp; columns will pull in automatically with duplicate skipping.</div>`
-          : `<div class="linked-modal-notice">Paste a <strong>OneDrive Excel link</strong> (for 1-click access + manual .xlsx import) or a <strong>Google Sheets Published CSV link</strong> (for true automatic background sync).</div>`);
+          ? `<div class="linked-modal-notice ok"><strong>🟢 Live Auto-Sync Supported!</strong> Every time you open <strong>${escapeHtml(sec.label)}</strong> (and every 30s when Auto-Sync is ON), new rows &amp; columns will pull in automatically.</div>`
+          : `<div class="linked-modal-notice">Paste a <strong>OneDrive Excel link</strong> or a <strong>Google Sheets Published CSV link</strong>.</div>`);
 
     openExcelToolModal(
       `Linked Excel — ${sec.label}`,
-      "Connect an online OneDrive Excel or Google Sheets CSV link",
+      "Connect Microsoft OneDrive API, Live Excel Embed, or Auto-Sync CSV",
       `
         <div class="linked-modal-form">
           ${statusBox}
@@ -6040,21 +6401,31 @@
             <label for="lnkNameInput">Sheet / File Name</label>
             <input type="text" id="lnkNameInput" value="${escapeHtml(link.name || "")}" placeholder="e.g., Al Jubail Office 101.xlsx" />
           </div>
-          <div class="form-field" style="margin-top:10px;">
-            <label for="lnkUrlInput">Excel / Google Sheets Link URL</label>
-            <input type="url" id="lnkUrlInput" value="${escapeHtml(link.url || "")}" placeholder="https://1drv.ms/... or https://docs.google.com/spreadsheets/.../pub?output=csv" />
+          <div class="form-field" style="margin-top:9px;">
+            <label for="lnkUrlInput">OneDrive / Excel / Google Sheets Share URL</label>
+            <input type="url" id="lnkUrlInput" value="${escapeHtml(link.url || "")}" placeholder="https://1drv.ms/x/... or https://docs.google.com/spreadsheets/..." />
+          </div>
+          <div class="form-field" style="margin-top:9px;">
+            <label for="lnkMsClientInput">Microsoft Azure App Client ID <em>(for automatic OneDrive Graph Sync)</em></label>
+            <input type="text" id="lnkMsClientInput" value="${escapeHtml(savedCid)}" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" />
+          </div>
+          <div class="form-field" style="margin-top:9px;">
+            <label for="lnkEmbedInput">Embed URL or &lt;iframe&gt; Code <em>(Optional — shows Excel live inside ${escapeHtml(sec.label)})</em></label>
+            <input type="text" id="lnkEmbedInput" value="${escapeHtml(link.embedUrl || "")}" placeholder="Paste OneDrive File → Share → Embed code or URL..." />
           </div>
           <label class="linked-auto-check">
-            <input type="checkbox" id="lnkAutoSyncCheck" ${link.autoSync ? "checked" : ""} />
-            <span>Auto-sync new rows every 60 seconds when viewing this sheet <em>(Google Sheets CSV / direct CSV only)</em></span>
+            <input type="checkbox" id="lnkAutoSyncCheck" ${link.autoSync !== false ? "checked" : ""} />
+            <span>Auto-sync new rows every 30 seconds while viewing this sheet</span>
           </label>
           <div class="modal-actions" style="margin-top:16px;justify-content:space-between;flex-wrap:wrap;gap:8px;">
-            <div style="display:flex;gap:7px;flex-wrap:wrap;">
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
               ${link.url ? `<a href="${escapeHtml(link.url)}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">↗ Open Excel</a>` : ""}
-              <button type="button" id="lnkModalImportBtn" class="btn btn-sheet-quick btn-sm">📥 Import .xlsx</button>
-              ${link.url ? `<button type="button" id="lnkRemoveBtn" class="btn btn-danger btn-sm">Remove Link</button>` : ""}
+              <button type="button" id="lnkModalImportBtn" class="btn btn-sheet-quick btn-sm">📥 Drop .xlsx File</button>
+              <button type="button" id="lnkConnectMsBtn" class="btn btn-primary btn-sm">🔐 ${hasMsAuth ? "Reconnect Microsoft" : "Connect Microsoft"}</button>
+              ${hasMsAuth ? `<button type="button" id="lnkDisconnectMsBtn" class="btn btn-secondary btn-sm">Sign Out MS</button>` : ""}
+              ${link.url ? `<button type="button" id="lnkRemoveBtn" class="btn btn-danger btn-sm">Unlink</button>` : ""}
             </div>
-            <div style="display:flex;gap:7px;flex-wrap:wrap;">
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
               <button type="button" id="lnkSaveSyncBtn" class="btn btn-primary btn-sm">Save & Sync</button>
             </div>
           </div>
@@ -6065,11 +6436,44 @@
     const impBtn = document.getElementById("lnkModalImportBtn");
     if (impBtn) impBtn.addEventListener("click", () => { closeDynamicOverlay(); openImportModal(sec.key); });
 
+    const msConnectBtn = document.getElementById("lnkConnectMsBtn");
+    if (msConnectBtn) {
+      msConnectBtn.addEventListener("click", () => {
+        const cid = (document.getElementById("lnkMsClientInput").value || "").trim();
+        const nextName = (document.getElementById("lnkNameInput").value || "").trim() || "Linked Excel";
+        const nextUrl = (document.getElementById("lnkUrlInput").value || "").trim();
+        const nextEmbed = extractEmbedSrc(document.getElementById("lnkEmbedInput").value || "");
+        if (nextUrl) {
+          sec.linkedExcel = {
+            ...(sec.linkedExcel || {}),
+            name: nextName,
+            url: nextUrl,
+            embedUrl: nextEmbed,
+            msClientId: cid,
+            autoSync: Boolean(document.getElementById("lnkAutoSyncCheck").checked),
+            disabled: false,
+          };
+          saveJSON(STORAGE_KEY_SECTIONS, state.sections);
+        }
+        startMicrosoftGraphAuth(sec, cid);
+      });
+    }
+
+    const msDisBtn = document.getElementById("lnkDisconnectMsBtn");
+    if (msDisBtn) {
+      msDisBtn.addEventListener("click", () => {
+        saveMsToken(null);
+        closeDynamicOverlay();
+        showToast("Disconnected Microsoft OneDrive token");
+        renderPreservingTableScroll(null);
+      });
+    }
+
     const remBtn = document.getElementById("lnkRemoveBtn");
     if (remBtn) {
       remBtn.addEventListener("click", () => {
         if (!confirm(`Remove linked Excel URL from "${sec.label}"?`)) return;
-        sec.linkedExcel = { url: "", name: "", autoSync: false, disabled: true };
+        sec.linkedExcel = { url: "", name: "", embedUrl: "", embedOpen: false, msClientId: "", autoSync: false, disabled: true };
         saveJSON(STORAGE_KEY_SECTIONS, state.sections);
         syncWorkspaceToCloud();
         closeDynamicOverlay();
@@ -6083,13 +6487,19 @@
       saveBtn.addEventListener("click", () => {
         const nextName = (document.getElementById("lnkNameInput").value || "").trim() || "Linked Excel";
         const nextUrl = (document.getElementById("lnkUrlInput").value || "").trim();
+        const nextEmbed = extractEmbedSrc(document.getElementById("lnkEmbedInput").value || "");
+        const nextCid = (document.getElementById("lnkMsClientInput").value || "").trim();
         const nextAuto = Boolean(document.getElementById("lnkAutoSyncCheck").checked);
         if (!nextUrl) { showToast("Please enter a valid Excel or Google Sheets URL"); return; }
+        if (nextCid) localStorage.setItem(STORAGE_KEY_MS_CLIENT, nextCid);
         const nextKind = detectLinkedSheetKind(nextUrl);
         sec.linkedExcel = {
           name: nextName,
           url: nextUrl,
-          autoSync: nextAuto && (nextKind === "gsheets" || nextKind === "csv"),
+          embedUrl: nextEmbed,
+          embedOpen: Boolean(nextEmbed && link.embedOpen),
+          msClientId: nextCid,
+          autoSync: nextAuto,
           lastSyncAt: "",
           lastSyncSummary: "",
           disabled: false,
@@ -6098,10 +6508,10 @@
         syncWorkspaceToCloud();
         closeDynamicOverlay();
         renderPreservingTableScroll(null);
-        if (nextKind === "gsheets" || nextKind === "csv") {
+        if (nextKind === "gsheets" || nextKind === "csv" || (nextKind === "onedrive" && loadMsToken())) {
           syncLinkedExcelNow(sec, false);
         } else {
-          showToast("🔗 OneDrive link saved! Use Import .xlsx to pull new rows.");
+          showToast("🔗 Link saved! Connect Microsoft Client ID or use Drop .xlsx to pull rows.");
         }
       });
     }
@@ -6114,12 +6524,13 @@
     }
     if (!sec || isViewerMode() || !sec.linkedExcel || !sec.linkedExcel.autoSync || !sec.linkedExcel.url) return;
     const kind = detectLinkedSheetKind(sec.linkedExcel.url);
-    if (kind !== "gsheets" && kind !== "csv") return;
+    const hasMs = kind === "onedrive" && Boolean(loadMsToken());
+    if (kind !== "gsheets" && kind !== "csv" && !hasMs) return;
     linkedAutoSyncTimer = setInterval(() => {
       if (state.view === sec.key && !document.hidden) {
         syncLinkedExcelNow(sec, true);
       }
-    }, 60000);
+    }, 30000);
   }
 
   function bindDetailEvents(sec) {
@@ -6132,6 +6543,26 @@
     if (lnkImpBtn) lnkImpBtn.addEventListener("click", () => openImportModal(sec.key));
     const lnkSetBtn = document.getElementById("linkedSettingsBtn");
     if (lnkSetBtn) lnkSetBtn.addEventListener("click", () => openLinkedExcelModal(sec));
+    const lnkToggleEmbed = document.getElementById("linkedToggleEmbedBtn");
+    if (lnkToggleEmbed) {
+      lnkToggleEmbed.addEventListener("click", () => {
+        if (sec.linkedExcel) {
+          sec.linkedExcel.embedOpen = !sec.linkedExcel.embedOpen;
+          saveJSON(STORAGE_KEY_SECTIONS, state.sections);
+          renderPreservingTableScroll(null);
+        }
+      });
+    }
+    const lnkCloseEmbed = document.getElementById("linkedCloseEmbedBtn");
+    if (lnkCloseEmbed) {
+      lnkCloseEmbed.addEventListener("click", () => {
+        if (sec.linkedExcel) {
+          sec.linkedExcel.embedOpen = false;
+          saveJSON(STORAGE_KEY_SECTIONS, state.sections);
+          renderPreservingTableScroll(null);
+        }
+      });
+    }
     const extraCols = getExtraCols(sec);
     const searchInput = document.getElementById("tableSearch");
     if (searchInput) {
@@ -8008,7 +8439,7 @@
   const installAppBtn = document.getElementById("installAppBtn");
 
   if ("serviceWorker" in navigator && window.location.protocol.startsWith("http")) {
-    navigator.serviceWorker.register("./sw.js?v=27").catch(() => {});
+    navigator.serviceWorker.register("./sw.js?v=28").catch(() => {});
   }
 
   window.addEventListener("beforeinstallprompt", (e) => {
@@ -8429,15 +8860,23 @@
     });
   }
 
-  // Initial boot (checks if opened via Read-Only Shared Viewer link first!)
+  // Initial boot (checks if opened via Read-Only Shared Viewer link or Microsoft OAuth callback first!)
   (async function init() {
     initAppThemeDock();
+    const msRedirectSec = await handleMicrosoftAuthCallback();
     await tryLoadSharedViewerHash();
+    if (msRedirectSec && getSection(msRedirectSec) && !isViewerMode()) {
+      state.view = msRedirectSec;
+    }
     if (state.sections && state.sections[0] && state.sections[0].appTheme && APP_THEMES[state.sections[0].appTheme] && !localStorage.getItem(STORAGE_KEY_THEME)) {
       applyAppTheme(state.sections[0].appTheme, false);
     }
     render();
     bootCloudSync();
+    if (msRedirectSec && !isViewerMode()) {
+      const targetSec = getSection(msRedirectSec);
+      if (targetSec) setTimeout(() => syncLinkedExcelNow(targetSec, false), 450);
+    }
     checkForAppUpdate(false);
     setInterval(() => checkForAppUpdate(false), 180000);
   })();
