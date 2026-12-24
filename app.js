@@ -4,13 +4,13 @@
 
   // Self-heal if CDN/browser served a stale cached index.html alongside the updated app.js
   if (!document.getElementById("sectionForm") || !document.getElementById("sidebarNav") || !document.getElementById("shareModal") || !document.getElementById("notifBtn") || !document.getElementById("authOverlay") || !document.getElementById("importModal") || !document.getElementById("addColModal")) {
-    if (window.location.protocol.startsWith("http") && !window.location.search.includes("v=25")) {
-      window.location.replace(window.location.pathname + "?v=25" + window.location.hash);
+    if (window.location.protocol.startsWith("http") && !window.location.search.includes("v=26")) {
+      window.location.replace(window.location.pathname + "?v=26" + window.location.hash);
     }
     return;
   }
 
-  const CURRENT_APP_VERSION  = "3.2.0";
+  const CURRENT_APP_VERSION  = "3.3.0";
   const STORAGE_KEY_RECORDS  = "zf_employee_accounting_v1";
   const STORAGE_KEY_SECTIONS = "zf_employee_accounting_sections_v2";
   const STORAGE_KEY_CONFIG   = "zf_employee_accounting_config_v2";
@@ -506,10 +506,10 @@
         writer.close();
         const buf = await new Response(cs.readable).arrayBuffer();
         const token = bytesToBase64Url(new Uint8Array(buf));
-        return `${baseUrl}?v=25#vz=${token}`;
+        return `${baseUrl}?v=26#vz=${token}`;
       } catch (_) {}
     }
-    return `${baseUrl}?v=25#view=${bytesToBase64Url(jsonBytes)}`;
+    return `${baseUrl}?v=26#view=${bytesToBase64Url(jsonBytes)}`;
   }
 
   async function tryLoadSharedViewerHash() {
@@ -1301,8 +1301,21 @@
   function getColWidth(sec, vc) {
     const st = getSheetStyle(sec);
     const saved = Number(st.colWidths[vc.colKey]);
-    if (saved && saved >= 44 && saved <= 700) return saved;
+    if (saved && saved >= 24 && saved <= 800) return saved;
     return getDefaultColWidth(vc);
+  }
+
+  function syncExcelTableTotalWidth(tbl) {
+    if (!tbl) return 0;
+    let total = 0;
+    tbl.querySelectorAll("colgroup col").forEach((colEl) => {
+      const w = parseFloat(colEl.style.width);
+      if (!Number.isNaN(w) && w > 0) total += w;
+    });
+    if (total > 0) {
+      tbl.style.width = Math.round(total) + "px";
+    }
+    return total;
   }
 
   function buildColGroupHTML(sec, visibleAllCols, ro) {
@@ -1310,16 +1323,19 @@
     const scale = (Number(st.zoom) || 100) / 100;
     const dataCols = visibleAllCols
       .map((vc) => {
-        const w = Math.max(44, Math.round(getColWidth(sec, vc) * scale));
+        const w = Math.max(24, Math.round(getColWidth(sec, vc) * scale));
         return `<col data-col-key="${escapeHtml(vc.colKey)}" style="width:${w}px;" />`;
       })
       .join("");
     const numColW = st.showHeadings === false ? 0 : Math.round(42 * scale);
+    const savedActW = Number(st.colWidths["__actions__"]);
+    const actBaseW = (savedActW && savedActW >= 40 && savedActW <= 400) ? savedActW : (ro ? 86 : 144);
+    const actColW = Math.round(actBaseW * scale);
     return `
       <colgroup>
         <col class="excel-col-rownum" style="width:${numColW}px;" />
         ${dataCols}
-        <col style="width:${Math.round((ro ? 86 : 144) * scale)}px;" />
+        <col data-col-key="__actions__" style="width:${actColW}px;" />
         ${ro ? "" : `<col style="width:${Math.round(44 * scale)}px;" />`}
       </colgroup>
     `;
@@ -1629,6 +1645,7 @@
             <button type="button" class="excel-rib-btn excel-rib-sm excel-green" id="ribbonAddRowBtn" title="Insert Row">+ Row</button>
             <button type="button" class="excel-rib-btn excel-rib-sm excel-green" id="ribbonAddColBtn" title="Insert Column">+ Col</button>
             <button type="button" class="excel-rib-btn excel-rib-sm" id="ribbonAutoFitBtn" title="Format → AutoFit Column Width">↔ Auto-Fit</button>
+            <button type="button" class="excel-rib-btn excel-rib-sm" id="ribbonColWidthBtn" title="Format → Set exact Column Width (px)">⇄ Width</button>
           </div>
           <div class="excel-rib-row">
             <button type="button" class="excel-rib-btn excel-rib-sm" id="ribbonDelColsBtn" disabled title="Select column letters (A, B, C...) then Delete">🗑 Del Cols</button>
@@ -2094,7 +2111,7 @@
     const letterCells = visibleAllCols.map((vc, i) =>
       `<th class="excel-col-letter has-resizer" data-col-idx="${i}" data-col-key="${escapeHtml(vc.colKey)}" title="Click or drag letters to select • Drag right edge to resize • Double-click edge to Auto-Fit">${colIndexToLetter(i)}${ro ? "" : `<span class="col-resize-handle" data-resize-col="${escapeHtml(vc.colKey)}" data-resize-idx="${i}"></span>`}</th>`
     );
-    letterCells.push(`<th>${colIndexToLetter(totalDataCols)}</th>`);
+    letterCells.push(`<th class="has-resizer" data-col-key="__actions__" title="Drag border to resize Actions column">${colIndexToLetter(totalDataCols)}${ro ? "" : `<span class="col-resize-handle" data-resize-col="__actions__" data-resize-idx="${totalDataCols}"></span>`}</th>`);
 
     const grpCounts = {
       facility: visibleBaseCols.filter((c) => c.group === "facility").length,
@@ -2416,7 +2433,7 @@
     const letterCells = visibleAllCols.map((vc, i) =>
       `<th class="excel-col-letter has-resizer" data-col-idx="${i}" data-col-key="${escapeHtml(vc.colKey)}" title="Click or drag letters to select • Drag right edge to resize • Double-click edge to Auto-Fit">${colIndexToLetter(i)}${ro ? "" : `<span class="col-resize-handle" data-resize-col="${escapeHtml(vc.colKey)}" data-resize-idx="${i}"></span>`}</th>`
     );
-    letterCells.push(`<th>${colIndexToLetter(totalDataCols)}</th>`);
+    letterCells.push(`<th class="has-resizer" data-col-key="__actions__" title="Drag border to resize Actions column">${colIndexToLetter(totalDataCols)}${ro ? "" : `<span class="col-resize-handle" data-resize-col="__actions__" data-resize-idx="${totalDataCols}"></span>`}</th>`);
 
     const builtinRenameBtn = (prop, currentLbl) =>
       ro ? "" : `<span class="col-th-tools"><button type="button" class="col-mini-btn" data-rename-builtin="${prop}" data-cur-label="${escapeHtml(currentLbl)}" title="Rename column">✎</button></span>`;
@@ -4716,6 +4733,9 @@
       });
     });
 
+    // Ensure exact Excel table width (sum of <col> widths) so shrinking columns really makes them thinner!
+    syncExcelTableTotalWidth(tbl);
+
     // Apply Freeze Panes & View geometry immediately + on next layout frame
     applyExcelViewAndFreeze(sec);
     requestAnimationFrame(() => applyExcelViewAndFreeze(sec));
@@ -5458,28 +5478,37 @@
 
       const scale = (Number(st.zoom) || 100) / 100;
       keys.forEach((ck) => {
+        if (ck === "__actions__") {
+          const finalW = ro ? 86 : 144;
+          st.colWidths[ck] = finalW;
+          const colEl = tbl.querySelector(`colgroup col[data-col-key="__actions__"]`);
+          if (colEl) colEl.style.width = Math.round(finalW * scale) + "px";
+          return;
+        }
         const vc = visCols.find((v) => v.colKey === ck);
         if (!vc) return;
-        let maxPx = measure(vc.label) + 38;
+        let maxPx = measure(vc.label) + 34;
         tbl.querySelectorAll(`tbody td[data-col-key="${CSS.escape(ck)}"]`).forEach((td) => {
-          const w = measure(td.innerText || td.textContent || "") + 28;
+          const w = measure(td.innerText || td.textContent || "") + 24;
           if (w > maxPx) maxPx = w;
         });
-        const finalW = Math.max(66, Math.min(380, Math.round(maxPx)));
+        const finalW = Math.max(36, Math.min(520, Math.round(maxPx)));
         st.colWidths[ck] = finalW;
         const colEl = tbl.querySelector(`colgroup col[data-col-key="${CSS.escape(ck)}"]`);
         if (colEl) colEl.style.width = Math.round(finalW * scale) + "px";
       });
 
+      syncExcelTableTotalWidth(tbl);
       saveJSON(STORAGE_KEY_SECTIONS, state.sections);
       syncWorkspaceToCloud();
       applyExcelViewAndFreeze(sec);
       showToast(keys.length > 1 ? `Auto-fitted ${keys.length} columns` : "Column auto-fitted");
     }
 
-    // Column Right-Edge Drag-to-Resize (Single, Multi-Selected, or Whole Sheet!)
+    // Authentic Microsoft Excel Column Edge Drag-to-Resize (Pointer Events + Full-Height Green Guide Line + RTL + Double-Click Auto-Fit!)
     tbl.querySelectorAll(".col-resize-handle").forEach((handle) => {
       handle.addEventListener("click", (e) => e.stopPropagation());
+      handle.addEventListener("mousedown", (e) => e.stopPropagation());
 
       handle.addEventListener("dblclick", (e) => {
         e.preventDefault();
@@ -5491,70 +5520,105 @@
         autoFitColumns(targets);
       });
 
-      handle.addEventListener("mousedown", (e) => {
-        if (e.button !== 0) return;
+      handle.addEventListener("pointerdown", (e) => {
+        if (e.button !== 0 && e.pointerType === "mouse") return;
         e.preventDefault();
         e.stopPropagation();
 
         const ck = handle.dataset.resizeCol;
+        const isActions = ck === "__actions__";
+        const isRtl = Boolean(getSheetStyle(sec).rtl);
         const colEl = tbl.querySelector(`colgroup col[data-col-key="${CSS.escape(ck)}"]`);
         const thEl = handle.parentElement;
         const startWidth = colEl
-          ? (parseInt(colEl.style.width, 10) || thEl.getBoundingClientRect().width)
+          ? (parseFloat(colEl.style.width) || thEl.getBoundingClientRect().width)
           : thEl.getBoundingClientRect().width;
         const startX = e.clientX;
-        const targetKeys = excelSel.allSelected
+        const targetKeys = (!isActions && excelSel.allSelected)
           ? visCols.map((v) => v.colKey)
-          : (excelSel.cols.size > 1 && excelSel.cols.has(ck) ? Array.from(excelSel.cols) : [ck]);
+          : (!isActions && excelSel.cols.size > 1 && excelSel.cols.has(ck) ? Array.from(excelSel.cols) : [ck]);
         const targetColEls = targetKeys
           .map((k) => ({ key: k, el: tbl.querySelector(`colgroup col[data-col-key="${CSS.escape(k)}"]`) }))
           .filter((x) => x.el);
 
+        const scrollEl = document.getElementById("excelTableScroll");
+        const tblRect = scrollEl ? scrollEl.getBoundingClientRect() : tbl.getBoundingClientRect();
+
         handle.classList.add("resizing");
         document.body.classList.add("excel-is-resizing");
+        try { handle.setPointerCapture(e.pointerId); } catch (_) {}
 
+        // Full-height vertical green Excel resize guide line
+        const guide = document.createElement("div");
+        guide.className = "excel-resize-guide";
+        guide.style.top = Math.max(0, tblRect.top) + "px";
+        guide.style.height = Math.max(120, tblRect.height) + "px";
+        guide.style.left = e.clientX + "px";
+        document.body.appendChild(guide);
+
+        // Live floating width pill (shows px & Excel character-width approx)
         const badge = document.createElement("div");
         badge.className = "excel-resize-badge";
-        badge.textContent = targetKeys.length > 1
-          ? `${targetKeys.length} cols: ${Math.round(startWidth)}px`
-          : `Width: ${Math.round(startWidth)}px`;
-        badge.style.left = Math.min(window.innerWidth - 150, e.clientX + 12) + "px";
-        badge.style.top = Math.max(12, e.clientY - 34) + "px";
+        const fmtBadge = (w) => {
+          const ch = (w / 7.2).toFixed(1);
+          return targetKeys.length > 1
+            ? `${targetKeys.length} cols: ${ch} (${w} px)`
+            : `Width: ${ch} (${w} px)`;
+        };
+        badge.textContent = fmtBadge(Math.round(startWidth));
+        badge.style.left = Math.min(window.innerWidth - 175, Math.max(8, e.clientX + 12)) + "px";
+        badge.style.top = Math.max(10, e.clientY - 34) + "px";
         document.body.appendChild(badge);
 
+        const minPx = isActions ? 40 : 24;
+        const maxPx = 800;
         let latestWidth = Math.round(startWidth);
 
         const onMove = (ev) => {
-          const dx = ev.clientX - startX;
-          latestWidth = Math.max(46, Math.min(650, Math.round(startWidth + dx)));
+          const rawDx = ev.clientX - startX;
+          const dx = isRtl ? -rawDx : rawDx;
+          latestWidth = Math.max(minPx, Math.min(maxPx, Math.round(startWidth + dx)));
           targetColEls.forEach((item) => {
             item.el.style.width = latestWidth + "px";
           });
-          badge.textContent = targetKeys.length > 1
-            ? `${targetKeys.length} cols: ${latestWidth}px`
-            : `Width: ${latestWidth}px`;
-          badge.style.left = Math.min(window.innerWidth - 150, ev.clientX + 12) + "px";
-          badge.style.top = Math.max(12, ev.clientY - 34) + "px";
+          syncExcelTableTotalWidth(tbl);
+
+          // Position vertical green guide accurately along the moving edge
+          const edgeRect = thEl.getBoundingClientRect();
+          const guideX = isRtl ? edgeRect.left : edgeRect.right;
+          guide.style.left = guideX + "px";
+
+          badge.textContent = fmtBadge(latestWidth);
+          badge.style.left = Math.min(window.innerWidth - 175, Math.max(8, ev.clientX + 12)) + "px";
+          badge.style.top = Math.max(10, ev.clientY - 34) + "px";
         };
 
-        const onUp = () => {
-          window.removeEventListener("mousemove", onMove);
-          window.removeEventListener("mouseup", onUp);
+        const finishResize = (ev) => {
+          handle.removeEventListener("pointermove", onMove);
+          handle.removeEventListener("pointerup", finishResize);
+          handle.removeEventListener("pointercancel", finishResize);
+          window.removeEventListener("pointermove", onMove);
+          window.removeEventListener("pointerup", finishResize);
+          try { handle.releasePointerCapture(ev.pointerId); } catch (_) {}
           handle.classList.remove("resizing");
           document.body.classList.remove("excel-is-resizing");
+          guide.remove();
           badge.remove();
 
           const st = getSheetStyle(sec);
           const scale = (Number(st.zoom) || 100) / 100;
-          const unscaledW = Math.max(46, Math.min(650, Math.round(latestWidth / scale)));
+          const unscaledW = Math.max(minPx, Math.min(maxPx, Math.round(latestWidth / scale)));
           targetKeys.forEach((k) => { st.colWidths[k] = unscaledW; });
           saveJSON(STORAGE_KEY_SECTIONS, state.sections);
           syncWorkspaceToCloud();
           applyExcelViewAndFreeze(sec);
         };
 
-        window.addEventListener("mousemove", onMove);
-        window.addEventListener("mouseup", onUp);
+        handle.addEventListener("pointermove", onMove);
+        handle.addEventListener("pointerup", finishResize);
+        handle.addEventListener("pointercancel", finishResize);
+        window.addEventListener("pointermove", onMove);
+        window.addEventListener("pointerup", finishResize);
       });
     });
 
@@ -5565,6 +5629,34 @@
           ? Array.from(excelSel.cols)
           : visCols.map((v) => v.colKey);
         autoFitColumns(targets);
+      });
+    }
+
+    const ribColWidth = document.getElementById("ribbonColWidthBtn");
+    if (ribColWidth) {
+      ribColWidth.addEventListener("click", () => {
+        const targets = excelSel.cols.size > 0
+          ? Array.from(excelSel.cols)
+          : (excelSel.activeCell ? [excelSel.activeCell.colKey] : visCols.map((v) => v.colKey));
+        if (!targets.length) return;
+        const st = getSheetStyle(sec);
+        const sampleVc = visCols.find((v) => v.colKey === targets[0]);
+        const curW = sampleVc ? getColWidth(sec, sampleVc) : 130;
+        const label = targets.length === 1 && sampleVc ? sampleVc.label : `${targets.length} columns`;
+        const raw = prompt(`Set exact Column Width (px) for ${label} (24–800):`, String(curW));
+        if (raw === null) return;
+        const nextW = Math.max(24, Math.min(800, Math.round(Number(raw) || curW)));
+        const scale = (Number(st.zoom) || 100) / 100;
+        targets.forEach((k) => {
+          st.colWidths[k] = nextW;
+          const colEl = tbl.querySelector(`colgroup col[data-col-key="${CSS.escape(k)}"]`);
+          if (colEl) colEl.style.width = Math.round(nextW * scale) + "px";
+        });
+        syncExcelTableTotalWidth(tbl);
+        saveJSON(STORAGE_KEY_SECTIONS, state.sections);
+        syncWorkspaceToCloud();
+        applyExcelViewAndFreeze(sec);
+        showToast(`Column width set to ${nextW}px`);
       });
     }
 
@@ -7611,7 +7703,7 @@
   const installAppBtn = document.getElementById("installAppBtn");
 
   if ("serviceWorker" in navigator && window.location.protocol.startsWith("http")) {
-    navigator.serviceWorker.register("./sw.js?v=25").catch(() => {});
+    navigator.serviceWorker.register("./sw.js?v=26").catch(() => {});
   }
 
   window.addEventListener("beforeinstallprompt", (e) => {

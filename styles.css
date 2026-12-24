@@ -606,22 +606,43 @@ body.viewer-mode td {
   color: var(--text-muted);
 }
 
+/* Topbar Right Controls — Compact One-Size-Smaller Fit */
 .topbar-right {
   display: flex;
   align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
+  gap: 5px;
+  flex-wrap: nowrap;
 }
 
 .pill {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 6px 12px;
-  border-radius: 8px;
-  font-size: 12.5px;
+  gap: 4px;
+  padding: 3.5px 9px;
+  border-radius: 6px;
+  font-size: 11px;
   font-weight: 600;
+  line-height: 1.25;
   border: 1px solid transparent;
+  white-space: nowrap;
+}
+
+.topbar-right .notif-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+}
+
+.topbar-right .notif-btn svg {
+  width: 15px;
+  height: 15px;
+}
+
+.topbar-right #globalAddBtn {
+  height: 28px;
+  padding: 0 10px;
+  font-size: 11.5px;
+  border-radius: 7px;
 }
 
 .pill-select {
@@ -634,6 +655,7 @@ body.viewer-mode td {
   border: none;
   background: transparent;
   font: inherit;
+  font-size: 11px;
   color: var(--text-dark);
   font-weight: 700;
   cursor: pointer;
@@ -1070,31 +1092,34 @@ body.viewer-mode td {
 .banner-box.due .banner-box-val { color: var(--red); }
 
 /* ==================== TRACKER TOOLBAR & EXCEL TABLE ==================== */
+/* Tracker Toolbar — Compact One-Size-Smaller Controls */
 .tracker-toolbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 14px;
+  gap: 8px;
+  margin-bottom: 10px;
   flex-wrap: wrap;
 }
 
 .toolbar-left {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 7px;
   flex-wrap: wrap;
   flex: 1;
+  min-width: 220px;
 }
 
-.search-box { position: relative; min-width: 220px; flex: 1; max-width: 340px; }
+.search-box { position: relative; min-width: 170px; flex: 1; max-width: 280px; }
 
 .search-box input {
   width: 100%;
-  padding: 8px 12px 8px 34px;
+  height: 27px;
+  padding: 0 10px 0 28px;
   border: 1px solid var(--border-strong);
-  border-radius: 9px;
-  font-size: 13px;
+  border-radius: 7px;
+  font-size: 11.5px;
   color: var(--text-dark);
   background: var(--surface-subtle);
   outline: none;
@@ -1105,27 +1130,42 @@ body.viewer-mode td {
 
 .search-box svg {
   position: absolute;
-  left: 10px;
+  left: 8px;
   top: 50%;
   transform: translateY(-50%);
-  width: 15px;
-  height: 15px;
+  width: 13px;
+  height: 13px;
   color: var(--text-muted);
 }
 
 .filter-select {
-  padding: 8px 11px;
+  height: 27px;
+  padding: 0 8px;
   border: 1px solid var(--border-strong);
-  border-radius: 9px;
+  border-radius: 7px;
   background: var(--surface);
-  font-size: 13px;
+  font-size: 11.5px;
   font-weight: 600;
   color: var(--text-med);
   outline: none;
   cursor: pointer;
 }
 
-.toolbar-right { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+.toolbar-right {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.toolbar-right .btn-sm {
+  height: 26px;
+  padding: 0 8px;
+  font-size: 11px;
+  border-radius: 6px;
+  gap: 4px;
+  line-height: 1;
+}
 
 .edit-mode-toggle {
   display: inline-flex;
@@ -2765,22 +2805,28 @@ table.excel-table td.excel-cell-active {
   z-index: 2;
 }
 
-/* ==================== EXCEL CORNER SELECT-ALL TRIANGLE & COLUMN RESIZING ==================== */
+/* ==================== EXCEL CORNER SELECT-ALL TRIANGLE & AUTHENTIC COLUMN RESIZING ==================== */
 table.excel-table.excel-resizable {
   table-layout: fixed;
   width: max-content;
-  min-width: 100%;
+  min-width: 0 !important;
 }
 
 table.excel-table.excel-resizable th,
 table.excel-table.excel-resizable td {
   min-width: 0 !important;
+  box-sizing: border-box !important;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 table.excel-table.excel-resizable.iv-excel-table {
-  min-width: 100%;
+  min-width: 0 !important;
+}
+
+table.excel-table.excel-resizable td {
+  padding-left: 8px;
+  padding-right: 8px;
 }
 
 table.excel-table thead tr.excel-col-letters th.excel-corner {
@@ -2828,26 +2874,62 @@ table.excel-table thead tr.excel-col-letters th.excel-corner.all-selected .excel
   border-color: transparent transparent #107c41 transparent;
 }
 
-/* Column Right-Edge Drag Resize Handle */
+/* Column Edge Drag Resize Handle (Unclipped Inside Edge + RTL + Touch/Pointer) */
 .col-resize-handle {
   position: absolute;
   top: 0;
-  right: -3px;
-  width: 7px;
+  right: 0;
+  width: 10px;
   height: 100%;
   cursor: col-resize;
-  z-index: 6;
+  z-index: 40;
   background: transparent;
-  transition: background 0.12s ease;
+  touch-action: none;
+  pointer-events: auto;
 }
 
-.col-resize-handle:hover,
-.col-resize-handle.resizing {
+.col-resize-handle::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 2.5px;
+  height: 100%;
+  background: transparent;
+  transition: background 0.1s ease;
+}
+
+.col-resize-handle:hover::after,
+.col-resize-handle.resizing::after {
   background: #107c41;
+}
+
+.col-resize-handle:hover {
+  background: rgba(16, 124, 65, 0.12);
+}
+
+.excel-rtl .col-resize-handle {
+  right: auto;
+  left: 0;
+}
+
+.excel-rtl .col-resize-handle::after {
+  right: auto;
+  left: 0;
 }
 
 table.excel-table thead th.has-resizer {
   position: relative;
+}
+
+/* Authentic Full-Height Vertical Green Excel Resize Guide Line */
+.excel-resize-guide {
+  position: fixed;
+  width: 2px;
+  background: #107c41;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.65);
+  z-index: 145;
+  pointer-events: none;
 }
 
 .excel-resize-badge {
@@ -2856,13 +2938,14 @@ table.excel-table thead th.has-resizer {
   pointer-events: none;
   background: #0f172a;
   color: #ffffff;
-  font-size: 11.5px;
+  font-size: 11px;
   font-weight: 700;
-  padding: 4px 9px;
+  padding: 4px 8px;
   border-radius: 6px;
   border-left: 3px solid #10b981;
   box-shadow: 0 6px 18px rgba(15, 23, 42, 0.28);
   white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 
 body.excel-is-resizing,
@@ -3485,7 +3568,7 @@ table.import-preview-table td {
 .pill-cloud {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   background: #f0fdfa;
   color: #0f766e;
   border: 1px solid #99f6e4;
@@ -3808,6 +3891,7 @@ table.import-preview-table td {
 }
 
 @media (max-width: 860px) {
+  .topbar-right { flex-wrap: wrap; }
   .sidebar { position: fixed; left: 0; top: 0; transform: translateX(-100%); margin-left: 0 !important; }
   .sidebar.open { transform: translateX(0); }
   .sidebar-overlay.open { display: block; }

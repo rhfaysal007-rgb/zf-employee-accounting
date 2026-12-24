@@ -1,6 +1,6 @@
 {
-  "version": "3.2.0",
+  "version": "3.3.0",
   "releasedAt": "2026-12-24",
-  "title": "iOS Frosted Glass, iOS Midnight Dark & Modern Color Themes + Bottom-Left Mini Theme Switcher",
-  "notes": "Added 5 new Apple iOS & modern harmonious color themes (iOS Frosted Glass, iOS Midnight Pro Dark, Royal Indigo & Violet, Ocean Sky & Navy, Nordic Emerald & Sand) alongside ZF Classic Teal, accessible from a compact mini theme icon at the bottom-left corner and synced to cloud."
+  "title": "Compact Top & Sheet Toolbars + Authentic Excel Column Resizing",
+  "notes": "Made both the topbar controls (Year, SAR, Cloud Synced, Status, Bell, + Add Entry) and sheet toolbar buttons one size smaller for a crisp single-row layout. Upgraded column resizing on every sheet to behave just like Microsoft Excel: exact sum-of-columns width so thin columns stay genuinely thin (24px–800px), unclipped drag handles on column borders (LTR & RTL + touch/pointer), full-height vertical green guide line, live character+px width tooltip, double-click Auto-Fit, and a Home → Cells → Width exact input button."
 }
