@@ -1,6 +1,6 @@
 {
-  "version": "3.1.0",
+  "version": "3.2.0",
   "releasedAt": "2026-12-24",
-  "title": "Full Authentic Microsoft Excel 365 Ribbon, File Backstage, Page Layout, RTL, Merge & Center & Header-Select Arrow",
-  "notes": "Added the complete original Microsoft Excel Ribbon (File, Home, Insert, Page Layout, Formulas, Data, Review, View) plus Share dropdown (Share, Copy Link, Link to This Sheet), 2-row Home Ribbon with real Merge & Center, Cut/Copy/Paste, Format Painter, Borders, Number Formats, Conditional Formatting & Table Styles, Insert Checkboxes, Images, Links, Shapes, Pivot Summary, Charts, Sparklines & Slicer, Page Layout (Margins, Orientation, Size, Print Area, Sheet Right-to-Left RTL), and the Header-Only select arrow (#▸) to recolor only the Header row."
+  "title": "iOS Frosted Glass, iOS Midnight Dark & Modern Color Themes + Bottom-Left Mini Theme Switcher",
+  "notes": "Added 5 new Apple iOS & modern harmonious color themes (iOS Frosted Glass, iOS Midnight Pro Dark, Royal Indigo & Violet, Ocean Sky & Navy, Nordic Emerald & Sand) alongside ZF Classic Teal, accessible from a compact mini theme icon at the bottom-left corner and synced to cloud."
 }

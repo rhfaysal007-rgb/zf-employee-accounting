@@ -4,19 +4,95 @@
 
   // Self-heal if CDN/browser served a stale cached index.html alongside the updated app.js
   if (!document.getElementById("sectionForm") || !document.getElementById("sidebarNav") || !document.getElementById("shareModal") || !document.getElementById("notifBtn") || !document.getElementById("authOverlay") || !document.getElementById("importModal") || !document.getElementById("addColModal")) {
-    if (window.location.protocol.startsWith("http") && !window.location.search.includes("v=24")) {
-      window.location.replace(window.location.pathname + "?v=24" + window.location.hash);
+    if (window.location.protocol.startsWith("http") && !window.location.search.includes("v=25")) {
+      window.location.replace(window.location.pathname + "?v=25" + window.location.hash);
     }
     return;
   }
 
-  const CURRENT_APP_VERSION  = "3.1.0";
+  const CURRENT_APP_VERSION  = "3.2.0";
   const STORAGE_KEY_RECORDS  = "zf_employee_accounting_v1";
   const STORAGE_KEY_SECTIONS = "zf_employee_accounting_sections_v2";
   const STORAGE_KEY_CONFIG   = "zf_employee_accounting_config_v2";
   const STORAGE_KEY_VIEWERS  = "zf_employee_accounting_viewers_v2";
   const STORAGE_KEY_PIN      = "zf_employee_accounting_pin_v2";
   const STORAGE_KEY_LOCK     = "zf_employee_accounting_lock_v2";
+  const STORAGE_KEY_THEME    = "zf_employee_accounting_theme_v1";
+
+  const APP_THEMES = {
+    "classic": {
+      id: "classic",
+      name: "ZF Classic Teal",
+      sub: "Default Teal & Excel Green",
+      sw1: "#113b3e",
+      sw2: "#107c41",
+      metaColor: "#113b3e",
+      chartCost: "#115e59",
+      chartPaid: "#14b8a6",
+      chartDue: "#f07167",
+      dark: false,
+    },
+    "ios-light": {
+      id: "ios-light",
+      name: "iOS Frosted Glass",
+      sub: "Apple Translucent Light & System Blue",
+      sw1: "#f2f2f7",
+      sw2: "#007aff",
+      metaColor: "#f2f2f7",
+      chartCost: "#1d4ed8",
+      chartPaid: "#007aff",
+      chartDue: "#ff3b30",
+      dark: false,
+    },
+    "ios-dark": {
+      id: "ios-dark",
+      name: "iOS Midnight Pro",
+      sub: "Apple Dark Glass & Vibrant Blue",
+      sw1: "#0b0f19",
+      sw2: "#0a84ff",
+      metaColor: "#0b0f19",
+      chartCost: "#0a84ff",
+      chartPaid: "#30d158",
+      chartDue: "#ff453a",
+      dark: true,
+    },
+    "modern-indigo": {
+      id: "modern-indigo",
+      name: "Royal Indigo & Violet",
+      sub: "Modern SaaS Indigo Harmony",
+      sw1: "#1e1b4b",
+      sw2: "#6366f1",
+      metaColor: "#1e1b4b",
+      chartCost: "#3730a3",
+      chartPaid: "#6366f1",
+      chartDue: "#f43f5e",
+      dark: false,
+    },
+    "modern-ocean": {
+      id: "modern-ocean",
+      name: "Ocean Sky & Navy",
+      sub: "Deep Navy & Luminous Sky Cyan",
+      sw1: "#0c1e35",
+      sw2: "#0ea5e9",
+      metaColor: "#0c1e35",
+      chartCost: "#075985",
+      chartPaid: "#0ea5e9",
+      chartDue: "#fb7185",
+      dark: false,
+    },
+    "emerald-sand": {
+      id: "emerald-sand",
+      name: "Nordic Emerald & Sand",
+      sub: "Forest Emerald & Warm Ivory Paper",
+      sw1: "#063729",
+      sw2: "#10b981",
+      metaColor: "#063729",
+      chartCost: "#065f46",
+      chartPaid: "#10b981",
+      chartDue: "#ea580c",
+      dark: false,
+    },
+  };
 
   // ==================== ICON LIBRARY ====================
   const ICONS = {
@@ -280,9 +356,10 @@
     pendingOnly: false,
     sortField: "date",
     sortDir: "desc",
-    ribbonTab: "home",       // "home" | "insert" | "data" | "view"
+    ribbonTab: "home",       // "home" | "insert" | "page-layout" | "formulas" | "data" | "review" | "view"
     ribbonCollapsed: false,
     fullScreenSheet: false,
+    appTheme: loadJSON(STORAGE_KEY_THEME, () => "classic"),
     mode: "admin",         // "admin" | "local-viewer" | "shared-viewer"
     viewerName: "",
     snapshotAt: "",
@@ -350,6 +427,9 @@
   }
 
   function syncWorkspaceToCloud() {
+    if (Array.isArray(state.sections) && state.sections.length > 0 && state.sections[0]) {
+      state.sections[0].appTheme = state.appTheme || "classic";
+    }
     runCloudWrite((cloud, uid) =>
       cloud.saveWorkspaceMeta(uid, {
         config: state.config,
@@ -426,10 +506,10 @@
         writer.close();
         const buf = await new Response(cs.readable).arrayBuffer();
         const token = bytesToBase64Url(new Uint8Array(buf));
-        return `${baseUrl}?v=24#vz=${token}`;
+        return `${baseUrl}?v=25#vz=${token}`;
       } catch (_) {}
     }
-    return `${baseUrl}?v=24#view=${bytesToBase64Url(jsonBytes)}`;
+    return `${baseUrl}?v=25#view=${bytesToBase64Url(jsonBytes)}`;
   }
 
   async function tryLoadSharedViewerHash() {
@@ -809,11 +889,16 @@
           <div class="chart-wrap">
             ${buildBarChartSVG(bySec)}
           </div>
-          <div class="chart-legend">
-            <span class="legend-item"><span class="legend-dot" style="background:#115e59"></span>Total Cost</span>
-            <span class="legend-item"><span class="legend-dot" style="background:#14b8a6"></span>Paid</span>
-            <span class="legend-item"><span class="legend-dot" style="background:#f07167"></span>Due</span>
-          </div>
+          ${(() => {
+            const thm = APP_THEMES[state.appTheme] || APP_THEMES.classic;
+            return `
+              <div class="chart-legend">
+                <span class="legend-item"><span class="legend-dot" style="background:${thm.chartCost}"></span>Total Cost</span>
+                <span class="legend-item"><span class="legend-dot" style="background:${thm.chartPaid}"></span>Paid</span>
+                <span class="legend-item"><span class="legend-dot" style="background:${thm.chartDue}"></span>Due</span>
+              </div>
+            `;
+          })()}
         </div>
 
         <div class="card">
@@ -933,12 +1018,18 @@
     const step = niceStep(maxValRaw / 4);
     const maxVal = Math.ceil(maxValRaw / step) * step;
 
+    const thm = APP_THEMES[state.appTheme] || APP_THEMES.classic;
+    const gridStroke = thm.dark ? "#2a364f" : "#e2e8f0";
+    const axisStroke = thm.dark ? "#3b4b6b" : "#cbd5e1";
+    const axisText = thm.dark ? "#94a3b8" : "#64748b";
+    const labelText = thm.dark ? "#e2e8f0" : "#334155";
+
     let gridLines = "";
     for (let v = 0; v <= maxVal; v += step) {
       const y = padT + plotH - (v / maxVal) * plotH;
       gridLines += `
-        <line x1="${padL}" y1="${y.toFixed(1)}" x2="${W - padR}" y2="${y.toFixed(1)}" stroke="#e2e8f0" stroke-width="1"/>
-        <text x="${padL - 8}" y="${(y + 4).toFixed(1)}" text-anchor="end" fill="#64748b" font-size="11" font-weight="600">
+        <line x1="${padL}" y1="${y.toFixed(1)}" x2="${W - padR}" y2="${y.toFixed(1)}" stroke="${gridStroke}" stroke-width="1"/>
+        <text x="${padL - 8}" y="${(y + 4).toFixed(1)}" text-anchor="end" fill="${axisText}" font-size="11" font-weight="600">
           ${v === 0 ? "0" : (v / 1000).toFixed(v % 1000 === 0 ? 0 : 1) + "k"}
         </text>
       `;
@@ -948,9 +1039,9 @@
     const barW = Math.min(26, Math.max(12, (groupW - 32) / 3));
     const gap = 4;
     const colors = [
-      { field: "cost", color: "#115e59" },
-      { field: "paid", color: "#14b8a6" },
-      { field: "due",  color: "#f07167" },
+      { field: "cost", color: thm.chartCost },
+      { field: "paid", color: thm.chartPaid },
+      { field: "due",  color: thm.chartDue },
     ];
 
     let bars = "";
@@ -978,7 +1069,7 @@
 
       const shortLbl = sec.label.length > 14 ? sec.label.slice(0, 13) + "…" : sec.label;
       bars += `
-        <text x="${cx.toFixed(1)}" y="${H - 12}" text-anchor="middle" fill="#334155" font-size="12" font-weight="700" style="cursor:pointer" data-jump="${escapeHtml(sec.key)}">
+        <text x="${cx.toFixed(1)}" y="${H - 12}" text-anchor="middle" fill="${labelText}" font-size="12" font-weight="700" style="cursor:pointer" data-jump="${escapeHtml(sec.key)}">
           ${escapeHtml(shortLbl)}
         </text>
       `;
@@ -987,7 +1078,7 @@
     return `
       <svg class="chart-svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Accounts bar chart">
         ${gridLines}
-        <line x1="${padL}" y1="${padT + plotH}" x2="${W - padR}" y2="${padT + plotH}" stroke="#cbd5e1" stroke-width="1.5"/>
+        <line x1="${padL}" y1="${padT + plotH}" x2="${W - padR}" y2="${padT + plotH}" stroke="${axisStroke}" stroke-width="1.5"/>
         ${bars}
       </svg>
     `;
@@ -7520,7 +7611,7 @@
   const installAppBtn = document.getElementById("installAppBtn");
 
   if ("serviceWorker" in navigator && window.location.protocol.startsWith("http")) {
-    navigator.serviceWorker.register("./sw.js?v=24").catch(() => {});
+    navigator.serviceWorker.register("./sw.js?v=25").catch(() => {});
   }
 
   window.addEventListener("beforeinstallprompt", (e) => {
@@ -7686,6 +7777,9 @@
     }
     if (Array.isArray(ws.sections) && ws.sections.length) {
       state.sections = ws.sections;
+      if (ws.sections[0] && typeof ws.sections[0].appTheme === "string" && APP_THEMES[ws.sections[0].appTheme]) {
+        applyAppTheme(ws.sections[0].appTheme, false);
+      }
       const upgradedCols = ensureAllSectionsHaveColumns(false);
       saveJSON(STORAGE_KEY_SECTIONS, state.sections);
       if (upgradedCols) syncWorkspaceToCloud();
@@ -7827,9 +7921,124 @@
     });
   }
 
+  // ==================== BOTTOM-LEFT MINI THEME SWITCHER (iOS & MODERN THEMES) ====================
+  function applyAppTheme(themeId, persistAndSync) {
+    const thm = APP_THEMES[themeId] || APP_THEMES.classic;
+    state.appTheme = thm.id;
+    document.documentElement.setAttribute("data-app-theme", thm.id);
+    saveJSON(STORAGE_KEY_THEME, thm.id);
+
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) metaTheme.setAttribute("content", thm.metaColor);
+
+    const dotEl = document.getElementById("appThemeLiveDot");
+    if (dotEl) dotEl.style.background = thm.sw2;
+
+    const pop = document.getElementById("appThemePopover");
+    if (pop) {
+      pop.querySelectorAll("[data-pick-theme]").forEach((row) => {
+        const active = row.dataset.pickTheme === thm.id;
+        row.classList.toggle("active", active);
+        const chk = row.querySelector(".theme-opt-check");
+        if (chk) chk.textContent = active ? "✓" : "";
+      });
+    }
+
+    if (persistAndSync) {
+      if (!isViewerMode() && Array.isArray(state.sections) && state.sections.length > 0) {
+        state.sections[0].appTheme = thm.id;
+        saveJSON(STORAGE_KEY_SECTIONS, state.sections);
+        syncWorkspaceToCloud();
+      }
+      renderPreservingTableScroll(null);
+    }
+  }
+
+  function initAppThemeDock() {
+    applyAppTheme(state.appTheme || "classic", false);
+    if (document.getElementById("appThemeDock")) return;
+
+    const dock = document.createElement("div");
+    dock.id = "appThemeDock";
+    dock.className = "app-theme-dock";
+    const curThm = APP_THEMES[state.appTheme] || APP_THEMES.classic;
+
+    dock.innerHTML = `
+      <button type="button" id="appThemeBtn" class="app-theme-mini-btn" aria-label="Change App Theme" aria-expanded="false" title="Themes (iOS & Modern Colors)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="13.5" cy="6.5" r=".8" fill="currentColor"/>
+          <circle cx="17.5" cy="10.5" r=".8" fill="currentColor"/>
+          <circle cx="8.5" cy="7.5" r=".8" fill="currentColor"/>
+          <circle cx="6.5" cy="12.5" r=".8" fill="currentColor"/>
+          <path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.93 0 1.68-.75 1.68-1.68 0-.43-.17-.83-.44-1.13-.27-.3-.43-.7-.43-1.13 0-.93.75-1.68 1.68-1.68H16.5c3.04 0 5.5-2.46 5.5-5.5C22 5.98 17.52 2 12 2z"/>
+        </svg>
+        <span id="appThemeLiveDot" class="app-theme-live-dot" style="background:${curThm.sw2};"></span>
+      </button>
+
+      <div id="appThemePopover" class="app-theme-popover hidden" role="menu" aria-label="Choose Theme">
+        <div class="app-theme-pop-head">
+          <span>Appearance & Themes</span>
+        </div>
+        <div class="app-theme-list">
+          ${Object.values(APP_THEMES).map((t) => {
+            const isAct = t.id === curThm.id;
+            return `
+              <button type="button" class="app-theme-opt${isAct ? " active" : ""}" data-pick-theme="${t.id}" role="menuitem">
+                <span class="theme-opt-swatch">
+                  <span class="sw-half" style="background:${t.sw1};"></span>
+                  <span class="sw-half" style="background:${t.sw2};"></span>
+                </span>
+                <span class="theme-opt-text">
+                  <strong>${escapeHtml(t.name)}</strong>
+                  <small>${escapeHtml(t.sub)}</small>
+                </span>
+                <span class="theme-opt-check">${isAct ? "✓" : ""}</span>
+              </button>
+            `;
+          }).join("")}
+        </div>
+      </div>
+    `;
+
+    document.body.appendChild(dock);
+
+    const btn = document.getElementById("appThemeBtn");
+    const pop = document.getElementById("appThemePopover");
+
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const willOpen = pop.classList.contains("hidden");
+      pop.classList.toggle("hidden", !willOpen);
+      btn.setAttribute("aria-expanded", String(willOpen));
+    });
+
+    pop.querySelectorAll("[data-pick-theme]").forEach((opt) => {
+      opt.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const nextId = opt.dataset.pickTheme;
+        applyAppTheme(nextId, true);
+        pop.classList.add("hidden");
+        btn.setAttribute("aria-expanded", "false");
+        const chosen = APP_THEMES[nextId];
+        if (chosen) showToast(`🎨 Theme: ${chosen.name}`);
+      });
+    });
+
+    document.addEventListener("click", (e) => {
+      if (!pop.classList.contains("hidden") && !e.target.closest("#appThemeDock")) {
+        pop.classList.add("hidden");
+        btn.setAttribute("aria-expanded", "false");
+      }
+    });
+  }
+
   // Initial boot (checks if opened via Read-Only Shared Viewer link first!)
   (async function init() {
+    initAppThemeDock();
     await tryLoadSharedViewerHash();
+    if (state.sections && state.sections[0] && state.sections[0].appTheme && APP_THEMES[state.sections[0].appTheme] && !localStorage.getItem(STORAGE_KEY_THEME)) {
+      applyAppTheme(state.sections[0].appTheme, false);
+    }
     render();
     bootCloudSync();
     checkForAppUpdate(false);

@@ -35,6 +35,10 @@
   --blue-soft: #dbeafe;
   --blue-text: #1e40af;
 
+  --ribbon-grad-start: #107c41;
+  --ribbon-grad-end: #0d6836;
+  --ribbon-file-bg: #0a582d;
+
   --radius-sm: 8px;
   --radius-md: 12px;
   --radius-lg: 16px;
@@ -67,7 +71,7 @@ html, body {
   color: var(--sidebar-text);
   display: flex;
   flex-direction: column;
-  padding: 18px 14px 14px;
+  padding: 18px 14px 46px;
   position: sticky;
   top: 0;
   height: 100vh;
@@ -254,10 +258,10 @@ html, body {
 }
 
 .nav-item.active {
-  background: linear-gradient(90deg, #14b8a6, #10b9a6);
+  background: linear-gradient(90deg, var(--sidebar-active), var(--sidebar-active-dark));
   color: #ffffff;
   font-weight: 600;
-  box-shadow: 0 4px 14px rgba(20, 184, 166, 0.32);
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.22);
 }
 
 .nav-icon {
@@ -1541,7 +1545,7 @@ table.excel-table.iv-excel-table td.iv-cell-paid-unpaid {
   justify-content: space-between;
   gap: 8px;
   padding: 0 10px;
-  background: linear-gradient(180deg, #107c41 0%, #0d6836 100%);
+  background: linear-gradient(180deg, var(--ribbon-grad-start) 0%, var(--ribbon-grad-end) 100%);
   color: #ffffff;
   min-height: 34px;
   flex-wrap: wrap;
@@ -1573,8 +1577,8 @@ table.excel-table.iv-excel-table td.iv-cell-paid-unpaid {
 }
 
 .excel-rib-tab.active {
-  background: #f8fafc;
-  color: #0d6836;
+  background: var(--surface-subtle);
+  color: var(--ribbon-grad-end);
   box-shadow: 0 -1px 0 rgba(255, 255, 255, 0.25);
 }
 
@@ -1585,7 +1589,7 @@ table.excel-table.iv-excel-table td.iv-cell-paid-unpaid {
   right: 10px;
   bottom: 0;
   height: 2.5px;
-  background: #107c41;
+  background: var(--ribbon-grad-start);
   border-radius: 2px 2px 0 0;
 }
 
@@ -1719,7 +1723,7 @@ table.excel-table.iv-excel-table td.iv-cell-paid-unpaid {
 
 /* ==================== AUTHENTIC MICROSOFT EXCEL 365 2-ROW RIBBON, FILE TAB & SHARE DROPDOWN ==================== */
 .excel-rib-tab.excel-file-tab {
-  background: #0a582d;
+  background: var(--ribbon-file-bg);
   color: #ffffff !important;
   font-weight: 800;
   padding: 8px 16px 7px;
@@ -1729,18 +1733,18 @@ table.excel-table.iv-excel-table td.iv-cell-paid-unpaid {
 }
 
 .excel-rib-tab.excel-file-tab:hover {
-  background: #064e27;
+  filter: brightness(0.92);
 }
 
 .btn-excel-file {
-  background: #107c41;
+  background: var(--ribbon-grad-start);
   color: #ffffff;
-  border: 1px solid #0d6836;
+  border: 1px solid var(--ribbon-grad-end);
   font-weight: 800;
 }
 
 .btn-excel-file:hover {
-  background: #0d6836;
+  background: var(--ribbon-grad-end);
 }
 
 .excel-ribbon-shell {
@@ -1939,7 +1943,7 @@ table.excel-table.iv-excel-table td.iv-cell-paid-unpaid {
 }
 
 .excel-bs-sidebar {
-  background: linear-gradient(180deg, #107c41 0%, #0a582d 100%);
+  background: linear-gradient(180deg, var(--ribbon-grad-start) 0%, var(--ribbon-file-bg) 100%);
   color: #ffffff;
   padding: 16px 10px;
   display: flex;
@@ -3817,8 +3821,453 @@ table.import-preview-table td {
   .nav-edit-dot { opacity: 0.9; }
 }
 
+/* ==================== BOTTOM-LEFT MINI THEME DOCK & iOS / MODERN COLOR THEMES ==================== */
+.app-theme-dock {
+  position: fixed;
+  left: 13px;
+  bottom: 9px;
+  z-index: 75;
+  user-select: none;
+}
+
+.app-theme-mini-btn {
+  position: relative;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-radius: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(15, 23, 42, 0.42);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  color: #f8fafc;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.22);
+  transition: transform 0.16s ease, background 0.16s ease, border-color 0.16s ease;
+}
+
+.app-theme-mini-btn svg {
+  width: 15px;
+  height: 15px;
+  opacity: 0.92;
+}
+
+.app-theme-mini-btn:hover {
+  transform: scale(1.1);
+  border-color: rgba(255, 255, 255, 0.55);
+  background: rgba(15, 23, 42, 0.72);
+}
+
+.app-theme-live-dot {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  border: 1.5px solid #ffffff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+}
+
+.app-theme-popover {
+  position: absolute;
+  left: 0;
+  bottom: 36px;
+  width: 244px;
+  background: rgba(255, 255, 255, 0.94);
+  backdrop-filter: blur(22px) saturate(180%);
+  -webkit-backdrop-filter: blur(22px) saturate(180%);
+  border: 1px solid rgba(148, 163, 184, 0.4);
+  border-radius: 14px;
+  padding: 8px;
+  box-shadow: 0 18px 44px rgba(15, 23, 42, 0.28);
+  color: #0f172a;
+  animation: themePopIn 0.14s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.app-theme-popover.hidden {
+  display: none;
+}
+
+@keyframes themePopIn {
+  from { opacity: 0; transform: translateY(6px) scale(0.97); }
+  to   { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.app-theme-pop-head {
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.45px;
+  text-transform: uppercase;
+  color: #64748b;
+  padding: 4px 8px 6px;
+}
+
+.app-theme-list {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.app-theme-opt {
+  width: 100%;
+  border: 1px solid transparent;
+  background: transparent;
+  border-radius: 10px;
+  padding: 7px 8px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.12s ease, border-color 0.12s ease;
+}
+
+.app-theme-opt:hover {
+  background: rgba(15, 23, 42, 0.05);
+}
+
+.app-theme-opt.active {
+  background: #f0f9ff;
+  border-color: rgba(14, 165, 233, 0.35);
+}
+
+.theme-opt-swatch {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  overflow: hidden;
+  display: inline-flex;
+  flex-shrink: 0;
+  border: 1.5px solid rgba(15, 23, 42, 0.18);
+  box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.4);
+  transform: rotate(-35deg);
+}
+
+.theme-opt-swatch .sw-half {
+  width: 50%;
+  height: 100%;
+  display: block;
+}
+
+.theme-opt-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.theme-opt-text strong {
+  display: block;
+  font-size: 12.2px;
+  font-weight: 700;
+  color: #0f172a;
+  line-height: 1.2;
+}
+
+.theme-opt-text small {
+  display: block;
+  font-size: 10.2px;
+  color: #64748b;
+  margin-top: 1px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.theme-opt-check {
+  font-size: 13px;
+  font-weight: 900;
+  color: var(--teal);
+  width: 14px;
+  text-align: center;
+}
+
+/* ---------- THEME 1: iOS Frosted Glass (Apple Light & System Blue) ---------- */
+html[data-app-theme="ios-light"] {
+  --sidebar-bg: rgba(240, 241, 246, 0.92);
+  --sidebar-hover: rgba(0, 122, 255, 0.09);
+  --sidebar-border: #dadce5;
+  --sidebar-active: #007aff;
+  --sidebar-active-dark: #0062cc;
+  --sidebar-text: #1c1c1e;
+  --sidebar-muted: #6e6e73;
+
+  --canvas: #f5f5f7;
+  --surface: #ffffff;
+  --surface-subtle: #f9f9fb;
+  --border: #e5e5ea;
+  --border-strong: #d1d1d6;
+
+  --text-dark: #1c1c1e;
+  --text-med: #3a3a3c;
+  --text-muted: #6e6e73;
+
+  --teal: #007aff;
+  --teal-dark: #005bb5;
+  --teal-soft: #e8f2ff;
+  --green: #28a745;
+  --green-soft: #e6f7eb;
+  --green-text: #146c2e;
+
+  --ribbon-grad-start: #007aff;
+  --ribbon-grad-end: #005ec4;
+  --ribbon-file-bg: #004999;
+
+  --radius-lg: 18px;
+  --shadow-card: 0 2px 10px rgba(0, 0, 0, 0.04), 0 8px 26px rgba(0, 0, 0, 0.03);
+}
+
+html[data-app-theme="ios-light"] .sidebar {
+  backdrop-filter: blur(24px) saturate(180%);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  border-right: 1px solid #dadce5;
+}
+
+html[data-app-theme="ios-light"] .brand-name { color: #1c1c1e; }
+html[data-app-theme="ios-light"] .sidebar-mini-icon { background: rgba(0, 0, 0, 0.05); color: #1c1c1e; }
+html[data-app-theme="ios-light"] .sidebar-mini-icon:hover { background: rgba(0, 122, 255, 0.14); color: #007aff; }
+html[data-app-theme="ios-light"] .nav-badge { background: rgba(0, 122, 255, 0.12); color: #0062cc; }
+html[data-app-theme="ios-light"] .add-nav-btn {
+  border-color: rgba(0, 122, 255, 0.38);
+  background: rgba(0, 122, 255, 0.07);
+  color: #0062cc;
+}
+html[data-app-theme="ios-light"] .add-nav-btn:hover { background: #007aff; color: #ffffff; border-color: #007aff; }
+html[data-app-theme="ios-light"] .sidebar-summary {
+  background: #ffffff;
+  border-color: #dadce5;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+}
+html[data-app-theme="ios-light"] .sidebar-summary-amount { color: #007aff; }
+html[data-app-theme="ios-light"] .sidebar-summary-sub { color: #6e6e73; }
+html[data-app-theme="ios-light"] .sidebar-tools-header { background: #ffffff; border-color: #dadce5; color: #1c1c1e; }
+html[data-app-theme="ios-light"] .sidebar-tools-body { background: #f2f3f8; border-color: #dadce5; }
+html[data-app-theme="ios-light"] .sidebar-tool-chip { background: #ffffff; border-color: #e2e4ec; color: #1c1c1e; }
+html[data-app-theme="ios-light"] .sidebar-tool-chip:hover { background: #e8f2ff; border-color: #93c5fd; color: #0062cc; }
+html[data-app-theme="ios-light"] .sidebar-tool-highlight { background: #e8f2ff; border-color: #93c5fd; color: #0062cc; }
+html[data-app-theme="ios-light"] .app-theme-mini-btn {
+  background: #ffffff;
+  color: #1c1c1e;
+  border-color: #c7c7cc;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+}
+
+/* ---------- THEME 2: iOS Midnight Pro (Apple Dark Glass) ---------- */
+html[data-app-theme="ios-dark"] {
+  --sidebar-bg: #0a0e17;
+  --sidebar-hover: #151d2e;
+  --sidebar-border: #1f2a40;
+  --sidebar-active: #0a84ff;
+  --sidebar-active-dark: #0066db;
+  --sidebar-text: #e2e8f0;
+  --sidebar-muted: #8b9bb4;
+
+  --canvas: #0f1420;
+  --surface: #161d2d;
+  --surface-subtle: #1c2538;
+  --border: #26324a;
+  --border-strong: #33425f;
+
+  --text-dark: #f1f5f9;
+  --text-med: #cbd5e1;
+  --text-muted: #94a3b8;
+
+  --teal: #0a84ff;
+  --teal-dark: #60a5fa;
+  --teal-soft: rgba(10, 132, 255, 0.16);
+  --green: #30d158;
+  --green-soft: rgba(48, 209, 88, 0.16);
+  --green-text: #86efac;
+  --red: #ff453a;
+  --red-soft: rgba(255, 69, 58, 0.16);
+  --red-text: #fca5a5;
+  --amber-soft: rgba(245, 158, 11, 0.18);
+  --amber-text: #fcd34d;
+  --blue-soft: rgba(59, 130, 246, 0.18);
+  --blue-text: #93c5fd;
+
+  --ribbon-grad-start: #172554;
+  --ribbon-grad-end: #1e3a8a;
+  --ribbon-file-bg: #0a84ff;
+
+  --shadow-card: 0 4px 20px rgba(0, 0, 0, 0.35);
+}
+
+html[data-app-theme="ios-dark"] .sidebar {
+  border-right: 1px solid #1f2a40;
+}
+html[data-app-theme="ios-dark"] .sidebar-summary-amount { color: #38bdf8; }
+html[data-app-theme="ios-dark"] .add-nav-btn {
+  border-color: rgba(56, 189, 248, 0.4);
+  background: rgba(10, 132, 255, 0.12);
+  color: #93c5fd;
+}
+html[data-app-theme="ios-dark"] .pill-select { background: #1c2538; border-color: #33425f; color: #cbd5e1; }
+html[data-app-theme="ios-dark"] .pill-blue { background: rgba(14, 165, 233, 0.18); color: #7dd3fc; border-color: rgba(56, 189, 248, 0.3); }
+html[data-app-theme="ios-dark"] .banner-box.paid { background: rgba(48, 209, 88, 0.11); border-color: rgba(48, 209, 88, 0.32); }
+html[data-app-theme="ios-dark"] .banner-box.due  { background: rgba(255, 69, 58, 0.11); border-color: rgba(255, 69, 58, 0.32); }
+html[data-app-theme="ios-dark"] .mini-stat.green { background: rgba(48, 209, 88, 0.11); border-color: rgba(48, 209, 88, 0.3); }
+html[data-app-theme="ios-dark"] .mini-stat.amber { background: rgba(245, 158, 11, 0.12); border-color: rgba(245, 158, 11, 0.3); }
+html[data-app-theme="ios-dark"] .btn-sheet-quick { background: rgba(10, 132, 255, 0.16); color: #93c5fd; border-color: rgba(56, 189, 248, 0.35); }
+html[data-app-theme="ios-dark"] .excel-ribbon-shell { background: #161d2d; border-color: #33425f; }
+html[data-app-theme="ios-dark"] .excel-ribbon { background: #161d2d; }
+html[data-app-theme="ios-dark"] .excel-rib-tab.active { background: #161d2d; color: #60a5fa; }
+html[data-app-theme="ios-dark"] .excel-rib-tab.active::after { background: #0a84ff; }
+html[data-app-theme="ios-dark"] .excel-ribbon-group { border-right-color: #26324a; }
+html[data-app-theme="ios-dark"] .excel-rib-btn,
+html[data-app-theme="ios-dark"] .excel-rib-big-btn { color: #e2e8f0; }
+html[data-app-theme="ios-dark"] .excel-rib-btn:hover:not(:disabled),
+html[data-app-theme="ios-dark"] .excel-rib-big-btn:hover { background: #243047; border-color: #33425f; }
+html[data-app-theme="ios-dark"] .excel-rib-btn.excel-green { background: rgba(10, 132, 255, 0.18); border-color: rgba(56, 189, 248, 0.35); color: #93c5fd; }
+html[data-app-theme="ios-dark"] .excel-rib-btn.active { background: #0a84ff; border-color: #38bdf8; color: #ffffff; }
+html[data-app-theme="ios-dark"] .excel-ribbon-select,
+html[data-app-theme="ios-dark"] .excel-color-picker-wrap { background: #1c2538; border-color: #33425f; color: #f1f5f9; }
+html[data-app-theme="ios-dark"] .excel-formula-bar { background: #161d2d; border-color: #33425f; }
+html[data-app-theme="ios-dark"] .excel-name-box { background: #111827; border-right-color: #26324a; color: #60a5fa; }
+html[data-app-theme="ios-dark"] .excel-formula-input { background: #161d2d; color: #f1f5f9; }
+html[data-app-theme="ios-dark"] .excel-formula-input:focus { background: #1e293b; }
+html[data-app-theme="ios-dark"] .table-scroll { background: #131a29; border-color: #33425f; }
+html[data-app-theme="ios-dark"] table.excel-table { background: #131a29; }
+html[data-app-theme="ios-dark"] table.excel-table thead tr.excel-col-letters th { background: #0f1623; color: #94a3b8; border-color: #26324a; }
+html[data-app-theme="ios-dark"] table.excel-table thead th { background: #1a2336; color: #e2e8f0; border-color: #2a3752; }
+html[data-app-theme="ios-dark"] table.excel-table thead th.row-num-col,
+html[data-app-theme="ios-dark"] table.excel-table tbody td.excel-row-num { background: #0f1623 !important; color: #94a3b8; border-color: #26324a; }
+html[data-app-theme="ios-dark"] table.excel-table tbody td { background: #131a29; color: #e2e8f0; border-color: #243047; }
+html[data-app-theme="ios-dark"] table.excel-table tbody tr:nth-child(even) td:not(.excel-row-num) { background: #172033; }
+html[data-app-theme="ios-dark"] table.excel-table tbody tr:hover td:not(.excel-row-num) { background: #1e2b45; }
+html[data-app-theme="ios-dark"] table.excel-table tbody tr.excel-blank-row td:not(.excel-row-num) { background: #131a29; color: #64748b; }
+html[data-app-theme="ios-dark"] table.excel-table tfoot td { background: #122723 !important; color: #d1fae5; border-color: #1f4b3f; }
+html[data-app-theme="ios-dark"] .table-scroll table.excel-table tbody tr:nth-child(odd) td.excel-frozen-col:not(.excel-row-num) { background-color: #131a29; }
+html[data-app-theme="ios-dark"] .table-scroll table.excel-table tbody tr:nth-child(even) td.excel-frozen-col:not(.excel-row-num) { background-color: #172033; }
+html[data-app-theme="ios-dark"] .row-btn { background: #1c2538; border-color: #33425f; color: #cbd5e1; }
+html[data-app-theme="ios-dark"] .search-box input,
+html[data-app-theme="ios-dark"] .filter-select,
+html[data-app-theme="ios-dark"] .form-field input,
+html[data-app-theme="ios-dark"] .form-field select { background: #1c2538; border-color: #33425f; color: #f1f5f9; }
+html[data-app-theme="ios-dark"] .app-theme-popover {
+  background: rgba(22, 29, 45, 0.96);
+  border-color: #33425f;
+  color: #f1f5f9;
+}
+html[data-app-theme="ios-dark"] .theme-opt-text strong { color: #f1f5f9; }
+html[data-app-theme="ios-dark"] .theme-opt-text small  { color: #94a3b8; }
+html[data-app-theme="ios-dark"] .app-theme-opt:hover   { background: rgba(255, 255, 255, 0.06); }
+html[data-app-theme="ios-dark"] .app-theme-opt.active  { background: rgba(10, 132, 255, 0.18); border-color: rgba(56, 189, 248, 0.4); }
+html[data-app-theme="ios-dark"] .excel-bs-content      { background: #0f1420; color: #f1f5f9; }
+html[data-app-theme="ios-dark"] .bs-heading            { color: #f1f5f9; }
+html[data-app-theme="ios-dark"] .bs-info-card,
+html[data-app-theme="ios-dark"] .bs-action-row         { background: #161d2d; border-color: #2a364f; }
+html[data-app-theme="ios-dark"] .bs-action-row:hover   { background: #1e293b; border-color: #0a84ff; }
+html[data-app-theme="ios-dark"] .bs-action-row.bs-primary { background: rgba(10, 132, 255, 0.14); border-color: #0a84ff; }
+html[data-app-theme="ios-dark"] .bs-card-val,
+html[data-app-theme="ios-dark"] .bs-action-row strong  { color: #f1f5f9; }
+html[data-app-theme="ios-dark"] .bs-card-meta,
+html[data-app-theme="ios-dark"] .bs-action-row small   { color: #94a3b8; }
+html[data-app-theme="ios-dark"] .excel-share-dropdown  { background: #161d2d; border-color: #33425f; color: #f1f5f9; }
+html[data-app-theme="ios-dark"] .excel-share-item strong { color: #f1f5f9; }
+html[data-app-theme="ios-dark"] .excel-share-item:hover { background: #1e293b; }
+
+/* ---------- THEME 3: Royal Indigo & Violet (Modern SaaS Harmony) ---------- */
+html[data-app-theme="modern-indigo"] {
+  --sidebar-bg: #1e1b4b;
+  --sidebar-hover: #2b2768;
+  --sidebar-border: #3730a3;
+  --sidebar-active: #6366f1;
+  --sidebar-active-dark: #4f46e5;
+  --sidebar-text: #eef2ff;
+  --sidebar-muted: #a5b4fc;
+
+  --canvas: #f3f4fb;
+  --surface: #ffffff;
+  --surface-subtle: #f8f9fe;
+  --border: #e0e4f5;
+  --border-strong: #c7cff0;
+
+  --teal: #4f46e5;
+  --teal-dark: #3730a3;
+  --teal-soft: #eef2ff;
+
+  --ribbon-grad-start: #4f46e5;
+  --ribbon-grad-end: #3730a3;
+  --ribbon-file-bg: #312e81;
+}
+html[data-app-theme="modern-indigo"] .sidebar-summary-amount { color: #a5b4fc; }
+html[data-app-theme="modern-indigo"] .add-nav-btn {
+  border-color: rgba(165, 180, 252, 0.45);
+  background: rgba(99, 102, 241, 0.16);
+  color: #c7d2fe;
+}
+html[data-app-theme="modern-indigo"] .sidebar-tool-highlight {
+  background: rgba(99, 102, 241, 0.24);
+  border-color: rgba(165, 180, 252, 0.4);
+  color: #e0e7ff;
+}
+
+/* ---------- THEME 4: Ocean Sky & Navy (Modern Fintech Blue-Cyan) ---------- */
+html[data-app-theme="modern-ocean"] {
+  --sidebar-bg: #0c1e35;
+  --sidebar-hover: #142d4c;
+  --sidebar-border: #1e3f66;
+  --sidebar-active: #0ea5e9;
+  --sidebar-active-dark: #0284c7;
+  --sidebar-text: #e0f2fe;
+  --sidebar-muted: #7dd3fc;
+
+  --canvas: #eff6fb;
+  --surface: #ffffff;
+  --surface-subtle: #f7fbfe;
+  --border: #dbe8f4;
+  --border-strong: #bfd5ea;
+
+  --teal: #0284c7;
+  --teal-dark: #075985;
+  --teal-soft: #e0f2fe;
+
+  --ribbon-grad-start: #0284c7;
+  --ribbon-grad-end: #0369a1;
+  --ribbon-file-bg: #075985;
+}
+html[data-app-theme="modern-ocean"] .sidebar-summary-amount { color: #7dd3fc; }
+html[data-app-theme="modern-ocean"] .add-nav-btn {
+  border-color: rgba(125, 211, 252, 0.45);
+  background: rgba(14, 165, 233, 0.15);
+  color: #bae6fd;
+}
+html[data-app-theme="modern-ocean"] .sidebar-tool-highlight {
+  background: rgba(14, 165, 233, 0.22);
+  border-color: rgba(125, 211, 252, 0.4);
+  color: #e0f2fe;
+}
+
+/* ---------- THEME 5: Nordic Emerald & Warm Sand ---------- */
+html[data-app-theme="emerald-sand"] {
+  --sidebar-bg: #063729;
+  --sidebar-hover: #0a4d3a;
+  --sidebar-border: #115e46;
+  --sidebar-active: #10b981;
+  --sidebar-active-dark: #059669;
+  --sidebar-text: #ecfdf5;
+  --sidebar-muted: #6ee7b7;
+
+  --canvas: #f7f5ef;
+  --surface: #fffefb;
+  --surface-subtle: #faf8f2;
+  --border: #e7e2d5;
+  --border-strong: #d5cebd;
+
+  --teal: #059669;
+  --teal-dark: #065f46;
+  --teal-soft: #d1fae5;
+
+  --ribbon-grad-start: #059669;
+  --ribbon-grad-end: #047857;
+  --ribbon-file-bg: #064e3b;
+}
+
 @media print {
-  .sidebar, .sidebar-collapse-arrow, .topbar-right, .tracker-toolbar, .excel-ribbon-shell, .excel-ribbon, .excel-slicer-bar, .excel-formula-bar, .sheet-expand-bar, .row-actions, .open-sheet-btn, .title-edit-btn {
+  .sidebar, .sidebar-collapse-arrow, .app-theme-dock, .topbar-right, .tracker-toolbar, .excel-ribbon-shell, .excel-ribbon, .excel-slicer-bar, .excel-formula-bar, .sheet-expand-bar, .row-actions, .open-sheet-btn, .title-edit-btn {
     display: none !important;
   }
   table.excel-table.print-area-active .print-area-excluded {
