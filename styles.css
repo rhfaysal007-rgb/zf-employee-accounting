@@ -1420,7 +1420,7 @@ table.excel-table.iv-excel-table tbody tr:nth-child(odd) td {
 }
 
 table.excel-table.iv-excel-table tbody tr:hover td {
-  filter: brightness(0.97);
+  box-shadow: inset 0 0 0 9999px rgba(15, 23, 42, 0.035);
 }
 
 table.excel-table.iv-excel-table td.iv-cell-occupation {
@@ -1525,33 +1525,353 @@ table.excel-table.iv-excel-table td.iv-cell-paid-unpaid {
   color: #cbd5e1;
 }
 
-/* ==================== EXCEL RIBBON, FORMULA BAR & MULTI-COLUMN SELECTION ==================== */
-.excel-ribbon {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 5px;
-  padding: 7px 10px;
-  background: #f8fafc;
+/* ==================== MICROSOFT EXCEL TABBED RIBBON, FORMULA BAR & FREEZE PANES ==================== */
+.excel-ribbon-shell {
   border: 1.5px solid #94a3b8;
   border-bottom: 1px solid #cbd5e1;
   border-radius: 8px 8px 0 0;
+  overflow: hidden;
+  background: #f8fafc;
   user-select: none;
+}
+
+.excel-ribbon-tabs {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 10px;
+  background: linear-gradient(180deg, #107c41 0%, #0d6836 100%);
+  color: #ffffff;
+  min-height: 34px;
+  flex-wrap: wrap;
+}
+
+.excel-ribbon-tab-list {
+  display: inline-flex;
+  align-items: stretch;
+  gap: 2px;
+}
+
+.excel-rib-tab {
+  position: relative;
+  border: none;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.88);
+  font-size: 12.5px;
+  font-weight: 700;
+  padding: 8px 14px 7px;
+  cursor: pointer;
+  border-radius: 6px 6px 0 0;
+  margin-top: 3px;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+
+.excel-rib-tab:hover {
+  background: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+}
+
+.excel-rib-tab.active {
+  background: #f8fafc;
+  color: #0d6836;
+  box-shadow: 0 -1px 0 rgba(255, 255, 255, 0.25);
+}
+
+.excel-rib-tab.active::after {
+  content: "";
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 0;
+  height: 2.5px;
+  background: #107c41;
+  border-radius: 2px 2px 0 0;
+}
+
+.excel-ribbon-tab-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 0;
+  flex-wrap: wrap;
+}
+
+.excel-freeze-chip {
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  background: rgba(255, 255, 255, 0.12);
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 3px 9px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background 0.14s ease;
+}
+
+.excel-freeze-chip.on {
+  background: #ecfdf5;
+  color: #065f46;
+  border-color: #a7f3d0;
+}
+
+.excel-freeze-chip:hover {
+  filter: brightness(0.95);
+}
+
+.excel-zoom-chip {
+  font-size: 11px;
+  font-weight: 800;
+  color: rgba(255, 255, 255, 0.92);
+  background: rgba(0, 0, 0, 0.18);
+  padding: 3px 7px;
+  border-radius: 6px;
+  font-variant-numeric: tabular-nums;
+}
+
+.excel-tab-mini-btn {
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  background: rgba(255, 255, 255, 0.12);
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background 0.14s ease;
+}
+
+.excel-tab-mini-btn:hover,
+.excel-tab-mini-btn.active {
+  background: #ffffff;
+  color: #0d6836;
+}
+
+.excel-ribbon {
+  display: flex;
+  align-items: stretch;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 7px 10px 5px;
+  background: #f8fafc;
+  user-select: none;
+}
+
+.excel-ribbon.collapsed {
+  display: none;
 }
 
 .excel-ribbon-group {
   display: inline-flex;
+  flex-direction: column;
+  justify-content: space-between;
   align-items: center;
-  gap: 3px;
-  padding-right: 7px;
-  margin-right: 3px;
+  gap: 4px;
+  padding: 0 9px 0 3px;
+  margin-right: 2px;
   border-right: 1px solid #cbd5e1;
 }
 
 .excel-ribbon-group:last-child {
   border-right: none;
-  padding-right: 0;
+  padding-right: 2px;
   margin-right: 0;
+}
+
+.excel-rib-controls {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 3px;
+}
+
+.excel-rib-group-label {
+  font-size: 10px;
+  font-weight: 700;
+  color: #64748b;
+  letter-spacing: 0.25px;
+  text-transform: uppercase;
+  line-height: 1;
+}
+
+.excel-rib-chip {
+  height: 26px;
+  padding: 0 8px;
+  border-radius: 5px;
+  background: #e2e8f0;
+  color: #334155;
+  font-size: 11.5px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+}
+
+.excel-rib-btn.freeze-partial {
+  background: #ecfdf5;
+  border-color: #6ee7b7;
+  color: #065f46;
+}
+
+.excel-rib-btn.excel-check-btn {
+  font-weight: 700;
+  font-size: 12px;
+}
+
+.excel-ribbon-shell + .excel-formula-bar + .table-scroll,
+.excel-ribbon-shell + .table-scroll,
+.excel-ribbon-shell + .excel-formula-bar + .iv-sheet-banner + .table-scroll,
+.excel-ribbon-shell + .iv-sheet-banner + .table-scroll {
+  border-top: none;
+  border-radius: 0 0 8px 8px;
+}
+
+.excel-ribbon-shell + .iv-sheet-banner,
+.excel-formula-bar + .iv-sheet-banner {
+  border-left: 1.5px solid #94a3b8;
+  border-right: 1.5px solid #94a3b8;
+}
+
+/* ==================== REAL MICROSOFT EXCEL FREEZE PANES & VIEW CONTROLS ==================== */
+.table-scroll.freeze-header-on {
+  max-height: calc(100vh - 255px);
+  min-height: 340px;
+  overflow: auto;
+}
+
+.table-scroll.freeze-header-on table.excel-table,
+.table-scroll.freeze-cols-on table.excel-table {
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+.table-scroll.freeze-header-on table.excel-table th,
+.table-scroll.freeze-header-on table.excel-table td,
+.table-scroll.freeze-cols-on table.excel-table th,
+.table-scroll.freeze-cols-on table.excel-table td {
+  border-top: none;
+  border-left: none;
+  border-right: 1px solid #cbd5e1;
+  border-bottom: 1px solid #cbd5e1;
+}
+
+.table-scroll.freeze-header-on table.excel-table.iv-excel-table th,
+.table-scroll.freeze-header-on table.excel-table.iv-excel-table td,
+.table-scroll.freeze-cols-on table.excel-table.iv-excel-table th,
+.table-scroll.freeze-cols-on table.excel-table.iv-excel-table td {
+  border-right: 1px solid #64748b;
+  border-bottom: 1px solid #64748b;
+}
+
+.table-scroll.freeze-header-on table.excel-table thead th {
+  position: sticky !important;
+}
+
+.table-scroll.freeze-header-on table.excel-table tfoot td {
+  position: sticky;
+  bottom: 0;
+  box-shadow: 0 -2px 0 #107c41;
+}
+
+.table-scroll table.excel-table .excel-frozen-col {
+  position: sticky !important;
+  background-clip: padding-box;
+}
+
+/* Opaque background guarantee for frozen body cells so scrolled cells never bleed through */
+.table-scroll table.excel-table tbody tr:nth-child(odd) td.excel-frozen-col:not(.excel-row-num) {
+  background-color: #ffffff;
+}
+
+.table-scroll table.excel-table tbody tr:nth-child(even) td.excel-frozen-col:not(.excel-row-num) {
+  background-color: #fafcff;
+}
+
+.table-scroll table.excel-table.iv-excel-table tbody tr:nth-child(even) td.excel-frozen-col:not(.excel-row-num) {
+  background-color: #e9edf4;
+}
+
+.table-scroll table.excel-table tbody tr.excel-blank-row td.excel-frozen-col:not(.excel-row-num) {
+  background-color: #ffffff;
+}
+
+.table-scroll table.excel-table tfoot td.excel-frozen-col {
+  background-color: #e6f4ea;
+}
+
+/* Crisp Excel-Green Vertical Freeze Pane Divider Line */
+.table-scroll table.excel-table .excel-frozen-edge {
+  box-shadow: 2px 0 0 #107c41, 4px 0 8px rgba(15, 23, 42, 0.12) !important;
+}
+
+/* View -> Show/Hide Gridlines */
+table.excel-table.no-gridlines tbody td:not(.excel-row-num) {
+  border-color: transparent !important;
+}
+
+/* View -> Show/Hide Headings (A-Z & 1-9) */
+table.excel-table.no-headings thead tr.excel-col-letters {
+  display: none !important;
+}
+
+table.excel-table.no-headings thead th.row-num-col,
+table.excel-table.no-headings tbody td.excel-row-num,
+table.excel-table.no-headings tfoot td.excel-foot-sticky {
+  display: none !important;
+}
+
+/* Home -> Alignment -> Wrap Text */
+table.excel-table.wrap-text-on td,
+table.excel-table.wrap-text-on th {
+  white-space: normal !important;
+  word-break: break-word;
+  overflow: visible !important;
+  text-overflow: clip !important;
+  line-height: 1.38;
+}
+
+/* View -> Row Height Density */
+table.excel-table.density-compact td {
+  padding: 4px 8px !important;
+}
+
+table.excel-table.density-compact tbody tr.excel-blank-row td {
+  height: 24px !important;
+}
+
+table.excel-table.density-tall td {
+  padding: 15px 13px !important;
+}
+
+table.excel-table.density-tall tbody tr.excel-blank-row td {
+  height: 46px !important;
+}
+
+/* View -> Full Screen Excel Mode */
+body.excel-fullscreen .sidebar,
+body.excel-fullscreen .sidebar-collapse-arrow,
+body.excel-fullscreen .topbar,
+body.excel-fullscreen .detail-banner,
+body.excel-fullscreen .card-header {
+  display: none !important;
+}
+
+body.excel-fullscreen .main-content {
+  padding: 10px 12px 12px !important;
+  max-width: 100vw !important;
+}
+
+body.excel-fullscreen .card {
+  padding: 10px 12px !important;
+  margin-bottom: 0 !important;
+  border-radius: 10px;
+}
+
+body.excel-fullscreen .tracker-toolbar {
+  margin-bottom: 8px !important;
+}
+
+body.excel-fullscreen .table-scroll.freeze-header-on {
+  max-height: calc(100vh - 195px) !important;
 }
 
 .excel-ribbon-select {
@@ -2868,8 +3188,12 @@ table.import-preview-table td {
 }
 
 @media print {
-  .sidebar, .sidebar-collapse-arrow, .topbar-right, .tracker-toolbar, .excel-ribbon, .excel-formula-bar, .sheet-expand-bar, .row-actions, .open-sheet-btn, .title-edit-btn {
+  .sidebar, .sidebar-collapse-arrow, .topbar-right, .tracker-toolbar, .excel-ribbon-shell, .excel-ribbon, .excel-formula-bar, .sheet-expand-bar, .row-actions, .open-sheet-btn, .title-edit-btn {
     display: none !important;
+  }
+  .table-scroll.freeze-header-on {
+    max-height: none !important;
+    overflow: visible !important;
   }
   .main-content { padding: 0; }
   .card, .kpi-card { box-shadow: none; border: 1px solid #cbd5e1; }

@@ -1,6 +1,6 @@
 {
-  "version": "2.12.0",
+  "version": "3.0.0",
   "releasedAt": "2026-12-24",
-  "title": "Excel Corner Select-All Triangle & Column Drag Resizing",
-  "notes": "Added the top-left Microsoft Excel select-all triangle (◢) to select the entire sheet in 1 click, plus drag-to-resize column borders (single, multi-selected, or whole sheet) and double-click Auto-Fit saved to cloud."
+  "title": "Microsoft Excel Tabbed Ribbon (Home, Insert, Data, View) & Freeze Panes",
+  "notes": "Upgraded to a full Microsoft Excel Ribbon with Home, Insert, Data, and View tabs plus real sticky Freeze Panes (Freeze Top Header, Freeze First Column, Freeze Header + 2 Columns, Unfreeze), Show/Hide Gridlines, Headings, Formula Bar & Summary Cards, Zoom (75%-130%), Wrap Text, AutoSum, Row Height Density, and Full Screen mode."
 }

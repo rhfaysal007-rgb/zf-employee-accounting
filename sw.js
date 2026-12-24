@@ -1,5 +1,5 @@
 /* ZF Employee Accounting — Network-First Service Worker (Enables Desktop PWA Install without stale cache) */
-const CACHE_NAME = "zf-emp-accounting-v22";
+const CACHE_NAME = "zf-emp-accounting-v23";
 
 self.addEventListener("install", (event) => {
   self.skipWaiting();
