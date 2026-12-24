@@ -4,13 +4,13 @@
 
   // Self-heal if CDN/browser served a stale cached index.html alongside the updated app.js
   if (!document.getElementById("sectionForm") || !document.getElementById("sidebarNav") || !document.getElementById("shareModal") || !document.getElementById("notifBtn") || !document.getElementById("authOverlay") || !document.getElementById("importModal") || !document.getElementById("addColModal")) {
-    if (window.location.protocol.startsWith("http") && !window.location.search.includes("v=21")) {
-      window.location.replace(window.location.pathname + "?v=21" + window.location.hash);
+    if (window.location.protocol.startsWith("http") && !window.location.search.includes("v=22")) {
+      window.location.replace(window.location.pathname + "?v=22" + window.location.hash);
     }
     return;
   }
 
-  const CURRENT_APP_VERSION  = "2.11.0";
+  const CURRENT_APP_VERSION  = "2.12.0";
   const STORAGE_KEY_RECORDS  = "zf_employee_accounting_v1";
   const STORAGE_KEY_SECTIONS = "zf_employee_accounting_sections_v2";
   const STORAGE_KEY_CONFIG   = "zf_employee_accounting_config_v2";
@@ -421,10 +421,10 @@
         writer.close();
         const buf = await new Response(cs.readable).arrayBuffer();
         const token = bytesToBase64Url(new Uint8Array(buf));
-        return `${baseUrl}?v=21#vz=${token}`;
+        return `${baseUrl}?v=22#vz=${token}`;
       } catch (_) {}
     }
-    return `${baseUrl}?v=21#view=${bytesToBase64Url(jsonBytes)}`;
+    return `${baseUrl}?v=22#view=${bytesToBase64Url(jsonBytes)}`;
   }
 
   async function tryLoadSharedViewerHash() {
@@ -1052,6 +1052,7 @@
 
   const excelSel = {
     sectionKey: "",
+    allSelected: false,
     cols: new Set(),
     lastColIdx: -1,
     rows: new Set(),
@@ -1064,6 +1065,7 @@
   function resetExcelSelectionForSection(secKey) {
     if (excelSel.sectionKey !== secKey) {
       excelSel.sectionKey = secKey || "";
+      excelSel.allSelected = false;
       excelSel.cols.clear();
       excelSel.lastColIdx = -1;
       excelSel.rows.clear();
@@ -1079,13 +1081,66 @@
   }
 
   function getSheetStyle(sec) {
-    if (!sec) return { fontFamily: "", fontSize: 13, colStyles: {}, cellStyles: {} };
+    if (!sec) return { fontFamily: "", fontSize: 13, colStyles: {}, cellStyles: {}, colWidths: {} };
     if (!sec.sheetStyle || typeof sec.sheetStyle !== "object") {
-      sec.sheetStyle = { fontFamily: "", fontSize: 13, colStyles: {}, cellStyles: {} };
+      sec.sheetStyle = { fontFamily: "", fontSize: 13, colStyles: {}, cellStyles: {}, colWidths: {} };
     }
     if (!sec.sheetStyle.colStyles || typeof sec.sheetStyle.colStyles !== "object") sec.sheetStyle.colStyles = {};
     if (!sec.sheetStyle.cellStyles || typeof sec.sheetStyle.cellStyles !== "object") sec.sheetStyle.cellStyles = {};
+    if (!sec.sheetStyle.colWidths || typeof sec.sheetStyle.colWidths !== "object") sec.sheetStyle.colWidths = {};
     return sec.sheetStyle;
+  }
+
+  function getDefaultColWidth(vc) {
+    if (!vc) return 130;
+    if (vc.isExtra) return 135;
+    switch (vc.colKey) {
+      case "date":
+      case "wakalahDate": return 118;
+      case "name": return 170;
+      case "docNo":
+      case "borderNo":
+      case "unn":
+      case "gosi":
+      case "qiwa":
+      case "invoiceNo":
+      case "customerPhone": return 130;
+      case "type":
+      case "notes":
+      case "nationality":
+      case "embassy":
+      case "broker": return 148;
+      case "status": return 118;
+      case "cost":
+      case "paid":
+      case "due": return 116;
+      case "initialPayment":
+      case "afterWakalahPayment": return 155;
+      case "wakalahDone":
+      case "issuingAuthority": return 96;
+      default: return 130;
+    }
+  }
+
+  function getColWidth(sec, vc) {
+    const st = getSheetStyle(sec);
+    const saved = Number(st.colWidths[vc.colKey]);
+    if (saved && saved >= 44 && saved <= 700) return saved;
+    return getDefaultColWidth(vc);
+  }
+
+  function buildColGroupHTML(sec, visibleAllCols, ro) {
+    const dataCols = visibleAllCols
+      .map((vc) => `<col data-col-key="${escapeHtml(vc.colKey)}" style="width:${getColWidth(sec, vc)}px;" />`)
+      .join("");
+    return `
+      <colgroup>
+        <col style="width:42px;" />
+        ${dataCols}
+        <col style="width:${ro ? 86 : 144}px;" />
+        ${ro ? "" : `<col style="width:44px;" />`}
+      </colgroup>
+    `;
   }
 
   function getVisibleSheetCols(sec) {
@@ -1212,6 +1267,7 @@
           <button type="button" class="excel-rib-btn" id="ribbonDelColsBtn" disabled title="Click or drag column letters (A, B, C...) to select multiple columns, then click to delete">🗑 Delete Cols</button>
           <button type="button" class="excel-rib-btn" id="ribbonDelRowsBtn" disabled title="Click or Shift-click row numbers (1, 2, 3...) to select multiple rows, then click to delete">🗑 Delete Rows</button>
           <button type="button" class="excel-rib-btn" id="ribbonClearCellsBtn" disabled title="Clear values in selected columns/rows/cell">⌫ Clear</button>
+          <button type="button" class="excel-rib-btn" id="ribbonAutoFitBtn" title="Auto-fit selected column widths (or all columns)">↔ Auto-Fit</button>
           ${hiddenCount > 0 ? `<button type="button" class="excel-rib-btn excel-green" id="ribbonRestoreColsBtn" title="Restore ${hiddenCount} deleted built-in column(s)">↺ Restore Cols (${hiddenCount})</button>` : ""}
         </div>
       </div>
@@ -1260,7 +1316,7 @@
       state.sortField === field ? (state.sortDir === "asc" ? " ▲" : " ▼") : "";
 
     const letterCells = visibleAllCols.map((vc, i) =>
-      `<th class="excel-col-letter" data-col-idx="${i}" data-col-key="${escapeHtml(vc.colKey)}" title="Click or drag across letters to select multiple columns">${colIndexToLetter(i)}</th>`
+      `<th class="excel-col-letter has-resizer" data-col-idx="${i}" data-col-key="${escapeHtml(vc.colKey)}" title="Click or drag letters to select • Drag right edge to resize • Double-click edge to Auto-Fit">${colIndexToLetter(i)}${ro ? "" : `<span class="col-resize-handle" data-resize-col="${escapeHtml(vc.colKey)}" data-resize-idx="${i}"></span>`}</th>`
     );
     letterCells.push(`<th>${colIndexToLetter(totalDataCols)}</th>`);
 
@@ -1337,10 +1393,11 @@
             <span>${escapeHtml(sheetBannerTitle)}</span>
             ${ro ? "" : `<button type="button" id="editIvBannerBtn" class="iv-banner-edit-btn" title="Rename sheet title banner">✎ Edit Title</button>`}
           </div>
-          <table class="excel-table iv-excel-table" id="activeExcelTable"${buildTableFontStyleAttr(sec)}>
+          <table class="excel-table iv-excel-table excel-resizable" id="activeExcelTable"${buildTableFontStyleAttr(sec)}>
+            ${buildColGroupHTML(sec, visibleAllCols, ro)}
             <thead>
               <tr class="excel-col-letters">
-                <th class="excel-corner" id="excelCornerClear" title="Click to clear selection">#</th>
+                <th class="excel-corner" id="excelCornerSelectAll" title="Click to select entire sheet (click again to clear)"><div class="excel-corner-triangle"></div></th>
                 ${letterCells.join("")}
                 ${ro ? "" : `<th class="excel-add-col-th" id="headerQuickAddCol" title="Add a new column">+</th>`}
               </tr>
@@ -1359,12 +1416,13 @@
                   const lbl = getIvColLabel(sec, col);
                   const sortKey = col.storage === "core" ? col.key : ("extra:" + col.key);
                   return `
-                    <th class="${col.hdCls} sortable" data-col-idx="${idx}" data-col-key="${escapeHtml(col.key)}" data-sort="${escapeHtml(sortKey)}">
+                    <th class="${col.hdCls} sortable has-resizer" data-col-idx="${idx}" data-col-key="${escapeHtml(col.key)}" data-sort="${escapeHtml(sortKey)}">
                       ${col.sub ? `<span class="iv-th-ar">${escapeHtml(col.sub)}</span>` : ""}
                       <span class="col-th-inner" style="justify-content:center;">
                         <span class="iv-th-en">${escapeHtml(lbl)}${sortArrow(sortKey)}</span>
                         ${ro ? "" : `<span class="col-th-tools"><button type="button" class="col-mini-btn" data-rename-iv-col="${escapeHtml(col.key)}" data-cur-label="${escapeHtml(lbl)}" title="Rename column">✎</button></span>`}
                       </span>
+                      ${ro ? "" : `<span class="col-resize-handle" data-resize-col="${escapeHtml(col.key)}" data-resize-idx="${idx}"></span>`}
                     </th>
                   `;
                 }).join("")}
@@ -1372,7 +1430,7 @@
                   const idx = visibleBaseCols.length + eIdx;
                   const sortKey = "extra:" + col.id;
                   return `
-                    <th class="iv-hd-extra extra-col-th sortable${col.type === "number" ? " num" : ""}" data-col-idx="${idx}" data-col-key="extra:${escapeHtml(col.id)}" data-sort="${escapeHtml(sortKey)}">
+                    <th class="iv-hd-extra extra-col-th sortable has-resizer${col.type === "number" ? " num" : ""}" data-col-idx="${idx}" data-col-key="extra:${escapeHtml(col.id)}" data-sort="${escapeHtml(sortKey)}">
                       <span class="col-th-inner" style="justify-content:center;">
                         <span class="iv-th-en">${escapeHtml(col.label)}${sortArrow(sortKey)}</span>
                         ${
@@ -1384,6 +1442,7 @@
                                </span>`
                         }
                       </span>
+                      ${ro ? "" : `<span class="col-resize-handle" data-resize-col="extra:${escapeHtml(col.id)}" data-resize-idx="${idx}"></span>`}
                     </th>
                   `;
                 }).join("")}
@@ -1573,7 +1632,7 @@
       state.sortField === field ? (state.sortDir === "asc" ? " ▲" : " ▼") : "";
 
     const letterCells = visibleAllCols.map((vc, i) =>
-      `<th class="excel-col-letter" data-col-idx="${i}" data-col-key="${escapeHtml(vc.colKey)}" title="Click or drag across letters to select multiple columns">${colIndexToLetter(i)}</th>`
+      `<th class="excel-col-letter has-resizer" data-col-idx="${i}" data-col-key="${escapeHtml(vc.colKey)}" title="Click or drag letters to select • Drag right edge to resize • Double-click edge to Auto-Fit">${colIndexToLetter(i)}${ro ? "" : `<span class="col-resize-handle" data-resize-col="${escapeHtml(vc.colKey)}" data-resize-idx="${i}"></span>`}</th>`
     );
     letterCells.push(`<th>${colIndexToLetter(totalDataCols)}</th>`);
 
@@ -1640,10 +1699,11 @@
         ${renderExcelRibbonAndFormulaHTML(sec, ro)}
 
         <div class="table-scroll" id="excelTableScroll">
-          <table class="excel-table" id="activeExcelTable"${buildTableFontStyleAttr(sec)}>
+          <table class="excel-table excel-resizable" id="activeExcelTable"${buildTableFontStyleAttr(sec)}>
+            ${buildColGroupHTML(sec, visibleAllCols, ro)}
             <thead>
               <tr class="excel-col-letters">
-                <th class="excel-corner" id="excelCornerClear" title="Click to clear selection">#</th>
+                <th class="excel-corner" id="excelCornerSelectAll" title="Click to select entire sheet (click again to clear)"><div class="excel-corner-triangle"></div></th>
                 ${letterCells.join("")}
                 ${ro ? "" : `<th class="excel-add-col-th" id="headerQuickAddCol" title="Add a new column">+</th>`}
               </tr>
@@ -1655,7 +1715,7 @@
                   const sortCls = c.sortable ? " sortable" : "";
                   const sortAttr = c.sortable ? ` data-sort="${c.key}"` : "";
                   const renameHtml = c.labelProp ? builtinRenameBtn(c.labelProp, lbl) : "";
-                  return `<th class="${(alignCls + sortCls).trim()}" data-col-idx="${idx}" data-col-key="${c.key}"${sortAttr}><span class="col-th-inner"><span>${escapeHtml(lbl)}${c.sortable ? sortArrow(c.key) : ""}</span>${renameHtml}</span></th>`;
+                  return `<th class="${(alignCls + sortCls + " has-resizer").trim()}" data-col-idx="${idx}" data-col-key="${c.key}"${sortAttr}><span class="col-th-inner"><span>${escapeHtml(lbl)}${c.sortable ? sortArrow(c.key) : ""}</span>${renameHtml}</span>${ro ? "" : `<span class="col-resize-handle" data-resize-col="${c.key}" data-resize-idx="${idx}"></span>`}</th>`;
                 }).join("")}
                 ${extraCols
                   .map((col, eIdx) => {
@@ -1663,7 +1723,7 @@
                     const sortKey = "extra:" + col.id;
                     const isNum = col.type === "number";
                     return `
-                      <th class="extra-col-th sortable${isNum ? " num" : ""}" data-col-idx="${idx}" data-col-key="extra:${escapeHtml(col.id)}" data-sort="${escapeHtml(sortKey)}">
+                      <th class="extra-col-th sortable has-resizer${isNum ? " num" : ""}" data-col-idx="${idx}" data-col-key="extra:${escapeHtml(col.id)}" data-sort="${escapeHtml(sortKey)}">
                         <span class="col-th-inner">
                           <span>${escapeHtml(col.label)}${sortArrow(sortKey)}</span>
                           ${
@@ -1675,6 +1735,7 @@
                                  </span>`
                           }
                         </span>
+                        ${ro ? "" : `<span class="col-resize-handle" data-resize-col="extra:${escapeHtml(col.id)}" data-resize-idx="${idx}"></span>`}
                       </th>
                     `;
                   })
@@ -2269,6 +2330,12 @@
       if (excelSel.cols.has(vc.colKey)) selectedIdxSet.add(i);
     });
 
+    // Update corner triangle highlight
+    const cornerTh = document.getElementById("excelCornerSelectAll");
+    if (cornerTh) {
+      cornerTh.classList.toggle("all-selected", Boolean(excelSel.allSelected));
+    }
+
     // Update column letter highlights
     tbl.querySelectorAll("th.excel-col-letter").forEach((th) => {
       const idx = Number(th.dataset.colIdx);
@@ -2323,7 +2390,13 @@
     }
 
     if (nameBox && fxInput) {
-      if (colCount > 0) {
+      if (excelSel.allSelected) {
+        nameBox.textContent = "ALL";
+        if (document.activeElement !== fxInput) {
+          fxInput.value = "";
+          fxInput.placeholder = `Entire sheet selected (${colCount} columns, ${rowCount} rows) — drag any column border to resize all, click ↔ Auto-Fit, or apply formatting`;
+        }
+      } else if (colCount > 0) {
         const sortedIdx = Array.from(selectedIdxSet).sort((a, b) => a - b);
         const firstL = colIndexToLetter(sortedIdx[0]);
         const lastL = colIndexToLetter(sortedIdx[sortedIdx.length - 1]);
@@ -2492,10 +2565,11 @@
     // Column Letter Click / Drag / Shift+Click / Ctrl+Click Multi-Select
     tbl.querySelectorAll("th.excel-col-letter").forEach((th) => {
       th.addEventListener("mousedown", (e) => {
-        if (e.button !== 0) return;
+        if (e.button !== 0 || e.target.closest(".col-resize-handle")) return;
         e.preventDefault();
         const idx = Number(th.dataset.colIdx);
         const colKey = th.dataset.colKey;
+        excelSel.allSelected = false;
         excelSel.rows.clear();
         excelSel.activeCell = null;
 
@@ -2540,6 +2614,7 @@
         e.preventDefault();
         const rowId = td.dataset.selectRow;
         const rIdx = Number(td.dataset.rowIdx);
+        excelSel.allSelected = false;
         excelSel.cols.clear();
         excelSel.activeCell = null;
 
@@ -2581,6 +2656,7 @@
       td.addEventListener("mousedown", () => {
         const colIdx = Number(td.dataset.colIdx);
         const rowIdx = Number(td.dataset.rowIdx);
+        excelSel.allSelected = false;
         excelSel.cols.clear();
         excelSel.rows.clear();
         excelSel.activeCell = {
@@ -2594,14 +2670,147 @@
       });
     });
 
-    // Corner click clears selection
-    const cornerEl = document.getElementById("excelCornerClear");
+    // Top-Left Corner Triangle (◢) — Select Entire Sheet (or toggle off)
+    const cornerEl = document.getElementById("excelCornerSelectAll");
     if (cornerEl) {
       cornerEl.addEventListener("click", () => {
-        excelSel.cols.clear();
-        excelSel.rows.clear();
-        excelSel.activeCell = null;
+        if (excelSel.allSelected) {
+          excelSel.allSelected = false;
+          excelSel.cols.clear();
+          excelSel.rows.clear();
+          excelSel.activeCell = null;
+        } else {
+          excelSel.allSelected = true;
+          excelSel.activeCell = null;
+          excelSel.cols.clear();
+          visCols.forEach((vc) => excelSel.cols.add(vc.colKey));
+          excelSel.rows.clear();
+          rowEls.forEach((tr) => excelSel.rows.add(tr.dataset.rowId));
+        }
         refreshExcelSelectionUI(sec);
+      });
+    }
+
+    // Auto-Fit Column Widths Helper
+    function autoFitColumns(targetKeys) {
+      const keys = targetKeys && targetKeys.length ? targetKeys : visCols.map((v) => v.colKey);
+      const st = getSheetStyle(sec);
+      const canvas = document.createElement("canvas");
+      const ctx = canvas.getContext("2d");
+      const fontSz = Number(st.fontSize) || 13;
+      const fontFam = st.fontFamily || "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
+      if (ctx) ctx.font = `700 ${fontSz}px ${fontFam}`;
+
+      const measure = (text) => {
+        const s = String(text || "").trim();
+        if (!s) return 0;
+        return ctx ? ctx.measureText(s).width : s.length * 8;
+      };
+
+      keys.forEach((ck) => {
+        const vc = visCols.find((v) => v.colKey === ck);
+        if (!vc) return;
+        let maxPx = measure(vc.label) + 38;
+        tbl.querySelectorAll(`tbody td[data-col-key="${CSS.escape(ck)}"]`).forEach((td) => {
+          const w = measure(td.innerText || td.textContent || "") + 28;
+          if (w > maxPx) maxPx = w;
+        });
+        const finalW = Math.max(66, Math.min(380, Math.round(maxPx)));
+        st.colWidths[ck] = finalW;
+        const colEl = tbl.querySelector(`colgroup col[data-col-key="${CSS.escape(ck)}"]`);
+        if (colEl) colEl.style.width = finalW + "px";
+      });
+
+      saveJSON(STORAGE_KEY_SECTIONS, state.sections);
+      syncWorkspaceToCloud();
+      showToast(keys.length > 1 ? `Auto-fitted ${keys.length} columns` : "Column auto-fitted");
+    }
+
+    // Column Right-Edge Drag-to-Resize (Single, Multi-Selected, or Whole Sheet!)
+    tbl.querySelectorAll(".col-resize-handle").forEach((handle) => {
+      handle.addEventListener("click", (e) => e.stopPropagation());
+
+      handle.addEventListener("dblclick", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const ck = handle.dataset.resizeCol;
+        const targets = excelSel.allSelected
+          ? visCols.map((v) => v.colKey)
+          : (excelSel.cols.size > 1 && excelSel.cols.has(ck) ? Array.from(excelSel.cols) : [ck]);
+        autoFitColumns(targets);
+      });
+
+      handle.addEventListener("mousedown", (e) => {
+        if (e.button !== 0) return;
+        e.preventDefault();
+        e.stopPropagation();
+
+        const ck = handle.dataset.resizeCol;
+        const colEl = tbl.querySelector(`colgroup col[data-col-key="${CSS.escape(ck)}"]`);
+        const thEl = handle.parentElement;
+        const startWidth = colEl
+          ? (parseInt(colEl.style.width, 10) || thEl.getBoundingClientRect().width)
+          : thEl.getBoundingClientRect().width;
+        const startX = e.clientX;
+        const targetKeys = excelSel.allSelected
+          ? visCols.map((v) => v.colKey)
+          : (excelSel.cols.size > 1 && excelSel.cols.has(ck) ? Array.from(excelSel.cols) : [ck]);
+        const targetColEls = targetKeys
+          .map((k) => ({ key: k, el: tbl.querySelector(`colgroup col[data-col-key="${CSS.escape(k)}"]`) }))
+          .filter((x) => x.el);
+
+        handle.classList.add("resizing");
+        document.body.classList.add("excel-is-resizing");
+
+        const badge = document.createElement("div");
+        badge.className = "excel-resize-badge";
+        badge.textContent = targetKeys.length > 1
+          ? `${targetKeys.length} cols: ${Math.round(startWidth)}px`
+          : `Width: ${Math.round(startWidth)}px`;
+        badge.style.left = Math.min(window.innerWidth - 150, e.clientX + 12) + "px";
+        badge.style.top = Math.max(12, e.clientY - 34) + "px";
+        document.body.appendChild(badge);
+
+        let latestWidth = Math.round(startWidth);
+
+        const onMove = (ev) => {
+          const dx = ev.clientX - startX;
+          latestWidth = Math.max(46, Math.min(650, Math.round(startWidth + dx)));
+          targetColEls.forEach((item) => {
+            item.el.style.width = latestWidth + "px";
+          });
+          badge.textContent = targetKeys.length > 1
+            ? `${targetKeys.length} cols: ${latestWidth}px`
+            : `Width: ${latestWidth}px`;
+          badge.style.left = Math.min(window.innerWidth - 150, ev.clientX + 12) + "px";
+          badge.style.top = Math.max(12, ev.clientY - 34) + "px";
+        };
+
+        const onUp = () => {
+          window.removeEventListener("mousemove", onMove);
+          window.removeEventListener("mouseup", onUp);
+          handle.classList.remove("resizing");
+          document.body.classList.remove("excel-is-resizing");
+          badge.remove();
+
+          const st = getSheetStyle(sec);
+          targetKeys.forEach((k) => { st.colWidths[k] = latestWidth; });
+          saveJSON(STORAGE_KEY_SECTIONS, state.sections);
+          syncWorkspaceToCloud();
+        };
+
+        window.addEventListener("mousemove", onMove);
+        window.addEventListener("mouseup", onUp);
+      });
+    });
+
+    const ribAutoFit = document.getElementById("ribbonAutoFitBtn");
+    if (ribAutoFit) {
+      ribAutoFit.addEventListener("click", () => {
+        const targets = excelSel.cols.size > 0
+          ? Array.from(excelSel.cols)
+          : visCols.map((v) => v.colKey);
+        autoFitColumns(targets);
       });
     }
 
@@ -2740,7 +2949,8 @@
         e.preventDefault();
         deleteSelectedExcelRows(sec);
       }
-    } else if (e.key === "Escape" && (excelSel.cols.size > 0 || excelSel.rows.size > 0 || excelSel.activeCell)) {
+    } else if (e.key === "Escape" && (excelSel.allSelected || excelSel.cols.size > 0 || excelSel.rows.size > 0 || excelSel.activeCell)) {
+      excelSel.allSelected = false;
       excelSel.cols.clear();
       excelSel.rows.clear();
       excelSel.activeCell = null;
@@ -3038,7 +3248,7 @@
 
     document.querySelectorAll("th.sortable").forEach((th) => {
       th.addEventListener("click", (e) => {
-        if (e.target.closest("button")) return;
+        if (e.target.closest("button") || e.target.closest(".col-resize-handle")) return;
         const field = th.dataset.sort;
         if (state.sortField === field) {
           state.sortDir = state.sortDir === "asc" ? "desc" : "asc";
@@ -4626,7 +4836,7 @@
   const installAppBtn = document.getElementById("installAppBtn");
 
   if ("serviceWorker" in navigator && window.location.protocol.startsWith("http")) {
-    navigator.serviceWorker.register("./sw.js?v=21").catch(() => {});
+    navigator.serviceWorker.register("./sw.js?v=22").catch(() => {});
   }
 
   window.addEventListener("beforeinstallprompt", (e) => {

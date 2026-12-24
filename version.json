@@ -1,6 +1,6 @@
 {
-  "version": "2.11.0",
+  "version": "2.12.0",
   "releasedAt": "2026-12-24",
-  "title": "Full Excel Ribbon, Formula Bar & Multi-Column Select/Delete on All Pages",
-  "notes": "Added Microsoft Excel-style formatting ribbon (Font, Size, Bold, Italic, Underline, Fill Color, Text Color, Alignment), fx Formula Bar, and multi-column/multi-row drag & Shift-click selection with 1-click bulk Delete across every accounting page."
+  "title": "Excel Corner Select-All Triangle & Column Drag Resizing",
+  "notes": "Added the top-left Microsoft Excel select-all triangle (◢) to select the entire sheet in 1 click, plus drag-to-resize column borders (single, multi-selected, or whole sheet) and double-click Auto-Fit saved to cloud."
 }
