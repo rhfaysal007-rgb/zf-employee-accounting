@@ -4,13 +4,13 @@
 
   // Self-heal if CDN/browser served a stale cached index.html alongside the updated app.js
   if (!document.getElementById("sectionForm") || !document.getElementById("sidebarNav") || !document.getElementById("shareModal") || !document.getElementById("notifBtn") || !document.getElementById("authOverlay") || !document.getElementById("importModal") || !document.getElementById("addColModal")) {
-    if (window.location.protocol.startsWith("http") && !window.location.search.includes("v=32")) {
-      window.location.replace(window.location.pathname + "?v=32" + window.location.hash);
+    if (window.location.protocol.startsWith("http") && !window.location.search.includes("v=33")) {
+      window.location.replace(window.location.pathname + "?v=33" + window.location.hash);
     }
     return;
   }
 
-  const CURRENT_APP_VERSION  = "3.7.0";
+  const CURRENT_APP_VERSION  = "3.7.1";
   const STORAGE_KEY_RECORDS  = "zf_employee_accounting_v1";
   const STORAGE_KEY_SECTIONS = "zf_employee_accounting_sections_v2";
   const STORAGE_KEY_CONFIG   = "zf_employee_accounting_config_v2";
@@ -543,10 +543,10 @@
         writer.close();
         const buf = await new Response(cs.readable).arrayBuffer();
         const token = bytesToBase64Url(new Uint8Array(buf));
-        return `${baseUrl}?v=32#vz=${token}`;
+        return `${baseUrl}?v=33#vz=${token}`;
       } catch (_) {}
     }
-    return `${baseUrl}?v=32#view=${bytesToBase64Url(jsonBytes)}`;
+    return `${baseUrl}?v=33#view=${bytesToBase64Url(jsonBytes)}`;
   }
 
   async function tryLoadSharedViewerHash() {
@@ -6359,14 +6359,14 @@
     let pending = null;
     try { pending = JSON.parse(pendingRaw); } catch (_) {}
 
-    // Clean OAuth params from URL bar while preserving v=32 and hash
+    // Clean OAuth params from URL bar while preserving v=33 and hash
     sp.delete("code");
     sp.delete("state");
     sp.delete("session_state");
     sp.delete("error");
     sp.delete("error_description");
     const cleanSearch = sp.toString();
-    history.replaceState(null, "", window.location.pathname + (cleanSearch ? "?" + cleanSearch : "?v=32") + window.location.hash);
+    history.replaceState(null, "", window.location.pathname + (cleanSearch ? "?" + cleanSearch : "?v=33") + window.location.hash);
 
     if (errDesc || !code || !pending) {
       showToast("Microsoft sign-in cancelled: " + (errDesc || "unknown error"));
@@ -6700,14 +6700,15 @@
       ? `
         <div class="linked-embed-frame-wrap" id="linkedEmbedFrameWrap">
           <div class="linked-embed-frame-head">
-            <span>📊 Live Online Excel View — ${escapeHtml(link.name || sec.label)}</span>
-            <div style="display:flex;gap:6px;align-items:center;">
+            <span>📊 Live OneDrive Excel — ${escapeHtml(link.name || sec.label)}</span>
+            <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+              ${ro ? "" : `<button type="button" class="btn btn-excel-replace btn-sm js-switch-full-excel" title="Hide the old table underneath and show ONLY this OneDrive Excel sheet full size">★ Only This Excel</button>`}
+              ${ro ? "" : `<button type="button" class="btn btn-sheet-delete btn-sm js-delete-old-keep-excel" title="Delete old built-in rows below and keep ONLY this OneDrive Excel sheet">🗑 Delete Old Sheet</button>`}
               <a href="${escapeHtml(link.url)}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">↗ Full Tab</a>
-              ${ro ? "" : `<button type="button" id="linkedSwitchFullReplaceBtn" class="btn btn-sheet-quick btn-sm">⇄ Full Sheet Mode</button>`}
-              ${ro ? "" : `<button type="button" id="linkedCloseEmbedBtn" class="btn btn-secondary btn-sm">✕ Hide Embed</button>`}
+              ${ro ? "" : `<button type="button" id="linkedCloseEmbedBtn" class="btn btn-secondary btn-sm">✕ Hide Preview</button>`}
             </div>
           </div>
-          <iframe src="${escapeHtml(embedSrc)}" class="linked-embed-iframe" frameborder="0" allowfullscreen title="Live Excel View"></iframe>
+          <iframe src="${escapeHtml(embedSrc)}" class="linked-embed-iframe" frameborder="0" allowfullscreen allow="clipboard-read; clipboard-write" title="Live Excel View"></iframe>
         </div>
       `
       : "";
@@ -6725,7 +6726,8 @@
           <a href="${escapeHtml(link.url)}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">↗ Open Excel</a>
           ${embedSrc ? `<button type="button" id="linkedToggleEmbedBtn" class="btn btn-secondary btn-sm">${link.embedOpen ? "▾ Hide Embed" : "📺 Live View"}</button>` : ""}
           ${ro ? "" : `
-            <button type="button" id="linkedSwitchFullReplaceBtn" class="btn btn-excel-replace btn-sm" title="Hide built-in table and show this Excel sheet full size">⇄ Replace Table</button>
+            <button type="button" class="btn btn-excel-replace btn-sm js-switch-full-excel" title="Hide old table underneath and show ONLY this Excel sheet full size">★ Only Excel</button>
+            <button type="button" class="btn btn-sheet-delete btn-sm js-delete-old-keep-excel" title="Delete old built-in table rows and keep ONLY this linked Excel sheet">🗑 Delete Old Sheet</button>
             ${isAutoReady
               ? `<button type="button" id="linkedSyncNowBtn" class="btn btn-sheet-quick btn-sm" title="Fetch & mirror latest rows + columns automatically">↻ Sync Now</button>`
               : `<button type="button" id="linkedSyncNowBtn" class="btn btn-sheet-quick btn-sm" title="Connect Microsoft API / Auto-Sync">${link.msClientId ? "🔐 Connect Microsoft" : "↻ Auto-Sync Setup"}</button>`}
@@ -7228,12 +7230,40 @@
         setModeAndRender("excel-embed", `Restored linked Excel sheet`);
       });
     }
-    const switchFullReplaceBtn = document.getElementById("linkedSwitchFullReplaceBtn");
-    if (switchFullReplaceBtn) {
-      switchFullReplaceBtn.addEventListener("click", () => {
-        setModeAndRender("excel-embed", `Switched to full Live Excel Sheet view`);
+    document.querySelectorAll(".js-switch-full-excel").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        setModeAndRender("excel-embed", `Showing ONLY live OneDrive Excel sheet in ${sec.label}`);
       });
-    }
+    });
+    document.querySelectorAll(".js-delete-old-keep-excel").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        if (isViewerMode()) return;
+        const oldRecs = state.records.filter((r) => r.section === sec.key);
+        const removedIds = oldRecs.map((r) => r.id);
+        const msg = oldRecs.length
+          ? `Delete the old built-in table (${oldRecs.length} row${oldRecs.length === 1 ? "" : "s"}) in "${sec.label}" and keep ONLY the linked OneDrive Excel sheet?`
+          : `Remove the old built-in table in "${sec.label}" and keep ONLY the linked OneDrive Excel sheet?`;
+        if (!confirm(msg)) return;
+        if (oldRecs.length) {
+          state.records = state.records.filter((r) => r.section !== sec.key);
+          saveJSON(STORAGE_KEY_RECORDS, state.records);
+          if (removedIds.length) deleteRecordsFromCloud(removedIds);
+        }
+        sec.extraColumns = [];
+        sec.hiddenCols = [];
+        sec.sheetLayout = "";
+        sec.ivLabels = {};
+        sec.bannerTitle = "";
+        sec.sheetDisplayMode = "excel-embed";
+        if (sec.linkedExcel) sec.linkedExcel.embedOpen = false;
+        commitActiveSubSheet(sec);
+        resetExcelSelectionForSection("");
+        saveJSON(STORAGE_KEY_SECTIONS, state.sections);
+        syncWorkspaceToCloud();
+        render();
+        showToast(`🗑 Old table deleted — ONLY live OneDrive Excel sheet remains in ${sec.label}!`);
+      });
+    });
     const reloadEmbedBtn = document.getElementById("sheetReloadEmbedBtn");
     if (reloadEmbedBtn) {
       reloadEmbedBtn.addEventListener("click", () => {
@@ -9209,7 +9239,7 @@
   const installAppBtn = document.getElementById("installAppBtn");
 
   if ("serviceWorker" in navigator && window.location.protocol.startsWith("http")) {
-    navigator.serviceWorker.register("./sw.js?v=32").catch(() => {});
+    navigator.serviceWorker.register("./sw.js?v=33").catch(() => {});
   }
 
   window.addEventListener("beforeinstallprompt", (e) => {

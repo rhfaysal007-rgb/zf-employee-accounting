@@ -4681,8 +4681,8 @@ html[data-app-theme="ios-dark"] .linked-excel-meta { color: #94a3b8; }
 
 .sheet-replace-iframe {
   width: 100%;
-  height: calc(100vh - 210px);
-  min-height: 580px;
+  height: calc(100vh - 170px);
+  min-height: 660px;
   border: none;
   display: block;
   background: #ffffff;

@@ -1,6 +1,6 @@
 {
-  "version": "3.7.0",
+  "version": "3.7.1",
   "releasedAt": "2026-12-27",
-  "title": "Delete Sheet Button + Add New Sheet After Delete",
-  "notes": "Added a Delete Sheet button right next to Hide Sheet in Built-in, Live Excel, and Hidden modes. After deleting a sheet, a clean Add New Sheet card appears so you can immediately add a blank sheet, 21-column Visa sheet, OneDrive/Google Excel link, or upload an .xlsx/CSV/PDF file."
+  "title": "Fix Full-Screen Only-Excel Button & Add Delete Old Sheet Button",
+  "notes": "Fixed duplicate button ID bug that prevented Full Sheet Mode inside the live OneDrive preview header from working. Added a 1-click Delete Old Sheet button right next to Only This Excel so you can remove the old built-in table underneath and keep ONLY the linked OneDrive Excel sheet."
 }
