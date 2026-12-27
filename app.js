@@ -4,13 +4,13 @@
 
   // Self-heal if CDN/browser served a stale cached index.html alongside the updated app.js
   if (!document.getElementById("sectionForm") || !document.getElementById("sidebarNav") || !document.getElementById("shareModal") || !document.getElementById("notifBtn") || !document.getElementById("authOverlay") || !document.getElementById("importModal") || !document.getElementById("addColModal")) {
-    if (window.location.protocol.startsWith("http") && !window.location.search.includes("v=29")) {
-      window.location.replace(window.location.pathname + "?v=29" + window.location.hash);
+    if (window.location.protocol.startsWith("http") && !window.location.search.includes("v=30")) {
+      window.location.replace(window.location.pathname + "?v=30" + window.location.hash);
     }
     return;
   }
 
-  const CURRENT_APP_VERSION  = "3.6.0";
+  const CURRENT_APP_VERSION  = "3.6.1";
   const STORAGE_KEY_RECORDS  = "zf_employee_accounting_v1";
   const STORAGE_KEY_SECTIONS = "zf_employee_accounting_sections_v2";
   const STORAGE_KEY_CONFIG   = "zf_employee_accounting_config_v2";
@@ -228,7 +228,7 @@
 
   const DEFAULT_JUBAIL_ONEDRIVE_LINK = {
     name: "مكتب الجبيل 101 Al Jubail Office 101.xlsx",
-    url: "https://1drv.ms/x/c/a550e9b13889deb9/IQCCGtb4dnBkTbII9uH7YO2lARDloU43hKvFZvbPQtZF6Ok?e=Ay40b3&nav=MTVfe0VEREFGRjRFLTNERTctNEQ0OS04OEY2LTc4MTlBNUE1QzlCOX0",
+    url: "https://1drv.ms/x/c/a550e9b13889deb9/IQCCGtb4dnBkTbII9uH7YO2lARDloU43hKvFZvbPQtZF6Ok?e=pGDiDG&nav=MTVfe0VEREFGRjRFLTNERTctNEQ0OS04OEY2LTc4MTlBNUE1QzlCOX0",
     embedUrl: "",
     embedOpen: false,
     msClientId: "",
@@ -256,6 +256,7 @@
       types: ["Driver - BD", "Technician - IN", "Cleaner - PK", "Helper - BD", "Electrician - NP", "Sales - EG", "Other"],
       statuses: ["Issued", "Processing", "Pending", "Rejected"],
       extraColumns: [],
+      sheetDisplayMode: "excel-embed",
       linkedExcel: { ...DEFAULT_JUBAIL_ONEDRIVE_LINK },
     };
   }
@@ -542,10 +543,10 @@
         writer.close();
         const buf = await new Response(cs.readable).arrayBuffer();
         const token = bytesToBase64Url(new Uint8Array(buf));
-        return `${baseUrl}?v=29#vz=${token}`;
+        return `${baseUrl}?v=30#vz=${token}`;
       } catch (_) {}
     }
-    return `${baseUrl}?v=29#view=${bytesToBase64Url(jsonBytes)}`;
+    return `${baseUrl}?v=30#view=${bytesToBase64Url(jsonBytes)}`;
   }
 
   async function tryLoadSharedViewerHash() {
@@ -955,6 +956,30 @@
         commitActiveSubSheet(nvSec);
         changed = true;
       }
+    }
+    if (firstSec && !firstSec.migratedNewVisaOneDriveV361) {
+      let nvSec = state.sections.find((s) => s.key === "new-visa");
+      if (!nvSec) {
+        const ivIdx = state.sections.findIndex((s) => s.key === "issue-visa");
+        nvSec = getDefaultNewVisaSection();
+        ensureSectionHasSubSheets(nvSec);
+        if (ivIdx >= 0) state.sections.splice(ivIdx + 1, 0, nvSec);
+        else state.sections.push(nvSec);
+      } else {
+        const prev = nvSec.linkedExcel || {};
+        nvSec.linkedExcel = {
+          ...DEFAULT_JUBAIL_ONEDRIVE_LINK,
+          ...prev,
+          name: DEFAULT_JUBAIL_ONEDRIVE_LINK.name,
+          url: DEFAULT_JUBAIL_ONEDRIVE_LINK.url,
+          autoSync: true,
+          disabled: false,
+        };
+        nvSec.sheetDisplayMode = "excel-embed";
+        commitActiveSubSheet(nvSec);
+      }
+      firstSec.migratedNewVisaOneDriveV361 = true;
+      changed = true;
     }
     if (changed) {
       saveJSON(STORAGE_KEY_SECTIONS, state.sections);
@@ -6339,14 +6364,14 @@
     let pending = null;
     try { pending = JSON.parse(pendingRaw); } catch (_) {}
 
-    // Clean OAuth params from URL bar while preserving v=29 and hash
+    // Clean OAuth params from URL bar while preserving v=30 and hash
     sp.delete("code");
     sp.delete("state");
     sp.delete("session_state");
     sp.delete("error");
     sp.delete("error_description");
     const cleanSearch = sp.toString();
-    history.replaceState(null, "", window.location.pathname + (cleanSearch ? "?" + cleanSearch : "?v=29") + window.location.hash);
+    history.replaceState(null, "", window.location.pathname + (cleanSearch ? "?" + cleanSearch : "?v=30") + window.location.hash);
 
     if (errDesc || !code || !pending) {
       showToast("Microsoft sign-in cancelled: " + (errDesc || "unknown error"));
@@ -7870,6 +7895,7 @@
       ...(prevSec && prevSec.activeSubSheetId ? { activeSubSheetId: prevSec.activeSubSheetId } : {}),
       ...(prevSec && prevSec.appTheme ? { appTheme: prevSec.appTheme } : {}),
       ...(prevSec && prevSec.migratedNewVisa ? { migratedNewVisa: prevSec.migratedNewVisa } : {}),
+      ...(prevSec && prevSec.migratedNewVisaOneDriveV361 ? { migratedNewVisaOneDriveV361: prevSec.migratedNewVisaOneDriveV361 } : {}),
     };
 
     if (existingKey) {
@@ -9074,7 +9100,7 @@
   const installAppBtn = document.getElementById("installAppBtn");
 
   if ("serviceWorker" in navigator && window.location.protocol.startsWith("http")) {
-    navigator.serviceWorker.register("./sw.js?v=29").catch(() => {});
+    navigator.serviceWorker.register("./sw.js?v=30").catch(() => {});
   }
 
   window.addEventListener("beforeinstallprompt", (e) => {
