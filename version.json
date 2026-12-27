@@ -1,6 +1,6 @@
 {
-  "version": "3.7.1",
+  "version": "3.7.2",
   "releasedAt": "2026-12-27",
-  "title": "Fix Full-Screen Only-Excel Button & Add Delete Old Sheet Button",
-  "notes": "Fixed duplicate button ID bug that prevented Full Sheet Mode inside the live OneDrive preview header from working. Added a 1-click Delete Old Sheet button right next to Only This Excel so you can remove the old built-in table underneath and keep ONLY the linked OneDrive Excel sheet."
+  "title": "Delete Sheet Button Inside Excel Ribbon & Footer",
+  "notes": "Added a visible red Delete Sheet / Delete Old Table button directly inside the green Excel ribbon top bar and inside the bottom Expand Table bar so you can delete the built-in sheet with 1 click from anywhere."
 }

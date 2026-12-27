@@ -4,13 +4,13 @@
 
   // Self-heal if CDN/browser served a stale cached index.html alongside the updated app.js
   if (!document.getElementById("sectionForm") || !document.getElementById("sidebarNav") || !document.getElementById("shareModal") || !document.getElementById("notifBtn") || !document.getElementById("authOverlay") || !document.getElementById("importModal") || !document.getElementById("addColModal")) {
-    if (window.location.protocol.startsWith("http") && !window.location.search.includes("v=33")) {
-      window.location.replace(window.location.pathname + "?v=33" + window.location.hash);
+    if (window.location.protocol.startsWith("http") && !window.location.search.includes("v=34")) {
+      window.location.replace(window.location.pathname + "?v=34" + window.location.hash);
     }
     return;
   }
 
-  const CURRENT_APP_VERSION  = "3.7.1";
+  const CURRENT_APP_VERSION  = "3.7.2";
   const STORAGE_KEY_RECORDS  = "zf_employee_accounting_v1";
   const STORAGE_KEY_SECTIONS = "zf_employee_accounting_sections_v2";
   const STORAGE_KEY_CONFIG   = "zf_employee_accounting_config_v2";
@@ -543,10 +543,10 @@
         writer.close();
         const buf = await new Response(cs.readable).arrayBuffer();
         const token = bytesToBase64Url(new Uint8Array(buf));
-        return `${baseUrl}?v=33#vz=${token}`;
+        return `${baseUrl}?v=34#vz=${token}`;
       } catch (_) {}
     }
-    return `${baseUrl}?v=33#view=${bytesToBase64Url(jsonBytes)}`;
+    return `${baseUrl}?v=34#view=${bytesToBase64Url(jsonBytes)}`;
   }
 
   async function tryLoadSharedViewerHash() {
@@ -2410,6 +2410,7 @@
             <button type="button" class="excel-freeze-chip${freezeOn ? " on" : ""}" id="ribbonFreezeStatusChip" title="Click to open View → Freeze Panes">${freezeText}</button>
             <span class="excel-zoom-chip" title="Current worksheet zoom">${st.zoom}%</span>
             <button type="button" class="excel-tab-mini-btn${state.fullScreenSheet ? " active" : ""}" id="ribbonTabFullScreenBtn" title="${state.fullScreenSheet ? "Exit Full Screen (Esc)" : "Full Screen Excel View"}">${state.fullScreenSheet ? "✕ Exit" : "⛶ Full"}</button>
+            ${ro ? "" : `<button type="button" class="excel-tab-delete-btn js-delete-this-sheet" title="${sec.linkedExcel && !sec.linkedExcel.disabled && sec.linkedExcel.url ? "Delete this built-in table and keep ONLY the linked OneDrive Excel sheet" : "Delete this sheet"}">🗑 ${sec.linkedExcel && !sec.linkedExcel.disabled && sec.linkedExcel.url ? "Delete Old Table" : "Delete Sheet"}</button>`}
             <button type="button" class="excel-tab-mini-btn" id="ribbonCollapseBtn" title="${state.ribbonCollapsed ? "Expand Ribbon" : "Collapse Ribbon"}">${state.ribbonCollapsed ? "▼" : "▲"}</button>
           </div>
         </div>
@@ -2760,6 +2761,7 @@
               </div>
               <div class="sheet-expand-group">
                 <button type="button" class="btn btn-sheet-quick btn-sm" data-open-add-col="1">+ Add / Manage Columns</button>
+                <button type="button" class="btn btn-sheet-delete btn-sm js-delete-this-sheet" title="${sec.linkedExcel && !sec.linkedExcel.disabled && sec.linkedExcel.url ? "Delete this built-in table and keep ONLY the linked OneDrive Excel sheet" : "Delete this sheet"}">🗑 ${sec.linkedExcel && !sec.linkedExcel.disabled && sec.linkedExcel.url ? "Delete Old Sheet (Keep Only Excel)" : "Delete Sheet"}</button>
               </div>
             </div>
           `
@@ -3079,6 +3081,7 @@
               </div>
               <div class="sheet-expand-group">
                 <button type="button" class="btn btn-sheet-quick btn-sm" data-open-add-col="1">+ Add / Manage Columns</button>
+                <button type="button" class="btn btn-sheet-delete btn-sm js-delete-this-sheet" title="${sec.linkedExcel && !sec.linkedExcel.disabled && sec.linkedExcel.url ? "Delete this built-in table and keep ONLY the linked OneDrive Excel sheet" : "Delete this sheet"}">🗑 ${sec.linkedExcel && !sec.linkedExcel.disabled && sec.linkedExcel.url ? "Delete Old Sheet (Keep Only Excel)" : "Delete Sheet"}</button>
               </div>
             </div>
           `
@@ -6359,14 +6362,14 @@
     let pending = null;
     try { pending = JSON.parse(pendingRaw); } catch (_) {}
 
-    // Clean OAuth params from URL bar while preserving v=33 and hash
+    // Clean OAuth params from URL bar while preserving v=34 and hash
     sp.delete("code");
     sp.delete("state");
     sp.delete("session_state");
     sp.delete("error");
     sp.delete("error_description");
     const cleanSearch = sp.toString();
-    history.replaceState(null, "", window.location.pathname + (cleanSearch ? "?" + cleanSearch : "?v=33") + window.location.hash);
+    history.replaceState(null, "", window.location.pathname + (cleanSearch ? "?" + cleanSearch : "?v=34") + window.location.hash);
 
     if (errDesc || !code || !pending) {
       showToast("Microsoft sign-in cancelled: " + (errDesc || "unknown error"));
@@ -7167,6 +7170,40 @@
     if (deleteBuiltInBtn) {
       deleteBuiltInBtn.addEventListener("click", () => deleteActiveSubSheet(sec));
     }
+    const handleDeleteOldKeepExcel = () => {
+      if (isViewerMode()) return;
+      const oldRecs = state.records.filter((r) => r.section === sec.key);
+      const removedIds = oldRecs.map((r) => r.id);
+      const msg = oldRecs.length
+        ? `Delete the old built-in table (${oldRecs.length} row${oldRecs.length === 1 ? "" : "s"}) in "${sec.label}" and keep ONLY the linked OneDrive Excel sheet?`
+        : `Delete the old built-in table in "${sec.label}" and keep ONLY the linked OneDrive Excel sheet?`;
+      if (!confirm(msg)) return;
+      if (oldRecs.length) {
+        state.records = state.records.filter((r) => r.section !== sec.key);
+        saveJSON(STORAGE_KEY_RECORDS, state.records);
+        if (removedIds.length) deleteRecordsFromCloud(removedIds);
+      }
+      sec.extraColumns = [];
+      sec.hiddenCols = [];
+      sec.sheetLayout = "";
+      sec.ivLabels = {};
+      sec.bannerTitle = "";
+      sec.sheetDisplayMode = "excel-embed";
+      if (sec.linkedExcel) sec.linkedExcel.embedOpen = false;
+      commitActiveSubSheet(sec);
+      resetExcelSelectionForSection("");
+      saveJSON(STORAGE_KEY_SECTIONS, state.sections);
+      syncWorkspaceToCloud();
+      render();
+      showToast(`🗑 Old table deleted — ONLY live OneDrive Excel sheet remains in ${sec.label}!`);
+    };
+    document.querySelectorAll(".js-delete-this-sheet").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const hasLinked = Boolean(sec.linkedExcel && !sec.linkedExcel.disabled && sec.linkedExcel.url);
+        if (hasLinked) handleDeleteOldKeepExcel();
+        else deleteActiveSubSheet(sec);
+      });
+    });
     const deleteExcelBtn = document.getElementById("sheetDeleteExcelBtn");
     if (deleteExcelBtn) {
       deleteExcelBtn.addEventListener("click", () => {
@@ -7236,33 +7273,7 @@
       });
     });
     document.querySelectorAll(".js-delete-old-keep-excel").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        if (isViewerMode()) return;
-        const oldRecs = state.records.filter((r) => r.section === sec.key);
-        const removedIds = oldRecs.map((r) => r.id);
-        const msg = oldRecs.length
-          ? `Delete the old built-in table (${oldRecs.length} row${oldRecs.length === 1 ? "" : "s"}) in "${sec.label}" and keep ONLY the linked OneDrive Excel sheet?`
-          : `Remove the old built-in table in "${sec.label}" and keep ONLY the linked OneDrive Excel sheet?`;
-        if (!confirm(msg)) return;
-        if (oldRecs.length) {
-          state.records = state.records.filter((r) => r.section !== sec.key);
-          saveJSON(STORAGE_KEY_RECORDS, state.records);
-          if (removedIds.length) deleteRecordsFromCloud(removedIds);
-        }
-        sec.extraColumns = [];
-        sec.hiddenCols = [];
-        sec.sheetLayout = "";
-        sec.ivLabels = {};
-        sec.bannerTitle = "";
-        sec.sheetDisplayMode = "excel-embed";
-        if (sec.linkedExcel) sec.linkedExcel.embedOpen = false;
-        commitActiveSubSheet(sec);
-        resetExcelSelectionForSection("");
-        saveJSON(STORAGE_KEY_SECTIONS, state.sections);
-        syncWorkspaceToCloud();
-        render();
-        showToast(`🗑 Old table deleted — ONLY live OneDrive Excel sheet remains in ${sec.label}!`);
-      });
+      btn.addEventListener("click", handleDeleteOldKeepExcel);
     });
     const reloadEmbedBtn = document.getElementById("sheetReloadEmbedBtn");
     if (reloadEmbedBtn) {
@@ -9239,7 +9250,7 @@
   const installAppBtn = document.getElementById("installAppBtn");
 
   if ("serviceWorker" in navigator && window.location.protocol.startsWith("http")) {
-    navigator.serviceWorker.register("./sw.js?v=33").catch(() => {});
+    navigator.serviceWorker.register("./sw.js?v=34").catch(() => {});
   }
 
   window.addEventListener("beforeinstallprompt", (e) => {
