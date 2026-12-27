@@ -1,6 +1,6 @@
 {
-  "version": "3.6.2",
+  "version": "3.7.0",
   "releasedAt": "2026-12-27",
-  "title": "Fix Blank White OneDrive Excel Embed Box",
-  "notes": "Fixed HTML entity double-escaping (&amp;) in pasted OneDrive Embed codes, blocked non-embeddable 1drv.ms/share links from rendering blank white iframes (now shows the 3-option setup guide instead), and added a clear inline fix banner when an embed box appears blank."
+  "title": "Delete Sheet Button + Add New Sheet After Delete",
+  "notes": "Added a Delete Sheet button right next to Hide Sheet in Built-in, Live Excel, and Hidden modes. After deleting a sheet, a clean Add New Sheet card appears so you can immediately add a blank sheet, 21-column Visa sheet, OneDrive/Google Excel link, or upload an .xlsx/CSV/PDF file."
 }

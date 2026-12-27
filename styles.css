@@ -4532,6 +4532,67 @@ html[data-app-theme="ios-dark"] .linked-excel-meta { color: #94a3b8; }
   border-color: #be123c;
 }
 
+.btn-sheet-delete {
+  background: #fef2f2;
+  color: #b91c1c;
+  border: 1px solid #fca5a5;
+  font-weight: 700;
+}
+.btn-sheet-delete:hover {
+  background: #dc2626;
+  color: #ffffff;
+  border-color: #991b1b;
+}
+
+.sheet-status-note {
+  font-size: 12px;
+  color: #64748b;
+  background: #f1f5f9;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  padding: 6px 12px;
+}
+
+.sheet-deleted-card {
+  padding: 40px 24px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  border: 1.5px dashed #fca5a5;
+  background: #fffafa;
+}
+
+.sheet-deleted-icon {
+  font-size: 34px;
+  line-height: 1;
+}
+
+.sheet-deleted-title {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 800;
+  color: #0f172a;
+}
+
+.sheet-deleted-sub {
+  margin: 0;
+  font-size: 13px;
+  color: #475569;
+  max-width: 500px;
+  line-height: 1.5;
+}
+
+.sheet-deleted-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+
 .sheet-replace-card {
   padding: 0;
   overflow: hidden;
@@ -4747,12 +4808,14 @@ html[data-app-theme="ios-dark"] .sheet-replace-bar.needs-setup {
 }
 html[data-app-theme="ios-dark"] .sheet-replace-title,
 html[data-app-theme="ios-dark"] .sheet-hidden-title,
+html[data-app-theme="ios-dark"] .sheet-deleted-title,
 html[data-app-theme="ios-dark"] .sheet-onedrive-guide h3,
 html[data-app-theme="ios-dark"] .sheet-guide-step-title {
   color: #f1f5f9;
 }
 html[data-app-theme="ios-dark"] .sheet-onedrive-guide,
-html[data-app-theme="ios-dark"] .sheet-hidden-card {
+html[data-app-theme="ios-dark"] .sheet-hidden-card,
+html[data-app-theme="ios-dark"] .sheet-deleted-card {
   background: #131b2b;
   border-color: #33425f;
 }
@@ -4762,8 +4825,14 @@ html[data-app-theme="ios-dark"] .sheet-guide-step {
 }
 html[data-app-theme="ios-dark"] .sheet-onedrive-guide p,
 html[data-app-theme="ios-dark"] .sheet-guide-step-desc,
-html[data-app-theme="ios-dark"] .sheet-hidden-sub {
+html[data-app-theme="ios-dark"] .sheet-hidden-sub,
+html[data-app-theme="ios-dark"] .sheet-deleted-sub,
+html[data-app-theme="ios-dark"] .sheet-status-note {
   color: #94a3b8;
+}
+html[data-app-theme="ios-dark"] .sheet-status-note {
+  background: #1b2436;
+  border-color: #33425f;
 }
 
 @media print {
