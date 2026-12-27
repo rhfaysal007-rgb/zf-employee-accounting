@@ -4,13 +4,13 @@
 
   // Self-heal if CDN/browser served a stale cached index.html alongside the updated app.js
   if (!document.getElementById("sectionForm") || !document.getElementById("sidebarNav") || !document.getElementById("shareModal") || !document.getElementById("notifBtn") || !document.getElementById("authOverlay") || !document.getElementById("importModal") || !document.getElementById("addColModal")) {
-    if (window.location.protocol.startsWith("http") && !window.location.search.includes("v=30")) {
-      window.location.replace(window.location.pathname + "?v=30" + window.location.hash);
+    if (window.location.protocol.startsWith("http") && !window.location.search.includes("v=31")) {
+      window.location.replace(window.location.pathname + "?v=31" + window.location.hash);
     }
     return;
   }
 
-  const CURRENT_APP_VERSION  = "3.6.1";
+  const CURRENT_APP_VERSION  = "3.6.2";
   const STORAGE_KEY_RECORDS  = "zf_employee_accounting_v1";
   const STORAGE_KEY_SECTIONS = "zf_employee_accounting_sections_v2";
   const STORAGE_KEY_CONFIG   = "zf_employee_accounting_config_v2";
@@ -543,10 +543,10 @@
         writer.close();
         const buf = await new Response(cs.readable).arrayBuffer();
         const token = bytesToBase64Url(new Uint8Array(buf));
-        return `${baseUrl}?v=30#vz=${token}`;
+        return `${baseUrl}?v=31#vz=${token}`;
       } catch (_) {}
     }
-    return `${baseUrl}?v=30#view=${bytesToBase64Url(jsonBytes)}`;
+    return `${baseUrl}?v=31#view=${bytesToBase64Url(jsonBytes)}`;
   }
 
   async function tryLoadSharedViewerHash() {
@@ -6267,11 +6267,22 @@
     } catch (_) {}
   }
 
+  function decodeHtmlEntities(str) {
+    return String(str || "")
+      .replace(/&amp;/gi, "&")
+      .replace(/&quot;/gi, '"')
+      .replace(/&#39;|&#x27;/gi, "'")
+      .replace(/&lt;/gi, "<")
+      .replace(/&gt;/gi, ">");
+  }
+
   function extractEmbedSrc(input) {
     const raw = String(input || "").trim();
     if (!raw) return "";
     const iframeMatch = raw.match(/src\s*=\s*["']([^"']+)["']/i);
-    return iframeMatch ? iframeMatch[1].trim() : raw;
+    const extracted = iframeMatch ? iframeMatch[1].trim() : raw;
+    // Decode HTML entities so Microsoft's &amp; doesn't get double-escaped into &amp;amp;
+    return decodeHtmlEntities(extracted).trim();
   }
 
   function detectLinkedSheetKind(rawUrl) {
@@ -6364,14 +6375,14 @@
     let pending = null;
     try { pending = JSON.parse(pendingRaw); } catch (_) {}
 
-    // Clean OAuth params from URL bar while preserving v=30 and hash
+    // Clean OAuth params from URL bar while preserving v=31 and hash
     sp.delete("code");
     sp.delete("state");
     sp.delete("session_state");
     sp.delete("error");
     sp.delete("error_description");
     const cleanSearch = sp.toString();
-    history.replaceState(null, "", window.location.pathname + (cleanSearch ? "?" + cleanSearch : "?v=30") + window.location.hash);
+    history.replaceState(null, "", window.location.pathname + (cleanSearch ? "?" + cleanSearch : "?v=31") + window.location.hash);
 
     if (errDesc || !code || !pending) {
       showToast("Microsoft sign-in cancelled: " + (errDesc || "unknown error"));
@@ -6475,30 +6486,30 @@
     return "builtin";
   }
 
-  function resolveEmbeddableExcelInfo(link) {
-    const rawEmbed = extractEmbedSrc((link && link.embedUrl) || "");
-    const rawUrl = String((link && link.url) || "").trim();
-    if (rawEmbed) {
-      return { src: rawEmbed, kind: detectLinkedSheetKind(rawEmbed), needsEmbedCode: false };
-    }
-    if (!rawUrl) {
-      return { src: "", kind: "none", needsEmbedCode: false };
-    }
-    const lower = rawUrl.toLowerCase();
-    // Already an embeddable OneDrive / Office / SharePoint URL
-    if (
-      lower.includes("onedrive.live.com/embed") ||
-      lower.includes("action=embedview") ||
-      lower.includes("officeapps.live.com") ||
-      lower.includes("embed=true")
-    ) {
-      return { src: rawUrl, kind: "onedrive", needsEmbedCode: false };
-    }
+  function isValidOneDriveEmbedUrl(url) {
+    const l = String(url || "").toLowerCase();
+    return (
+      l.includes("onedrive.live.com/embed") ||
+      l.includes("action=embedview") ||
+      l.includes("officeapps.live.com/op/embed") ||
+      (l.includes("officeapps.live.com") && l.includes("embed")) ||
+      l.includes("embed=true") ||
+      l.includes("em=2")
+    );
+  }
+
+  function classifyEmbedCandidate(candidateUrl) {
+    const u = String(candidateUrl || "").trim();
+    if (!u) return null;
+    const lower = u.toLowerCase();
     // Google Sheets auto-convert to live embedded view/editor
-    const gsMatch = rawUrl.match(/docs\.google\.com\/spreadsheets\/d\/([a-zA-Z0-9_-]+)/);
+    const gsMatch = u.match(/docs\.google\.com\/spreadsheets\/d\/([a-zA-Z0-9_-]+)/);
     if (gsMatch) {
+      if (lower.includes("/pubhtml") || lower.includes("/htmlembed") || lower.includes("/preview")) {
+        return { src: u, kind: "gsheets", needsEmbedCode: false };
+      }
       const id = gsMatch[1];
-      const gidMatch = rawUrl.match(/[#&?]gid=(\d+)/);
+      const gidMatch = u.match(/[#&?]gid=(\d+)/);
       const gidQuery = gidMatch ? `&gid=${gidMatch[1]}` : "";
       return {
         src: `https://docs.google.com/spreadsheets/d/${id}/edit?rm=minimal${gidQuery}`,
@@ -6506,11 +6517,36 @@
         needsEmbedCode: false,
       };
     }
-    // Raw OneDrive short links (1drv.ms) block direct iframe via X-Frame-Options
-    if (lower.includes("1drv.ms") || lower.includes("onedrive.live.com") || lower.includes("sharepoint.com")) {
+    // OneDrive / SharePoint links ONLY work in iframe if they are real Embed URLs
+    if (
+      lower.includes("1drv.ms") ||
+      lower.includes("onedrive.live.com") ||
+      lower.includes("sharepoint.com") ||
+      lower.includes("officeapps.live.com")
+    ) {
+      if (isValidOneDriveEmbedUrl(u)) {
+        return { src: u, kind: "onedrive", needsEmbedCode: false };
+      }
       return { src: "", kind: "onedrive", needsEmbedCode: true };
     }
-    return { src: rawUrl, kind: detectLinkedSheetKind(rawUrl), needsEmbedCode: false };
+    return { src: u, kind: detectLinkedSheetKind(u), needsEmbedCode: false };
+  }
+
+  function resolveEmbeddableExcelInfo(link) {
+    const rawEmbed = extractEmbedSrc((link && link.embedUrl) || "");
+    const rawUrl = extractEmbedSrc((link && link.url) || "");
+    if (rawEmbed) {
+      const embedCheck = classifyEmbedCandidate(rawEmbed);
+      if (embedCheck && embedCheck.src) return embedCheck;
+      if (embedCheck && embedCheck.needsEmbedCode) {
+        return { src: "", kind: "onedrive", needsEmbedCode: true, blockedEmbedPasted: true };
+      }
+    }
+    if (rawUrl) {
+      const urlCheck = classifyEmbedCandidate(rawUrl);
+      if (urlCheck) return urlCheck;
+    }
+    return { src: "", kind: "none", needsEmbedCode: false };
   }
 
   function renderReplacedSheetCardHTML(sec, ro) {
@@ -6531,8 +6567,10 @@
 
     let bodyHTML = "";
     if (embedInfo.src) {
+      const isOdEmbed = embedInfo.kind === "onedrive";
       bodyHTML = `
         <div class="sheet-replace-embed-wrap">
+          ${isOdEmbed ? `<div class="sheet-embed-hint">💡 Blank white box? OneDrive blocks framing unless you use the <strong>Embed code</strong> (OneDrive: <em>File → Share → Embed this workbook</em> with public view enabled). <button type="button" id="sheetOpenEmbedSetupBtn" class="sheet-embed-hint-link">📋 Paste Embed Code</button>${link && link.url ? ` • <a href="${escapeHtml(link.url)}" target="_blank" rel="noopener noreferrer" class="sheet-embed-hint-link">↗ Open in Excel</a>` : ""}</div>` : ""}
           <iframe id="sheetReplacedIframe" src="${escapeHtml(embedInfo.src)}" class="sheet-replace-iframe" frameborder="0" allowfullscreen allow="clipboard-read; clipboard-write" title="${escapeHtml(titleText)}"></iframe>
         </div>
       `;
@@ -6540,8 +6578,10 @@
       bodyHTML = `
         <div class="sheet-onedrive-guide">
           <div class="sheet-onedrive-guide-icon">📗</div>
-          <h3>OneDrive Excel Link Connected! Choose How to Show It Live</h3>
-          <p>Microsoft blocks short <code>1drv.ms</code> share links from appearing inside other websites directly. Pick any option below so your OneDrive edits appear right here in <strong>${escapeHtml(sec.label)}</strong>:</p>
+          <h3>${embedInfo.blockedEmbedPasted ? "That Link Is Blocked Inside Websites (Blank White Box Fix!)" : "OneDrive Excel Link Connected! Choose How to Show It Live"}</h3>
+          <p>${embedInfo.blockedEmbedPasted
+            ? `<strong>Microsoft blocks regular <code>1drv.ms</code> / <code>onedrive.live.com</code> share links from displaying inside iframes</strong> — that's why it showed a blank white box! Use any of the 3 working options below for <strong>${escapeHtml(sec.label)}</strong>:`
+            : `Microsoft blocks short <code>1drv.ms</code> share links from appearing inside other websites directly. Pick any option below so your OneDrive edits appear right here in <strong>${escapeHtml(sec.label)}</strong>:`}</p>
           <div class="sheet-guide-steps">
             <div class="sheet-guide-step">
               <div class="sheet-guide-step-title">1️⃣ Live Excel Inside This Page (10 sec)</div>
@@ -7009,13 +7049,16 @@
           return;
         }
         if (nextCid) localStorage.setItem(STORAGE_KEY_MS_CLIENT, nextCid);
+        const embedCheck = nextEmbed ? classifyEmbedCandidate(nextEmbed) : null;
+        const embedIsBlocked = Boolean(embedCheck && embedCheck.needsEmbedCode);
+        const cleanEmbed = embedIsBlocked ? "" : nextEmbed;
         const finalUrl = nextUrl || nextEmbed;
         const nextKind = detectLinkedSheetKind(finalUrl);
         sec.linkedExcel = {
           name: nextName,
           url: finalUrl,
-          embedUrl: nextEmbed,
-          embedOpen: Boolean(nextEmbed && !wantReplace),
+          embedUrl: cleanEmbed,
+          embedOpen: Boolean(cleanEmbed && !wantReplace),
           msClientId: nextCid,
           autoSync: nextAuto,
           lastSyncAt: link.lastSyncAt || "",
@@ -7029,7 +7072,9 @@
         renderPreservingTableScroll(null);
         if (nextKind === "gsheets" || nextKind === "csv" || (nextKind === "onedrive" && loadMsToken())) {
           syncLinkedExcelNow(sec, false);
-        } else if (nextEmbed) {
+        } else if (embedIsBlocked) {
+          showToast("⚠️ Regular OneDrive link can't load inside an iframe. Paste File → Share → Embed code instead.");
+        } else if (cleanEmbed) {
           showToast(`📗 Live Excel sheet loaded inside ${sec.label}!`);
         } else {
           showToast("🔗 Link saved! Paste Embed code for live view or Connect Microsoft for 30s auto-sync.");
@@ -9100,7 +9145,7 @@
   const installAppBtn = document.getElementById("installAppBtn");
 
   if ("serviceWorker" in navigator && window.location.protocol.startsWith("http")) {
-    navigator.serviceWorker.register("./sw.js?v=30").catch(() => {});
+    navigator.serviceWorker.register("./sw.js?v=31").catch(() => {});
   }
 
   window.addEventListener("beforeinstallprompt", (e) => {

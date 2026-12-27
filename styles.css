@@ -4591,6 +4591,33 @@ html[data-app-theme="ios-dark"] .linked-excel-meta { color: #94a3b8; }
   background: #ffffff;
 }
 
+.sheet-embed-hint {
+  font-size: 11.5px;
+  color: #475569;
+  background: #fffbeb;
+  border-bottom: 1px solid #fde68a;
+  padding: 5px 12px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.sheet-embed-hint-link {
+  background: none;
+  border: none;
+  padding: 0;
+  color: #0f766e;
+  font-weight: 700;
+  font-size: 11.5px;
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+.sheet-embed-hint-link:hover {
+  color: #107c41;
+}
+
 .sheet-replace-iframe {
   width: 100%;
   height: calc(100vh - 210px);

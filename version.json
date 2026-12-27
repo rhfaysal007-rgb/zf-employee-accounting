@@ -1,6 +1,6 @@
 {
-  "version": "3.6.1",
+  "version": "3.6.2",
   "releasedAt": "2026-12-27",
-  "title": "New Visa — Attached Latest Al Jubail Office 101 OneDrive Link",
-  "notes": "Updated the New Visa page with the latest OneDrive Excel link (Al Jubail Office 101) and switched New Visa to full Live Excel Sheet mode with auto-sync support and Hide/Restore controls."
+  "title": "Fix Blank White OneDrive Excel Embed Box",
+  "notes": "Fixed HTML entity double-escaping (&amp;) in pasted OneDrive Embed codes, blocked non-embeddable 1drv.ms/share links from rendering blank white iframes (now shows the 3-option setup guide instead), and added a clear inline fix banner when an embed box appears blank."
 }
