@@ -4,13 +4,13 @@
 
   // Self-heal if CDN/browser served a stale cached index.html alongside the updated app.js
   if (!document.getElementById("sectionForm") || !document.getElementById("sidebarNav") || !document.getElementById("shareModal") || !document.getElementById("notifBtn") || !document.getElementById("authOverlay") || !document.getElementById("importModal") || !document.getElementById("addColModal")) {
-    if (window.location.protocol.startsWith("http") && !window.location.search.includes("v=34")) {
-      window.location.replace(window.location.pathname + "?v=34" + window.location.hash);
+    if (window.location.protocol.startsWith("http") && !window.location.search.includes("v=35")) {
+      window.location.replace(window.location.pathname + "?v=35" + window.location.hash);
     }
     return;
   }
 
-  const CURRENT_APP_VERSION  = "3.7.2";
+  const CURRENT_APP_VERSION  = "3.8.0";
   const STORAGE_KEY_RECORDS  = "zf_employee_accounting_v1";
   const STORAGE_KEY_SECTIONS = "zf_employee_accounting_sections_v2";
   const STORAGE_KEY_CONFIG   = "zf_employee_accounting_config_v2";
@@ -543,10 +543,10 @@
         writer.close();
         const buf = await new Response(cs.readable).arrayBuffer();
         const token = bytesToBase64Url(new Uint8Array(buf));
-        return `${baseUrl}?v=34#vz=${token}`;
+        return `${baseUrl}?v=35#vz=${token}`;
       } catch (_) {}
     }
-    return `${baseUrl}?v=34#view=${bytesToBase64Url(jsonBytes)}`;
+    return `${baseUrl}?v=35#view=${bytesToBase64Url(jsonBytes)}`;
   }
 
   async function tryLoadSharedViewerHash() {
@@ -6362,14 +6362,14 @@
     let pending = null;
     try { pending = JSON.parse(pendingRaw); } catch (_) {}
 
-    // Clean OAuth params from URL bar while preserving v=34 and hash
+    // Clean OAuth params from URL bar while preserving v=35 and hash
     sp.delete("code");
     sp.delete("state");
     sp.delete("session_state");
     sp.delete("error");
     sp.delete("error_description");
     const cleanSearch = sp.toString();
-    history.replaceState(null, "", window.location.pathname + (cleanSearch ? "?" + cleanSearch : "?v=34") + window.location.hash);
+    history.replaceState(null, "", window.location.pathname + (cleanSearch ? "?" + cleanSearch : "?v=35") + window.location.hash);
 
     if (errDesc || !code || !pending) {
       showToast("Microsoft sign-in cancelled: " + (errDesc || "unknown error"));
@@ -6542,6 +6542,84 @@
     return { src: "", kind: "none", needsEmbedCode: false };
   }
 
+  function getEmbedZoom(link) {
+    const raw = Number(link && link.embedZoom);
+    if (!Number.isFinite(raw)) return 100;
+    return Math.min(200, Math.max(40, Math.round(raw)));
+  }
+
+  function getEmbedIframeStyleAttr(zoomPct) {
+    const z = Math.min(200, Math.max(40, Number(zoomPct) || 100));
+    if (z === 100) return `style="width:100%;height:100%;transform:none;transform-origin:0 0;"`;
+    const scale = z / 100;
+    const inv = (100 / scale).toFixed(4);
+    return `style="width:${inv}%;height:${inv}%;transform:scale(${scale});transform-origin:0 0;"`;
+  }
+
+  function renderEmbedZoomBarHTML(zoomPct) {
+    const z = Math.min(200, Math.max(40, Number(zoomPct) || 100));
+    return `
+      <div class="embed-zoom-bar js-embed-zoom-bar">
+        <div class="embed-zoom-left">
+          <span class="embed-zoom-label">Live Excel Zoom</span>
+        </div>
+        <div class="embed-zoom-controls">
+          <button type="button" class="embed-zoom-btn js-embed-zoom-out" title="Zoom Out (−10%)" aria-label="Zoom out">−</button>
+          <input type="range" class="embed-zoom-slider js-embed-zoom-slider" min="40" max="200" step="5" value="${z}" aria-label="Zoom level" />
+          <button type="button" class="embed-zoom-btn js-embed-zoom-in" title="Zoom In (+10%)" aria-label="Zoom in">+</button>
+          <button type="button" class="embed-zoom-pct js-embed-zoom-reset" title="Click to reset zoom to 100%">${z}%</button>
+        </div>
+      </div>
+    `;
+  }
+
+  let embedZoomSyncTimer = null;
+  function bindEmbedZoomControls(sec) {
+    const bars = document.querySelectorAll(".js-embed-zoom-bar");
+    if (!bars.length) return;
+    bars.forEach((bar) => {
+      const wrap = bar.previousElementSibling;
+      const iframe = wrap ? wrap.querySelector("iframe") : null;
+      const outBtn = bar.querySelector(".js-embed-zoom-out");
+      const inBtn = bar.querySelector(".js-embed-zoom-in");
+      const slider = bar.querySelector(".js-embed-zoom-slider");
+      const resetBtn = bar.querySelector(".js-embed-zoom-reset");
+      if (!iframe || !slider) return;
+
+      const applyZoom = (nextVal, immediateCloud) => {
+        const z = Math.min(200, Math.max(40, Math.round(Number(nextVal) || 100)));
+        slider.value = String(z);
+        if (resetBtn) resetBtn.textContent = `${z}%`;
+        if (z === 100) {
+          iframe.style.width = "100%";
+          iframe.style.height = "100%";
+          iframe.style.transform = "none";
+        } else {
+          const scale = z / 100;
+          const inv = `${(100 / scale).toFixed(4)}%`;
+          iframe.style.width = inv;
+          iframe.style.height = inv;
+          iframe.style.transform = `scale(${scale})`;
+          iframe.style.transformOrigin = "0 0";
+        }
+        if (sec && sec.linkedExcel) {
+          sec.linkedExcel.embedZoom = z;
+          commitActiveSubSheet(sec);
+          saveJSON(STORAGE_KEY_SECTIONS, state.sections);
+          if (embedZoomSyncTimer) clearTimeout(embedZoomSyncTimer);
+          embedZoomSyncTimer = setTimeout(() => {
+            syncWorkspaceToCloud();
+          }, immediateCloud ? 150 : 600);
+        }
+      };
+
+      if (outBtn) outBtn.addEventListener("click", () => applyZoom(Number(slider.value) - 10, true));
+      if (inBtn) inBtn.addEventListener("click", () => applyZoom(Number(slider.value) + 10, true));
+      if (resetBtn) resetBtn.addEventListener("click", () => applyZoom(100, true));
+      slider.addEventListener("input", () => applyZoom(Number(slider.value), false));
+    });
+  }
+
   function renderReplacedSheetCardHTML(sec, ro) {
     const link = sec && sec.linkedExcel && !sec.linkedExcel.disabled ? sec.linkedExcel : null;
     const embedInfo = resolveEmbeddableExcelInfo(link);
@@ -6551,6 +6629,7 @@
     const isAutoCsv = Boolean(link && (detectLinkedSheetKind(link.url) === "gsheets" || detectLinkedSheetKind(link.url) === "csv"));
     const autoReady = hasMsAuth || isAutoCsv;
     const titleText = (link && link.name) || `${sec.label} — Live Excel Sheet`;
+    const embedZoom = getEmbedZoom(link);
 
     const statusBadge = embedInfo.src
       ? `<span class="linked-badge ok">🟢 Live Excel Sheet</span>`
@@ -6562,9 +6641,12 @@
     if (embedInfo.src) {
       const isOdEmbed = embedInfo.kind === "onedrive";
       bodyHTML = `
+        ${isOdEmbed ? `<div class="sheet-embed-hint">💡 Sheet not loading? <button type="button" id="sheetOpenEmbedSetupBtn" class="sheet-embed-hint-link">Paste Embed Code</button>${link && link.url ? ` • <a href="${escapeHtml(link.url)}" target="_blank" rel="noopener noreferrer" class="sheet-embed-hint-link">↗ Open in Excel</a>` : ""}</div>` : ""}
         <div class="sheet-replace-embed-wrap">
-          ${isOdEmbed ? `<div class="sheet-embed-hint">💡 Blank white box? OneDrive blocks framing unless you use the <strong>Embed code</strong> (OneDrive: <em>File → Share → Embed this workbook</em> with public view enabled). <button type="button" id="sheetOpenEmbedSetupBtn" class="sheet-embed-hint-link">📋 Paste Embed Code</button>${link && link.url ? ` • <a href="${escapeHtml(link.url)}" target="_blank" rel="noopener noreferrer" class="sheet-embed-hint-link">↗ Open in Excel</a>` : ""}</div>` : ""}
-          <iframe id="sheetReplacedIframe" src="${escapeHtml(embedInfo.src)}" class="sheet-replace-iframe" frameborder="0" allowfullscreen allow="clipboard-read; clipboard-write" title="${escapeHtml(titleText)}"></iframe>
+          <div class="sheet-replace-iframe-stage">
+            <iframe id="sheetReplacedIframe" src="${escapeHtml(embedInfo.src)}" class="sheet-replace-iframe" ${getEmbedIframeStyleAttr(embedZoom)} frameborder="0" allowfullscreen allow="clipboard-read; clipboard-write" title="${escapeHtml(titleText)}"></iframe>
+          </div>
+          ${renderEmbedZoomBarHTML(embedZoom)}
         </div>
       `;
     } else if (link && link.url && embedInfo.needsEmbedCode) {
@@ -6699,6 +6781,7 @@
       : (link.lastSyncAt ? `Last synced: ${link.lastSyncAt}${link.lastSyncSummary ? " • " + link.lastSyncSummary : ""}` : "Ready to pull new rows automatically.");
     const embedInfo = resolveEmbeddableExcelInfo(link);
     const embedSrc = embedInfo.src;
+    const embedZoom = getEmbedZoom(link);
     const embedFrameHTML = (embedSrc && link.embedOpen)
       ? `
         <div class="linked-embed-frame-wrap" id="linkedEmbedFrameWrap">
@@ -6711,7 +6794,10 @@
               ${ro ? "" : `<button type="button" id="linkedCloseEmbedBtn" class="btn btn-secondary btn-sm">✕ Hide Preview</button>`}
             </div>
           </div>
-          <iframe src="${escapeHtml(embedSrc)}" class="linked-embed-iframe" frameborder="0" allowfullscreen allow="clipboard-read; clipboard-write" title="Live Excel View"></iframe>
+          <div class="linked-embed-iframe-stage">
+            <iframe src="${escapeHtml(embedSrc)}" class="linked-embed-iframe" ${getEmbedIframeStyleAttr(embedZoom)} frameborder="0" allowfullscreen allow="clipboard-read; clipboard-write" title="Live Excel View"></iframe>
+          </div>
+          ${renderEmbedZoomBarHTML(embedZoom)}
         </div>
       `
       : "";
@@ -7078,6 +7164,7 @@
           url: finalUrl,
           embedUrl: cleanEmbed,
           embedOpen: Boolean(cleanEmbed && !wantReplace),
+          embedZoom: getEmbedZoom(link),
           msClientId: nextCid,
           autoSync: nextAuto,
           lastSyncAt: link.lastSyncAt || "",
@@ -7307,6 +7394,8 @@
     if (lnkImpBtn) lnkImpBtn.addEventListener("click", () => openImportModal(sec.key));
     const lnkSetBtn = document.getElementById("linkedSettingsBtn");
     if (lnkSetBtn) lnkSetBtn.addEventListener("click", () => openLinkedExcelModal(sec, getSheetDisplayMode(sec) === "excel-embed"));
+
+    bindEmbedZoomControls(sec);
 
     if (getSheetDisplayMode(sec) !== "builtin") {
       return;
@@ -9250,7 +9339,7 @@
   const installAppBtn = document.getElementById("installAppBtn");
 
   if ("serviceWorker" in navigator && window.location.protocol.startsWith("http")) {
-    navigator.serviceWorker.register("./sw.js?v=34").catch(() => {});
+    navigator.serviceWorker.register("./sw.js?v=35").catch(() => {});
   }
 
   window.addEventListener("beforeinstallprompt", (e) => {

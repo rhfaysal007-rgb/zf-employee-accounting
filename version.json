@@ -1,6 +1,6 @@
 {
-  "version": "3.7.2",
+  "version": "3.8.0",
   "releasedAt": "2026-12-27",
-  "title": "Delete Sheet Button Inside Excel Ribbon & Footer",
-  "notes": "Added a visible red Delete Sheet / Delete Old Table button directly inside the green Excel ribbon top bar and inside the bottom Expand Table bar so you can delete the built-in sheet with 1 click from anywhere."
+  "title": "Zoom In / Zoom Out Controls for Live Excel Sheet",
+  "notes": "Added an Excel-style bottom zoom bar (− slider + % reset) underneath the live OneDrive / Google Excel sheet so you can zoom from 40% to 200% while keeping sheet tabs and scrollbars aligned. Zoom level saves automatically to the cloud per sheet."
 }

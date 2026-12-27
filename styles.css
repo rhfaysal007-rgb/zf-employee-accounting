@@ -4484,12 +4484,21 @@ html[data-app-theme="emerald-sand"] {
   font-weight: 700;
 }
 
-.linked-embed-iframe {
+.linked-embed-iframe-stage {
+  position: relative;
   width: 100%;
   height: 440px;
+  overflow: hidden;
+  background: #ffffff;
+}
+
+.linked-embed-iframe {
+  width: 100%;
+  height: 100%;
   border: none;
   display: block;
   background: #ffffff;
+  transform-origin: 0 0;
 }
 
 html[data-app-theme="ios-dark"] .linked-excel-bar {
@@ -4700,13 +4709,103 @@ html[data-app-theme="ios-dark"] .linked-excel-meta { color: #94a3b8; }
   color: #107c41;
 }
 
+.sheet-replace-iframe-stage {
+  position: relative;
+  width: 100%;
+  height: calc(100vh - 205px);
+  min-height: 600px;
+  overflow: hidden;
+  background: #ffffff;
+}
+
 .sheet-replace-iframe {
   width: 100%;
-  height: calc(100vh - 170px);
-  min-height: 660px;
+  height: 100%;
   border: none;
   display: block;
   background: #ffffff;
+  transform-origin: 0 0;
+}
+
+.embed-zoom-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 14px;
+  background: #f1f5f9;
+  border-top: 1px solid #cbd5e1;
+  user-select: none;
+}
+
+.embed-zoom-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.embed-zoom-label {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #475569;
+  letter-spacing: 0.01em;
+}
+
+.embed-zoom-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.embed-zoom-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  border: 1px solid #94a3b8;
+  background: #ffffff;
+  color: #0f172a;
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.embed-zoom-btn:hover {
+  background: #107c41;
+  border-color: #0d6534;
+  color: #ffffff;
+}
+
+.embed-zoom-btn:active {
+  transform: scale(0.94);
+}
+
+.embed-zoom-slider {
+  width: 130px;
+  accent-color: #107c41;
+  cursor: pointer;
+}
+
+.embed-zoom-pct {
+  min-width: 48px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #0f172a;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+  text-align: center;
+}
+
+.embed-zoom-pct:hover {
+  border-color: #107c41;
+  color: #107c41;
 }
 
 .sheet-onedrive-guide {
@@ -4855,9 +4954,26 @@ html[data-app-theme="ios-dark"] .sheet-status-note {
   background: #1b2436;
   border-color: #33425f;
 }
+html[data-app-theme="ios-dark"] .embed-zoom-bar {
+  background: #131b2b;
+  border-top-color: #33425f;
+}
+html[data-app-theme="ios-dark"] .embed-zoom-label {
+  color: #94a3b8;
+}
+html[data-app-theme="ios-dark"] .embed-zoom-btn,
+html[data-app-theme="ios-dark"] .embed-zoom-pct {
+  background: #1b2436;
+  border-color: #475569;
+  color: #f1f5f9;
+}
+html[data-app-theme="ios-dark"] .embed-zoom-btn:hover {
+  background: #107c41;
+  border-color: #34d399;
+}
 
 @media print {
-  .sidebar, .sidebar-collapse-arrow, .app-theme-dock, .topbar-right, .tracker-toolbar, .linked-excel-bar, .sheet-replace-bar, .excel-ribbon-shell, .excel-ribbon, .excel-slicer-bar, .excel-formula-bar, .sheet-expand-bar, .row-actions, .open-sheet-btn, .title-edit-btn {
+  .sidebar, .sidebar-collapse-arrow, .app-theme-dock, .topbar-right, .tracker-toolbar, .linked-excel-bar, .sheet-replace-bar, .sheet-embed-hint, .embed-zoom-bar, .excel-ribbon-shell, .excel-ribbon, .excel-slicer-bar, .excel-formula-bar, .sheet-expand-bar, .row-actions, .open-sheet-btn, .title-edit-btn {
     display: none !important;
   }
   table.excel-table.print-area-active .print-area-excluded {
