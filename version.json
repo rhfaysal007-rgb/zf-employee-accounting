@@ -1,6 +1,6 @@
 {
-  "version": "3.8.0",
+  "version": "3.8.1",
   "releasedAt": "2026-12-27",
-  "title": "Zoom In / Zoom Out Controls for Live Excel Sheet",
-  "notes": "Added an Excel-style bottom zoom bar (− slider + % reset) underneath the live OneDrive / Google Excel sheet so you can zoom from 40% to 200% while keeping sheet tabs and scrollbars aligned. Zoom level saves automatically to the cloud per sheet."
+  "title": "MacBook-Style Expand/Shrink Full-Screen Button for Live Excel",
+  "notes": "Added a sleek green MacBook-style corner expand/shrink icon (⤢ / ⤡) on the top-left corner and bottom zoom bar of the live Excel sheet. Clicking expands ONLY the Excel sheet to fill 100% of the screen without reloading OneDrive; click again or press Esc to shrink back."
 }

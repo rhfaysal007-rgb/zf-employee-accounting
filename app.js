@@ -4,13 +4,13 @@
 
   // Self-heal if CDN/browser served a stale cached index.html alongside the updated app.js
   if (!document.getElementById("sectionForm") || !document.getElementById("sidebarNav") || !document.getElementById("shareModal") || !document.getElementById("notifBtn") || !document.getElementById("authOverlay") || !document.getElementById("importModal") || !document.getElementById("addColModal")) {
-    if (window.location.protocol.startsWith("http") && !window.location.search.includes("v=35")) {
-      window.location.replace(window.location.pathname + "?v=35" + window.location.hash);
+    if (window.location.protocol.startsWith("http") && !window.location.search.includes("v=36")) {
+      window.location.replace(window.location.pathname + "?v=36" + window.location.hash);
     }
     return;
   }
 
-  const CURRENT_APP_VERSION  = "3.8.0";
+  const CURRENT_APP_VERSION  = "3.8.1";
   const STORAGE_KEY_RECORDS  = "zf_employee_accounting_v1";
   const STORAGE_KEY_SECTIONS = "zf_employee_accounting_sections_v2";
   const STORAGE_KEY_CONFIG   = "zf_employee_accounting_config_v2";
@@ -543,10 +543,10 @@
         writer.close();
         const buf = await new Response(cs.readable).arrayBuffer();
         const token = bytesToBase64Url(new Uint8Array(buf));
-        return `${baseUrl}?v=35#vz=${token}`;
+        return `${baseUrl}?v=36#vz=${token}`;
       } catch (_) {}
     }
-    return `${baseUrl}?v=35#view=${bytesToBase64Url(jsonBytes)}`;
+    return `${baseUrl}?v=36#view=${bytesToBase64Url(jsonBytes)}`;
   }
 
   async function tryLoadSharedViewerHash() {
@@ -6207,7 +6207,10 @@
       }
       if (state.fullScreenSheet) {
         state.fullScreenSheet = false;
-        renderPreservingTableScroll(null);
+        const hasLiveEmbed = Boolean(document.getElementById("sheetReplacedIframe") || document.getElementById("linkedEmbedFrameWrap"));
+        document.body.classList.remove("excel-fullscreen");
+        syncEmbedFullScreenButtons();
+        if (!hasLiveEmbed) renderPreservingTableScroll(null);
         return;
       }
     }
@@ -6362,14 +6365,14 @@
     let pending = null;
     try { pending = JSON.parse(pendingRaw); } catch (_) {}
 
-    // Clean OAuth params from URL bar while preserving v=35 and hash
+    // Clean OAuth params from URL bar while preserving v=36 and hash
     sp.delete("code");
     sp.delete("state");
     sp.delete("session_state");
     sp.delete("error");
     sp.delete("error_description");
     const cleanSearch = sp.toString();
-    history.replaceState(null, "", window.location.pathname + (cleanSearch ? "?" + cleanSearch : "?v=35") + window.location.hash);
+    history.replaceState(null, "", window.location.pathname + (cleanSearch ? "?" + cleanSearch : "?v=36") + window.location.hash);
 
     if (errDesc || !code || !pending) {
       showToast("Microsoft sign-in cancelled: " + (errDesc || "unknown error"));
@@ -6558,6 +6561,10 @@
 
   function renderEmbedZoomBarHTML(zoomPct) {
     const z = Math.min(200, Math.max(40, Number(zoomPct) || 100));
+    const isFs = Boolean(state.fullScreenSheet);
+    const macSvg = isFs
+      ? `<svg viewBox="0 0 12 12" width="10" height="10" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><polyline points="7.5 1.5 7.5 4.5 10.5 4.5"/><polyline points="4.5 10.5 4.5 7.5 1.5 7.5"/></svg>`
+      : `<svg viewBox="0 0 12 12" width="10" height="10" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><polyline points="7 1.5 10.5 1.5 10.5 5"/><polyline points="5 10.5 1.5 10.5 1.5 7"/></svg>`;
     return `
       <div class="embed-zoom-bar js-embed-zoom-bar">
         <div class="embed-zoom-left">
@@ -6568,13 +6575,37 @@
           <input type="range" class="embed-zoom-slider js-embed-zoom-slider" min="40" max="200" step="5" value="${z}" aria-label="Zoom level" />
           <button type="button" class="embed-zoom-btn js-embed-zoom-in" title="Zoom In (+10%)" aria-label="Zoom in">+</button>
           <button type="button" class="embed-zoom-pct js-embed-zoom-reset" title="Click to reset zoom to 100%">${z}%</button>
+          <button type="button" class="mac-expand-btn js-embed-fullscreen-btn${isFs ? " active" : ""}" title="${isFs ? "Exit Full Screen (Esc)" : "Expand Excel to Full Screen"}" aria-label="${isFs ? "Shrink Excel sheet" : "Expand Excel sheet"}">${macSvg}</button>
         </div>
       </div>
     `;
   }
 
+  function syncEmbedFullScreenButtons() {
+    const isFs = Boolean(state.fullScreenSheet && state.view !== "home");
+    const macSvg = isFs
+      ? `<svg viewBox="0 0 12 12" width="10" height="10" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><polyline points="7.5 1.5 7.5 4.5 10.5 4.5"/><polyline points="4.5 10.5 4.5 7.5 1.5 7.5"/></svg>`
+      : `<svg viewBox="0 0 12 12" width="10" height="10" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><polyline points="7 1.5 10.5 1.5 10.5 5"/><polyline points="5 10.5 1.5 10.5 1.5 7"/></svg>`;
+    document.querySelectorAll(".js-embed-fullscreen-btn").forEach((btn) => {
+      btn.classList.toggle("active", isFs);
+      btn.innerHTML = macSvg;
+      btn.title = isFs ? "Shrink back to normal (Esc)" : "Expand Excel sheet to Full Screen";
+      btn.setAttribute("aria-label", isFs ? "Shrink Excel sheet" : "Expand Excel sheet");
+    });
+  }
+
+  function toggleEmbedFullScreen() {
+    state.fullScreenSheet = !state.fullScreenSheet;
+    document.body.classList.toggle("excel-fullscreen", Boolean(state.fullScreenSheet && state.view !== "home"));
+    syncEmbedFullScreenButtons();
+  }
+
   let embedZoomSyncTimer = null;
   function bindEmbedZoomControls(sec) {
+    document.querySelectorAll(".js-embed-fullscreen-btn").forEach((btn) => {
+      btn.addEventListener("click", toggleEmbedFullScreen);
+    });
+    syncEmbedFullScreenButtons();
     const bars = document.querySelectorAll(".js-embed-zoom-bar");
     if (!bars.length) return;
     bars.forEach((bar) => {
@@ -6700,6 +6731,7 @@
       <section class="card sheet-replace-card">
         <div class="sheet-replace-bar${embedInfo.src ? "" : " needs-setup"}">
           <div class="sheet-replace-info">
+            ${embedInfo.src ? `<button type="button" class="mac-expand-btn js-embed-fullscreen-btn${state.fullScreenSheet ? " active" : ""}" title="${state.fullScreenSheet ? "Shrink back to normal (Esc)" : "Expand Excel sheet to Full Screen"}" aria-label="Expand or shrink Excel sheet">${state.fullScreenSheet ? `<svg viewBox="0 0 12 12" width="10" height="10" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><polyline points="7.5 1.5 7.5 4.5 10.5 4.5"/><polyline points="4.5 10.5 4.5 7.5 1.5 7.5"/></svg>` : `<svg viewBox="0 0 12 12" width="10" height="10" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><polyline points="7 1.5 10.5 1.5 10.5 5"/><polyline points="5 10.5 1.5 10.5 1.5 7"/></svg>`}</button>` : ""}
             ${statusBadge}
             ${link && link.url
               ? `<a href="${escapeHtml(link.url)}" target="_blank" rel="noopener noreferrer" class="sheet-replace-title">📗 ${escapeHtml(titleText)}</a>`
@@ -7218,6 +7250,7 @@
 
   function bindDetailEvents(sec) {
     setupLinkedAutoSyncTimer(sec);
+    document.body.classList.toggle("excel-fullscreen", Boolean(state.fullScreenSheet && state.view !== "home"));
 
     // Wire Replace / Hide / Restore Sheet buttons (active in ALL 3 display modes!)
     const setModeAndRender = (mode, toastMsg) => {
@@ -9339,7 +9372,7 @@
   const installAppBtn = document.getElementById("installAppBtn");
 
   if ("serviceWorker" in navigator && window.location.protocol.startsWith("http")) {
-    navigator.serviceWorker.register("./sw.js?v=35").catch(() => {});
+    navigator.serviceWorker.register("./sw.js?v=36").catch(() => {});
   }
 
   window.addEventListener("beforeinstallprompt", (e) => {
