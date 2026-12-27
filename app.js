@@ -4,13 +4,13 @@
 
   // Self-heal if CDN/browser served a stale cached index.html alongside the updated app.js
   if (!document.getElementById("sectionForm") || !document.getElementById("sidebarNav") || !document.getElementById("shareModal") || !document.getElementById("notifBtn") || !document.getElementById("authOverlay") || !document.getElementById("importModal") || !document.getElementById("addColModal")) {
-    if (window.location.protocol.startsWith("http") && !window.location.search.includes("v=28")) {
-      window.location.replace(window.location.pathname + "?v=28" + window.location.hash);
+    if (window.location.protocol.startsWith("http") && !window.location.search.includes("v=29")) {
+      window.location.replace(window.location.pathname + "?v=29" + window.location.hash);
     }
     return;
   }
 
-  const CURRENT_APP_VERSION  = "3.5.0";
+  const CURRENT_APP_VERSION  = "3.6.0";
   const STORAGE_KEY_RECORDS  = "zf_employee_accounting_v1";
   const STORAGE_KEY_SECTIONS = "zf_employee_accounting_sections_v2";
   const STORAGE_KEY_CONFIG   = "zf_employee_accounting_config_v2";
@@ -464,6 +464,7 @@
   function syncWorkspaceToCloud() {
     if (Array.isArray(state.sections) && state.sections.length > 0 && state.sections[0]) {
       state.sections[0].appTheme = state.appTheme || "classic";
+      state.sections.forEach((s) => commitActiveSubSheet(s));
     }
     runCloudWrite((cloud, uid) =>
       cloud.saveWorkspaceMeta(uid, {
@@ -541,10 +542,10 @@
         writer.close();
         const buf = await new Response(cs.readable).arrayBuffer();
         const token = bytesToBase64Url(new Uint8Array(buf));
-        return `${baseUrl}?v=28#vz=${token}`;
+        return `${baseUrl}?v=29#vz=${token}`;
       } catch (_) {}
     }
-    return `${baseUrl}?v=28#view=${bytesToBase64Url(jsonBytes)}`;
+    return `${baseUrl}?v=29#view=${bytesToBase64Url(jsonBytes)}`;
   }
 
   async function tryLoadSharedViewerHash() {
@@ -622,6 +623,299 @@
     saveJSON(STORAGE_KEY_SECTIONS, state.sections);
   }
 
+  // ==================== EXCEL SUB-SHEETS (Sheet 1, Sheet 2, +, Delete & Replace) ====================
+  function clonePlainObj(val) {
+    if (val == null || typeof val !== "object") return val;
+    try { return JSON.parse(JSON.stringify(val)); } catch (_) { return val; }
+  }
+
+  function captureSubSheetState(sec, id, name) {
+    return {
+      id: id || "sheet1",
+      name: String(name || "Sheet 1").trim().slice(0, 32) || "Sheet 1",
+      sheetLayout: sec && sec.sheetLayout ? sec.sheetLayout : "",
+      trackerTitle: sec && sec.trackerTitle ? sec.trackerTitle : "",
+      bannerTitle: sec && sec.bannerTitle ? sec.bannerTitle : "",
+      extraColumns: Array.isArray(sec && sec.extraColumns) ? clonePlainObj(sec.extraColumns) : [],
+      hiddenCols: Array.isArray(sec && sec.hiddenCols) ? [...sec.hiddenCols] : [],
+      ivLabels: sec && sec.ivLabels && typeof sec.ivLabels === "object" ? clonePlainObj(sec.ivLabels) : {},
+      sheetStyle: sec && sec.sheetStyle && typeof sec.sheetStyle === "object" ? clonePlainObj(sec.sheetStyle) : null,
+      linkedExcel: sec && sec.linkedExcel && typeof sec.linkedExcel === "object" ? clonePlainObj(sec.linkedExcel) : null,
+      sheetDisplayMode: getSheetDisplayMode(sec),
+    };
+  }
+
+  function applySubSheetToSection(sec, sub) {
+    if (!sec || !sub) return;
+    sec.activeSubSheetId = sub.id;
+    sec.sheetLayout = sub.sheetLayout || "";
+    if (sub.trackerTitle) sec.trackerTitle = sub.trackerTitle;
+    else delete sec.trackerTitle;
+    if (sub.bannerTitle) sec.bannerTitle = sub.bannerTitle;
+    else delete sec.bannerTitle;
+    sec.extraColumns = Array.isArray(sub.extraColumns) ? clonePlainObj(sub.extraColumns) : [];
+    sec.hiddenCols = Array.isArray(sub.hiddenCols) ? [...sub.hiddenCols] : [];
+    sec.ivLabels = sub.ivLabels && typeof sub.ivLabels === "object" ? clonePlainObj(sub.ivLabels) : {};
+    sec.sheetStyle = sub.sheetStyle && typeof sub.sheetStyle === "object" ? clonePlainObj(sub.sheetStyle) : null;
+    sec.linkedExcel = sub.linkedExcel && typeof sub.linkedExcel === "object" ? clonePlainObj(sub.linkedExcel) : null;
+    sec.sheetDisplayMode = (sub.sheetDisplayMode === "excel-embed" || sub.sheetDisplayMode === "hidden") ? sub.sheetDisplayMode : "builtin";
+  }
+
+  function commitActiveSubSheet(sec) {
+    if (!sec || !Array.isArray(sec.subSheets) || !sec.subSheets.length) return;
+    const curId = sec.activeSubSheetId || sec.subSheets[0].id;
+    const idx = sec.subSheets.findIndex((s) => s.id === curId);
+    const targetIdx = idx >= 0 ? idx : 0;
+    const existingName = (sec.subSheets[targetIdx] && sec.subSheets[targetIdx].name) || "Sheet 1";
+    sec.subSheets[targetIdx] = captureSubSheetState(sec, sec.subSheets[targetIdx].id || curId, existingName);
+  }
+
+  function ensureSectionHasSubSheets(sec) {
+    if (!sec) return false;
+    let changed = false;
+    if (!Array.isArray(sec.subSheets) || sec.subSheets.length === 0) {
+      sec.subSheets = [captureSubSheetState(sec, "sheet1", "Sheet 1")];
+      sec.activeSubSheetId = "sheet1";
+      changed = true;
+    }
+    if (!sec.activeSubSheetId || !sec.subSheets.some((s) => s.id === sec.activeSubSheetId)) {
+      sec.activeSubSheetId = sec.subSheets[0].id;
+      changed = true;
+    }
+    return changed;
+  }
+
+  function getFirstSubSheetId(sec) {
+    if (sec && Array.isArray(sec.subSheets) && sec.subSheets.length && sec.subSheets[0].id) {
+      return sec.subSheets[0].id;
+    }
+    return "sheet1";
+  }
+
+  function getActiveSubSheetId(sec) {
+    if (!sec) return "sheet1";
+    ensureSectionHasSubSheets(sec);
+    return sec.activeSubSheetId || getFirstSubSheetId(sec);
+  }
+
+  function getActiveSubSheet(sec) {
+    if (!sec) return null;
+    ensureSectionHasSubSheets(sec);
+    return sec.subSheets.find((s) => s.id === sec.activeSubSheetId) || sec.subSheets[0];
+  }
+
+  function getRecordSubSheetId(rec, sec) {
+    if (rec && rec.extra && rec.extra.__sheetId) return String(rec.extra.__sheetId);
+    return getFirstSubSheetId(sec);
+  }
+
+  function isRecordInSubSheet(rec, sec, subId) {
+    if (!rec || !sec || rec.section !== sec.key) return false;
+    return getRecordSubSheetId(rec, sec) === String(subId || getFirstSubSheetId(sec));
+  }
+
+  function isRecordInActiveSubSheet(rec, sec) {
+    return isRecordInSubSheet(rec, sec, getActiveSubSheetId(sec));
+  }
+
+  function switchSubSheet(sec, subId) {
+    if (!sec || !subId) return;
+    ensureSectionHasSubSheets(sec);
+    if (sec.activeSubSheetId === subId) return;
+    commitActiveSubSheet(sec);
+    const target = sec.subSheets.find((s) => s.id === subId);
+    if (!target) return;
+    applySubSheetToSection(sec, target);
+    resetExcelSelectionForSection("");
+    if (!isViewerMode()) {
+      saveJSON(STORAGE_KEY_SECTIONS, state.sections);
+      syncWorkspaceToCloud();
+    }
+    render();
+  }
+
+  function renameSubSheet(sec, subId) {
+    if (isViewerMode() || !sec) return;
+    ensureSectionHasSubSheets(sec);
+    const sub = sec.subSheets.find((s) => s.id === (subId || sec.activeSubSheetId));
+    if (!sub) return;
+    const next = prompt("Rename sheet tab:", sub.name || "Sheet 1");
+    if (next === null) return;
+    const trimmed = next.trim().slice(0, 32);
+    if (!trimmed) return;
+    sub.name = trimmed;
+    saveJSON(STORAGE_KEY_SECTIONS, state.sections);
+    syncWorkspaceToCloud();
+    showToast(`Renamed tab to "${trimmed}"`);
+    renderPreservingTableScroll(null);
+  }
+
+  function createNewSubSheet(sec, opts) {
+    if (isViewerMode() || !sec) return null;
+    ensureSectionHasSubSheets(sec);
+    commitActiveSubSheet(sec);
+    const o = opts || {};
+    let idx = sec.subSheets.length + 1;
+    let candidate = String(o.name || "").trim().slice(0, 32);
+    if (!candidate) {
+      while (sec.subSheets.some((s) => s.name.toLowerCase() === `sheet ${idx}`)) idx++;
+      candidate = `Sheet ${idx}`;
+    }
+    const newId = "sh-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 5);
+    const isVisa21 = o.layout === "issue-visa-excel";
+    const newSub = {
+      id: newId,
+      name: candidate,
+      sheetLayout: isVisa21 ? "issue-visa-excel" : "",
+      trackerTitle: `${sec.label} — ${candidate}`,
+      bannerTitle: isVisa21 ? `${sec.label} — ${candidate}` : "",
+      extraColumns: [],
+      hiddenCols: [],
+      ivLabels: {},
+      sheetStyle: getSheetStyle(null),
+      linkedExcel: null,
+    };
+    sec.subSheets.push(newSub);
+    applySubSheetToSection(sec, newSub);
+    resetExcelSelectionForSection("");
+    saveJSON(STORAGE_KEY_SECTIONS, state.sections);
+    syncWorkspaceToCloud();
+    return newSub;
+  }
+
+  function openAddSubSheetModal(sec) {
+    if (isViewerMode() || !sec) return;
+    ensureSectionHasSubSheets(sec);
+    let idx = sec.subSheets.length + 1;
+    while (sec.subSheets.some((s) => s.name.toLowerCase() === `sheet ${idx}`)) idx++;
+    const defaultName = `Sheet ${idx}`;
+    openExcelToolModal(
+      `New Sheet Tab — ${sec.label}`,
+      "Add another Microsoft Excel sheet inside this button (Sheet 1, Sheet 2, ...)",
+      `
+        <div class="new-subsheet-box">
+          <div class="form-field">
+            <label for="newSubSheetNameInput">Sheet Tab Name</label>
+            <input type="text" id="newSubSheetNameInput" maxlength="32" value="${escapeHtml(defaultName)}" placeholder="e.g., Sheet 2, Al Jubail, Monthly..." />
+          </div>
+          <div class="new-subsheet-actions">
+            <button type="button" id="createSubBlankBtn" class="btn btn-primary btn-sm">📄 Create Blank Excel Sheet</button>
+            <button type="button" id="createSubVisa21Btn" class="btn btn-sheet-quick btn-sm">📊 Create 21-Col Visa Sheet</button>
+            <button type="button" id="createSubImportBtn" class="btn btn-secondary btn-sm">📥 Create &amp; Upload Excel / PDF</button>
+            <button type="button" id="createSubLinkBtn" class="btn btn-secondary btn-sm">🔗 Create &amp; Paste OneDrive / Google Link</button>
+          </div>
+        </div>
+      `
+    );
+    const getChosenName = () => {
+      const inp = document.getElementById("newSubSheetNameInput");
+      return (inp && inp.value.trim()) ? inp.value.trim() : defaultName;
+    };
+    const bBlank = document.getElementById("createSubBlankBtn");
+    if (bBlank) bBlank.addEventListener("click", () => {
+      const created = createNewSubSheet(sec, { name: getChosenName(), layout: "" });
+      closeDynamicOverlay();
+      render();
+      if (created) showToast(`✓ Added "${created.name}"`);
+    });
+    const bVisa = document.getElementById("createSubVisa21Btn");
+    if (bVisa) bVisa.addEventListener("click", () => {
+      const created = createNewSubSheet(sec, { name: getChosenName(), layout: "issue-visa-excel" });
+      closeDynamicOverlay();
+      render();
+      if (created) showToast(`✓ Added 21-col sheet "${created.name}"`);
+    });
+    const bImp = document.getElementById("createSubImportBtn");
+    if (bImp) bImp.addEventListener("click", () => {
+      const created = createNewSubSheet(sec, { name: getChosenName(), layout: "" });
+      closeDynamicOverlay();
+      render();
+      if (created) openImportModal(sec.key);
+    });
+    const bLnk = document.getElementById("createSubLinkBtn");
+    if (bLnk) bLnk.addEventListener("click", () => {
+      const created = createNewSubSheet(sec, { name: getChosenName(), layout: "" });
+      closeDynamicOverlay();
+      render();
+      if (created) openLinkedExcelModal(sec);
+    });
+  }
+
+  function deleteActiveSubSheet(sec, subIdArg) {
+    if (isViewerMode() || !sec) return;
+    ensureSectionHasSubSheets(sec);
+    commitActiveSubSheet(sec);
+    const targetId = subIdArg || sec.activeSubSheetId || sec.subSheets[0].id;
+    const idx = sec.subSheets.findIndex((s) => s.id === targetId);
+    if (idx < 0) return;
+    const targetSub = sec.subSheets[idx];
+    const matchingRecs = state.records.filter((r) => isRecordInSubSheet(r, sec, targetSub.id));
+    const removedIds = matchingRecs.map((r) => r.id);
+
+    if (sec.subSheets.length > 1) {
+      if (!confirm(`Delete sheet tab "${targetSub.name}" (${matchingRecs.length} row${matchingRecs.length === 1 ? "" : "s"}) from ${sec.label}?`)) return;
+      state.records = state.records.filter((r) => !isRecordInSubSheet(r, sec, targetSub.id));
+      sec.subSheets.splice(idx, 1);
+      const nextIdx = Math.max(0, idx - 1);
+      applySubSheetToSection(sec, sec.subSheets[nextIdx]);
+      resetExcelSelectionForSection("");
+      saveJSON(STORAGE_KEY_RECORDS, state.records);
+      saveJSON(STORAGE_KEY_SECTIONS, state.sections);
+      if (removedIds.length) deleteRecordsFromCloud(removedIds);
+      syncWorkspaceToCloud();
+      render();
+      showToast(`🗑 Deleted "${targetSub.name}"`);
+      return;
+    }
+
+    if (!confirm(`Delete & clear "${targetSub.name}" (${matchingRecs.length} row${matchingRecs.length === 1 ? "" : "s"}) in ${sec.label} so you can bring a brand new sheet?`)) return;
+    state.records = state.records.filter((r) => r.section !== sec.key);
+    sec.extraColumns = [];
+    sec.hiddenCols = [];
+    sec.sheetLayout = "";
+    sec.ivLabels = {};
+    sec.trackerTitle = `${sec.label} Tracker`;
+    sec.bannerTitle = "";
+    sec.sheetStyle = getSheetStyle(null);
+    sec.linkedExcel = { url: "", name: "", embedUrl: "", embedOpen: false, msClientId: "", autoSync: false, disabled: true };
+    sec.subSheets = [captureSubSheetState(sec, targetSub.id, "Sheet 1")];
+    sec.activeSubSheetId = targetSub.id;
+    resetExcelSelectionForSection("");
+    saveJSON(STORAGE_KEY_RECORDS, state.records);
+    saveJSON(STORAGE_KEY_SECTIONS, state.sections);
+    if (removedIds.length) deleteRecordsFromCloud(removedIds);
+    syncWorkspaceToCloud();
+    render();
+
+    openExcelToolModal(
+      `Sheet Deleted — Bring New Sheet to ${sec.label}`,
+      "Your old sheet is cleared. Choose how to bring a new Excel sheet:",
+      `
+        <div class="new-subsheet-actions">
+          <button type="button" id="afterDelImportBtn" class="btn btn-primary btn-sm">📥 Upload New Excel / CSV / PDF</button>
+          <button type="button" id="afterDelLinkBtn" class="btn btn-sheet-quick btn-sm">🔗 Paste OneDrive / Google Sheets Link</button>
+          <button type="button" id="afterDelVisa21Btn" class="btn btn-secondary btn-sm">📊 Setup 21-Col Visa Sheet</button>
+          <button type="button" id="afterDelBlankBtn" class="btn btn-secondary btn-sm">📄 Keep Fresh Blank Sheet</button>
+        </div>
+      `
+    );
+    const b1 = document.getElementById("afterDelImportBtn");
+    if (b1) b1.addEventListener("click", () => { closeDynamicOverlay(); openImportModal(sec.key); });
+    const b2 = document.getElementById("afterDelLinkBtn");
+    if (b2) b2.addEventListener("click", () => { closeDynamicOverlay(); openLinkedExcelModal(sec); });
+    const b3 = document.getElementById("afterDelVisa21Btn");
+    if (b3) b3.addEventListener("click", () => {
+      sec.sheetLayout = "issue-visa-excel";
+      commitActiveSubSheet(sec);
+      saveJSON(STORAGE_KEY_SECTIONS, state.sections);
+      syncWorkspaceToCloud();
+      closeDynamicOverlay();
+      render();
+    });
+    const b4 = document.getElementById("afterDelBlankBtn");
+    if (b4) b4.addEventListener("click", () => { closeDynamicOverlay(); showToast("Fresh blank Sheet 1 ready!"); });
+  }
+
   function ensureAllSectionsHaveColumns(syncCloud) {
     let changed = false;
     state.sections.forEach((sec) => {
@@ -629,6 +923,7 @@
         sec.extraColumns = getDefaultExtraColumnsForSection(sec.key);
         changed = true;
       }
+      if (ensureSectionHasSubSheets(sec)) changed = true;
     });
     const firstSec = state.sections[0];
     if (firstSec && !firstSec.migratedNewVisa) {
@@ -636,15 +931,20 @@
       const ivSec = state.sections.find((s) => s.key === "issue-visa");
       if (ivSec && ivSec.linkedExcel && ivSec.linkedExcel.url === DEFAULT_JUBAIL_ONEDRIVE_LINK.url && !ivSec.linkedExcel.lastSyncAt) {
         delete ivSec.linkedExcel;
+        commitActiveSubSheet(ivSec);
       }
       if (!state.sections.some((s) => s.key === "new-visa")) {
         const ivIdx = state.sections.findIndex((s) => s.key === "issue-visa");
         const nvSec = getDefaultNewVisaSection();
+        ensureSectionHasSubSheets(nvSec);
         if (ivIdx >= 0) state.sections.splice(ivIdx + 1, 0, nvSec);
         else state.sections.push(nvSec);
       } else {
         const nvSec = state.sections.find((s) => s.key === "new-visa");
-        if (nvSec && !nvSec.linkedExcel) nvSec.linkedExcel = { ...DEFAULT_JUBAIL_ONEDRIVE_LINK };
+        if (nvSec && !nvSec.linkedExcel) {
+          nvSec.linkedExcel = { ...DEFAULT_JUBAIL_ONEDRIVE_LINK };
+          commitActiveSubSheet(nvSec);
+        }
       }
       firstSec.migratedNewVisa = true;
       changed = true;
@@ -652,6 +952,7 @@
       const nvSec = state.sections.find((s) => s.key === "new-visa");
       if (nvSec && !nvSec.linkedExcel) {
         nvSec.linkedExcel = { ...DEFAULT_JUBAIL_ONEDRIVE_LINK };
+        commitActiveSubSheet(nvSec);
         changed = true;
       }
     }
@@ -1312,7 +1613,7 @@
     if (typeof st.showFormulaBar !== "boolean") st.showFormulaBar = true;
     if (typeof st.showBanner !== "boolean") st.showBanner = true;
     if (typeof st.wrapText !== "boolean") st.wrapText = false;
-    if (typeof st.zoom !== "number" || st.zoom < 75 || st.zoom > 130) st.zoom = 100;
+    if (typeof st.zoom !== "number" || st.zoom < 50 || st.zoom > 160) st.zoom = 100;
     if (!["compact", "normal", "tall"].includes(st.rowDensity)) st.rowDensity = "normal";
     if (typeof st.rtl !== "boolean") st.rtl = false;
     if (!["portrait", "landscape"].includes(st.pageOrientation)) st.pageOrientation = "landscape";
@@ -2183,8 +2484,8 @@
     };
 
     const sheetBannerTitle = sec.bannerTitle || "VISAs Aljubail Office 5 - تأشيرات مكتب الجبيل 5";
-
-    return `
+    const displayMode = getSheetDisplayMode(sec);
+    const kpiBannerHTML = `
       <section class="card detail-banner${sheetSt.showBanner ? "" : " hidden"}">
         <div>
           <div class="banner-hero-label">${escapeHtml(sec.kpiLabel || ("Total " + sec.label))} (${escapeHtml(cur)})</div>
@@ -2206,6 +2507,17 @@
           </div>
         </div>
       </section>
+    `;
+
+    if (displayMode === "hidden") {
+      return kpiBannerHTML + renderHiddenSheetCardHTML(sec, ro);
+    }
+    if (displayMode === "excel-embed") {
+      return kpiBannerHTML + renderReplacedSheetCardHTML(sec, ro);
+    }
+
+    return `
+      ${kpiBannerHTML}
 
       <section class="card">
         <div class="card-header">
@@ -2232,6 +2544,8 @@
           <div class="toolbar-right">
             ${ro ? "" : `<button id="sheetAddRowBtn" class="btn btn-sheet-quick btn-sm" title="Insert a new blank row directly into the sheet">+ Add Row</button>`}
             ${ro ? "" : `<button id="sheetAddColBtn" class="btn btn-sheet-quick btn-sm" title="Add 1 or more new columns to this sheet">+ Add Column</button>`}
+            ${ro ? "" : `<button id="sheetReplaceExcelBtn" class="btn btn-excel-replace btn-sm" title="Replace this table with a live OneDrive / Google Excel sheet">📗 Replace w/ Excel</button>`}
+            ${ro ? "" : `<button id="sheetHideBuiltInBtn" class="btn btn-sheet-hide btn-sm" title="Hide/Cut this sheet (your data stays safe & can be restored anytime)">✕ Hide Sheet</button>`}
             ${ro ? "" : `<button id="sheetImportBtn" class="btn btn-secondary btn-sm">📥 Import Excel / PDF</button>`}
             ${ro ? "" : `<button id="customizeColsBtn" class="btn btn-secondary btn-sm">⚙ Sheet Settings</button>`}
             <button id="copySectionTableBtn" class="btn btn-secondary btn-sm">📋 Copy Table</button>
@@ -2502,7 +2816,8 @@
     const builtinRenameBtn = (prop, currentLbl) =>
       ro ? "" : `<span class="col-th-tools"><button type="button" class="col-mini-btn" data-rename-builtin="${prop}" data-cur-label="${escapeHtml(currentLbl)}" title="Rename column">✎</button></span>`;
 
-    return `
+    const displayMode = getSheetDisplayMode(sec);
+    const kpiBannerHTML = `
       <section class="card detail-banner${sheetSt.showBanner ? "" : " hidden"}">
         <div>
           <div class="banner-hero-label">${escapeHtml(sec.kpiLabel || ("Total " + sec.label))} (${escapeHtml(cur)})</div>
@@ -2524,6 +2839,17 @@
           </div>
         </div>
       </section>
+    `;
+
+    if (displayMode === "hidden") {
+      return kpiBannerHTML + renderHiddenSheetCardHTML(sec, ro);
+    }
+    if (displayMode === "excel-embed") {
+      return kpiBannerHTML + renderReplacedSheetCardHTML(sec, ro);
+    }
+
+    return `
+      ${kpiBannerHTML}
 
       <section class="card">
         <div class="card-header">
@@ -2550,6 +2876,8 @@
           <div class="toolbar-right">
             ${ro ? "" : `<button id="sheetAddRowBtn" class="btn btn-sheet-quick btn-sm" title="Insert a new blank row directly into the sheet">+ Add Row</button>`}
             ${ro ? "" : `<button id="sheetAddColBtn" class="btn btn-sheet-quick btn-sm" title="Add 1 or more new columns to this sheet">+ Add Column</button>`}
+            ${ro ? "" : `<button id="sheetReplaceExcelBtn" class="btn btn-excel-replace btn-sm" title="Replace this table with a live OneDrive / Google Excel sheet">📗 Replace w/ Excel</button>`}
+            ${ro ? "" : `<button id="sheetHideBuiltInBtn" class="btn btn-sheet-hide btn-sm" title="Hide/Cut this sheet (your data stays safe & can be restored anytime)">✕ Hide Sheet</button>`}
             ${ro ? "" : `<button id="sheetImportBtn" class="btn btn-secondary btn-sm">📥 Import Excel / PDF</button>`}
             ${ro ? "" : `<button id="customizeColsBtn" class="btn btn-secondary btn-sm">⚙ Sheet Settings</button>`}
             <button id="copySectionTableBtn" class="btn btn-secondary btn-sm">📋 Copy Table</button>
@@ -6011,14 +6339,14 @@
     let pending = null;
     try { pending = JSON.parse(pendingRaw); } catch (_) {}
 
-    // Clean OAuth params from URL bar while preserving v=28 and hash
+    // Clean OAuth params from URL bar while preserving v=29 and hash
     sp.delete("code");
     sp.delete("state");
     sp.delete("session_state");
     sp.delete("error");
     sp.delete("error_description");
     const cleanSearch = sp.toString();
-    history.replaceState(null, "", window.location.pathname + (cleanSearch ? "?" + cleanSearch : "?v=28") + window.location.hash);
+    history.replaceState(null, "", window.location.pathname + (cleanSearch ? "?" + cleanSearch : "?v=29") + window.location.hash);
 
     if (errDesc || !code || !pending) {
       showToast("Microsoft sign-in cancelled: " + (errDesc || "unknown error"));
@@ -6116,6 +6444,157 @@
     return new File([buf], finalName, { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
   }
 
+  function getSheetDisplayMode(sec) {
+    if (!sec) return "builtin";
+    if (sec.sheetDisplayMode === "excel-embed" || sec.sheetDisplayMode === "hidden") return sec.sheetDisplayMode;
+    return "builtin";
+  }
+
+  function resolveEmbeddableExcelInfo(link) {
+    const rawEmbed = extractEmbedSrc((link && link.embedUrl) || "");
+    const rawUrl = String((link && link.url) || "").trim();
+    if (rawEmbed) {
+      return { src: rawEmbed, kind: detectLinkedSheetKind(rawEmbed), needsEmbedCode: false };
+    }
+    if (!rawUrl) {
+      return { src: "", kind: "none", needsEmbedCode: false };
+    }
+    const lower = rawUrl.toLowerCase();
+    // Already an embeddable OneDrive / Office / SharePoint URL
+    if (
+      lower.includes("onedrive.live.com/embed") ||
+      lower.includes("action=embedview") ||
+      lower.includes("officeapps.live.com") ||
+      lower.includes("embed=true")
+    ) {
+      return { src: rawUrl, kind: "onedrive", needsEmbedCode: false };
+    }
+    // Google Sheets auto-convert to live embedded view/editor
+    const gsMatch = rawUrl.match(/docs\.google\.com\/spreadsheets\/d\/([a-zA-Z0-9_-]+)/);
+    if (gsMatch) {
+      const id = gsMatch[1];
+      const gidMatch = rawUrl.match(/[#&?]gid=(\d+)/);
+      const gidQuery = gidMatch ? `&gid=${gidMatch[1]}` : "";
+      return {
+        src: `https://docs.google.com/spreadsheets/d/${id}/edit?rm=minimal${gidQuery}`,
+        kind: "gsheets",
+        needsEmbedCode: false,
+      };
+    }
+    // Raw OneDrive short links (1drv.ms) block direct iframe via X-Frame-Options
+    if (lower.includes("1drv.ms") || lower.includes("onedrive.live.com") || lower.includes("sharepoint.com")) {
+      return { src: "", kind: "onedrive", needsEmbedCode: true };
+    }
+    return { src: rawUrl, kind: detectLinkedSheetKind(rawUrl), needsEmbedCode: false };
+  }
+
+  function renderReplacedSheetCardHTML(sec, ro) {
+    const link = sec && sec.linkedExcel && !sec.linkedExcel.disabled ? sec.linkedExcel : null;
+    const embedInfo = resolveEmbeddableExcelInfo(link);
+    const msToken = loadMsToken();
+    const isOneDrive = Boolean(link && detectLinkedSheetKind(link.url) === "onedrive");
+    const hasMsAuth = Boolean(isOneDrive && msToken && msToken.access_token);
+    const isAutoCsv = Boolean(link && (detectLinkedSheetKind(link.url) === "gsheets" || detectLinkedSheetKind(link.url) === "csv"));
+    const autoReady = hasMsAuth || isAutoCsv;
+    const titleText = (link && link.name) || `${sec.label} — Live Excel Sheet`;
+
+    const statusBadge = embedInfo.src
+      ? `<span class="linked-badge ok">🟢 Live Excel Sheet</span>`
+      : (link && link.url
+          ? `<span class="linked-badge warn">🟡 OneDrive Link Added — Finish Embed</span>`
+          : `<span class="linked-badge warn">🟡 No Excel Link Yet</span>`);
+
+    let bodyHTML = "";
+    if (embedInfo.src) {
+      bodyHTML = `
+        <div class="sheet-replace-embed-wrap">
+          <iframe id="sheetReplacedIframe" src="${escapeHtml(embedInfo.src)}" class="sheet-replace-iframe" frameborder="0" allowfullscreen allow="clipboard-read; clipboard-write" title="${escapeHtml(titleText)}"></iframe>
+        </div>
+      `;
+    } else if (link && link.url && embedInfo.needsEmbedCode) {
+      bodyHTML = `
+        <div class="sheet-onedrive-guide">
+          <div class="sheet-onedrive-guide-icon">📗</div>
+          <h3>OneDrive Excel Link Connected! Choose How to Show It Live</h3>
+          <p>Microsoft blocks short <code>1drv.ms</code> share links from appearing inside other websites directly. Pick any option below so your OneDrive edits appear right here in <strong>${escapeHtml(sec.label)}</strong>:</p>
+          <div class="sheet-guide-steps">
+            <div class="sheet-guide-step">
+              <div class="sheet-guide-step-title">1️⃣ Live Excel Inside This Page (10 sec)</div>
+              <div class="sheet-guide-step-desc">Open your sheet in OneDrive → click <strong>File → Share → Embed</strong> → copy the Embed code (<code>&lt;iframe ...&gt;</code>) and paste it here. Whatever you edit in OneDrive updates live right here!</div>
+              <button type="button" id="sheetOpenEmbedSetupBtn" class="btn btn-primary btn-sm">📋 Paste Embed Code</button>
+            </div>
+            <div class="sheet-guide-step">
+              <div class="sheet-guide-step-title">2️⃣ Automatic 30s Sync (Graph API)</div>
+              <div class="sheet-guide-step-desc">Connect your Microsoft account once so every new row &amp; edit in OneDrive syncs automatically into the built-in table every 30 seconds.</div>
+              <button type="button" id="sheetGuideConnectMsBtn" class="btn btn-sheet-quick btn-sm">🔐 ${hasMsAuth ? "Sync OneDrive Now" : "Connect Microsoft"}</button>
+            </div>
+            <div class="sheet-guide-step">
+              <div class="sheet-guide-step-title">3️⃣ Open or Mirror .xlsx Right Now</div>
+              <div class="sheet-guide-step-desc">Open the OneDrive file directly in Excel Online, or drop the downloaded <code>.xlsx</code> file to mirror every row &amp; column instantly.</div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                <a href="${escapeHtml(link.url)}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">↗ Open Excel</a>
+                <button type="button" id="sheetGuideDropXlsxBtn" class="btn btn-secondary btn-sm">📥 Drop .xlsx</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    } else {
+      bodyHTML = `
+        <div class="sheet-onedrive-guide">
+          <div class="sheet-onedrive-guide-icon">📊</div>
+          <h3>Attach an Excel Sheet to Replace This Page</h3>
+          <p>Paste any <strong>OneDrive Excel Embed code</strong>, <strong>OneDrive link</strong>, or <strong>Google Sheets link</strong> to display your live online spreadsheet directly inside <strong>${escapeHtml(sec.label)}</strong>.</p>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center;">
+            <button type="button" id="sheetEmptyLinkExcelBtn" class="btn btn-primary btn-sm">📗 Paste Excel / OneDrive Link</button>
+            <button type="button" id="sheetRestoreBuiltInBtn" class="btn btn-secondary btn-sm">⇄ Back to Built-in Sheet</button>
+          </div>
+        </div>
+      `;
+    }
+
+    return `
+      <section class="card sheet-replace-card">
+        <div class="sheet-replace-bar${embedInfo.src ? "" : " needs-setup"}">
+          <div class="sheet-replace-info">
+            ${statusBadge}
+            ${link && link.url
+              ? `<a href="${escapeHtml(link.url)}" target="_blank" rel="noopener noreferrer" class="sheet-replace-title">📗 ${escapeHtml(titleText)}</a>`
+              : `<span class="sheet-replace-title">${escapeHtml(titleText)}</span>`}
+            ${link && link.lastSyncSummary ? `<span class="linked-excel-meta">${escapeHtml(link.lastSyncSummary)}</span>` : ""}
+          </div>
+          <div class="sheet-replace-actions">
+            ${embedInfo.src ? `<button type="button" id="sheetReloadEmbedBtn" class="btn btn-secondary btn-sm" title="Reload live Excel view to see latest changes">↻ Reload</button>` : ""}
+            ${!ro && autoReady ? `<button type="button" id="linkedSyncNowBtn" class="btn btn-sheet-quick btn-sm" title="Pull latest rows from OneDrive / Google Sheets into built-in records">↻ Sync Data</button>` : ""}
+            ${link && link.url ? `<a href="${escapeHtml(link.url)}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">↗ Open in Excel</a>` : ""}
+            ${ro ? "" : `<button type="button" id="linkedSettingsBtn" class="btn btn-secondary btn-sm" title="Edit Excel link, Embed code, or OneDrive API">⚙ Change Link</button>`}
+            ${ro ? "" : `<button type="button" id="sheetSwitchToBuiltInBtn" class="btn btn-sheet-quick btn-sm" title="Bring back the built-in 21-column Excel table">⇄ Built-in Sheet</button>`}
+            ${ro ? "" : `<button type="button" id="sheetHideExcelBtn" class="btn btn-sheet-hide btn-sm" title="Cut/Hide this sheet (can restore anytime)">✕ Hide Sheet</button>`}
+          </div>
+        </div>
+        ${bodyHTML}
+      </section>
+    `;
+  }
+
+  function renderHiddenSheetCardHTML(sec, ro) {
+    const link = sec && sec.linkedExcel && !sec.linkedExcel.disabled && sec.linkedExcel.url ? sec.linkedExcel : null;
+    return `
+      <section class="card sheet-hidden-card">
+        <div class="sheet-hidden-icon">🗂️</div>
+        <h3 class="sheet-hidden-title">Sheet Hidden — ${escapeHtml(sec.label)}</h3>
+        <p class="sheet-hidden-sub">Your accounting records and any linked OneDrive Excel sheet are 100% safely stored in the cloud. Bring back either sheet anytime with one click.</p>
+        <div class="sheet-hidden-actions">
+          ${ro ? "" : `<button type="button" id="sheetRestoreBuiltInBtn" class="btn btn-primary btn-sm">↺ Restore Built-in Sheet</button>`}
+          ${ro ? "" : (link
+            ? `<button type="button" id="sheetRestoreExcelBtn" class="btn btn-excel-replace btn-sm">📗 Restore ${escapeHtml(link.name || "Linked Excel")}</button>`
+            : `<button type="button" id="sheetReplaceExcelBtn" class="btn btn-excel-replace btn-sm">📗 Insert OneDrive / Google Excel</button>`)}
+          ${ro ? "" : `<button type="button" id="sheetEmptyLinkExcelBtn" class="btn btn-secondary btn-sm">⚙ Change Excel Link</button>`}
+        </div>
+      </section>
+    `;
+  }
+
   function renderLinkedExcelBarHTML(sec, ro) {
     const link = sec && sec.linkedExcel;
     if (!link || link.disabled || !link.url) {
@@ -6136,7 +6615,8 @@
           ? `Connected via Microsoft Graph API • Last sync: ${link.lastSyncAt || "Just now"}`
           : "OneDrive linked — click Connect MS / Setup to enable live Microsoft Graph auto-sync, or Drop .xlsx to mirror instantly.")
       : (link.lastSyncAt ? `Last synced: ${link.lastSyncAt}${link.lastSyncSummary ? " • " + link.lastSyncSummary : ""}` : "Ready to pull new rows automatically.");
-    const embedSrc = extractEmbedSrc(link.embedUrl || "");
+    const embedInfo = resolveEmbeddableExcelInfo(link);
+    const embedSrc = embedInfo.src;
     const embedFrameHTML = (embedSrc && link.embedOpen)
       ? `
         <div class="linked-embed-frame-wrap" id="linkedEmbedFrameWrap">
@@ -6144,6 +6624,7 @@
             <span>📊 Live Online Excel View — ${escapeHtml(link.name || sec.label)}</span>
             <div style="display:flex;gap:6px;align-items:center;">
               <a href="${escapeHtml(link.url)}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">↗ Full Tab</a>
+              ${ro ? "" : `<button type="button" id="linkedSwitchFullReplaceBtn" class="btn btn-sheet-quick btn-sm">⇄ Full Sheet Mode</button>`}
               ${ro ? "" : `<button type="button" id="linkedCloseEmbedBtn" class="btn btn-secondary btn-sm">✕ Hide Embed</button>`}
             </div>
           </div>
@@ -6165,6 +6646,7 @@
           <a href="${escapeHtml(link.url)}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">↗ Open Excel</a>
           ${embedSrc ? `<button type="button" id="linkedToggleEmbedBtn" class="btn btn-secondary btn-sm">${link.embedOpen ? "▾ Hide Embed" : "📺 Live View"}</button>` : ""}
           ${ro ? "" : `
+            <button type="button" id="linkedSwitchFullReplaceBtn" class="btn btn-excel-replace btn-sm" title="Hide built-in table and show this Excel sheet full size">⇄ Replace Table</button>
             ${isAutoReady
               ? `<button type="button" id="linkedSyncNowBtn" class="btn btn-sheet-quick btn-sm" title="Fetch & mirror latest rows + columns automatically">↻ Sync Now</button>`
               : `<button type="button" id="linkedSyncNowBtn" class="btn btn-sheet-quick btn-sm" title="Connect Microsoft API / Auto-Sync">${link.msClientId ? "🔐 Connect Microsoft" : "↻ Auto-Sync Setup"}</button>`}
@@ -6370,7 +6852,7 @@
     }
   }
 
-  function openLinkedExcelModal(sec) {
+  function openLinkedExcelModal(sec, defaultReplaceMode) {
     if (isViewerMode() || !sec) return;
     const link = sec.linkedExcel && !sec.linkedExcel.disabled ? sec.linkedExcel : { name: "", url: "", embedUrl: "", msClientId: "", autoSync: true };
     const savedCid = (link.msClientId || localStorage.getItem(STORAGE_KEY_MS_CLIENT) || "").trim();
@@ -6378,22 +6860,23 @@
     const hasMsAuth = Boolean(msTok && msTok.access_token);
     const kind = detectLinkedSheetKind(link.url);
     const isOneDrive = kind === "onedrive";
+    const replaceChecked = defaultReplaceMode === true || getSheetDisplayMode(sec) === "excel-embed";
     const statusBox = isOneDrive
       ? (hasMsAuth
-          ? `<div class="linked-modal-notice ok"><strong>🟢 Microsoft OneDrive Connected!</strong> Auto-sync pulls new rows &amp; updates from <strong>${escapeHtml(link.name || "OneDrive")}</strong> automatically.</div>`
+          ? `<div class="linked-modal-notice ok"><strong>🟢 Microsoft OneDrive Connected!</strong> Auto-sync pulls new rows &amp; updates from <strong>${escapeHtml(link.name || "OneDrive")}</strong> automatically every 30s.</div>`
           : `<div class="linked-modal-notice warn">
-               <strong>Microsoft OneDrive Live Auto-Sync Setup:</strong><br/>
-               1️⃣ <strong>Automatic OneDrive Sync:</strong> Paste your Microsoft Azure SPA <code>Application (client) ID</code> below &amp; click <strong>🔐 Connect Microsoft Account</strong>.<br/>
-               2️⃣ <strong>Instant Mirror (No Azure needed):</strong> Click <strong>📥 Drop .xlsx File</strong> to clone all columns &amp; rows identically right now.<br/>
-               3️⃣ <strong>Live View Inside Page:</strong> In Excel Online click <em>File → Share → Embed</em> and paste the Embed link below to display Excel live right inside <strong>${escapeHtml(sec.label)}</strong>.
+               <strong>Microsoft OneDrive Live Sheet &amp; Auto-Sync Setup:</strong><br/>
+               1️⃣ <strong>Show Live Excel Here (10 sec, No Azure):</strong> Open Excel in OneDrive → <em>File → Share → Embed</em> → copy the Embed code &amp; paste it in <strong>Embed URL / &lt;iframe&gt;</strong> below.<br/>
+               2️⃣ <strong>Automatic 30s Row Sync:</strong> Paste your Microsoft Azure SPA <code>Application (client) ID</code> &amp; click <strong>🔐 Connect Microsoft</strong>.<br/>
+               3️⃣ <strong>Instant Copy:</strong> Click <strong>📥 Drop .xlsx File</strong> to clone all columns &amp; rows right now.
              </div>`)
       : (kind === "gsheets" || kind === "csv"
-          ? `<div class="linked-modal-notice ok"><strong>🟢 Live Auto-Sync Supported!</strong> Every time you open <strong>${escapeHtml(sec.label)}</strong> (and every 30s when Auto-Sync is ON), new rows &amp; columns will pull in automatically.</div>`
-          : `<div class="linked-modal-notice">Paste a <strong>OneDrive Excel link</strong> or a <strong>Google Sheets Published CSV link</strong>.</div>`);
+          ? `<div class="linked-modal-notice ok"><strong>🟢 Live Embed + 30s Auto-Sync Supported!</strong> Google Sheets shows live inside this page AND auto-syncs new rows &amp; columns every 30 seconds.</div>`
+          : `<div class="linked-modal-notice">Paste any <strong>OneDrive Excel link</strong>, <strong>Embed &lt;iframe&gt; code</strong>, or <strong>Google Sheets link</strong>.</div>`);
 
     openExcelToolModal(
       `Linked Excel — ${sec.label}`,
-      "Connect Microsoft OneDrive API, Live Excel Embed, or Auto-Sync CSV",
+      "Replace built-in sheet with live OneDrive / Google Excel & auto-sync",
       `
         <div class="linked-modal-form">
           ${statusBox}
@@ -6406,13 +6889,17 @@
             <input type="url" id="lnkUrlInput" value="${escapeHtml(link.url || "")}" placeholder="https://1drv.ms/x/... or https://docs.google.com/spreadsheets/..." />
           </div>
           <div class="form-field" style="margin-top:9px;">
-            <label for="lnkMsClientInput">Microsoft Azure App Client ID <em>(for automatic OneDrive Graph Sync)</em></label>
-            <input type="text" id="lnkMsClientInput" value="${escapeHtml(savedCid)}" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" />
-          </div>
-          <div class="form-field" style="margin-top:9px;">
-            <label for="lnkEmbedInput">Embed URL or &lt;iframe&gt; Code <em>(Optional — shows Excel live inside ${escapeHtml(sec.label)})</em></label>
+            <label for="lnkEmbedInput">Embed URL or &lt;iframe&gt; Code <em>(Paste OneDrive File → Share → Embed code to show live inside ${escapeHtml(sec.label)})</em></label>
             <input type="text" id="lnkEmbedInput" value="${escapeHtml(link.embedUrl || "")}" placeholder="Paste OneDrive File → Share → Embed code or URL..." />
           </div>
+          <div class="form-field" style="margin-top:9px;">
+            <label for="lnkMsClientInput">Microsoft Azure App Client ID <em>(Optional — for 30s background OneDrive Graph Sync)</em></label>
+            <input type="text" id="lnkMsClientInput" value="${escapeHtml(savedCid)}" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" />
+          </div>
+          <label class="linked-auto-check">
+            <input type="checkbox" id="lnkReplaceModeCheck" ${replaceChecked ? "checked" : ""} />
+            <span><strong>Replace built-in sheet</strong> with this live Excel view inside ${escapeHtml(sec.label)} (you can switch back anytime)</span>
+          </label>
           <label class="linked-auto-check">
             <input type="checkbox" id="lnkAutoSyncCheck" ${link.autoSync !== false ? "checked" : ""} />
             <span>Auto-sync new rows every 30 seconds while viewing this sheet</span>
@@ -6426,7 +6913,7 @@
               ${link.url ? `<button type="button" id="lnkRemoveBtn" class="btn btn-danger btn-sm">Unlink</button>` : ""}
             </div>
             <div style="display:flex;gap:6px;flex-wrap:wrap;">
-              <button type="button" id="lnkSaveSyncBtn" class="btn btn-primary btn-sm">Save & Sync</button>
+              <button type="button" id="lnkSaveSyncBtn" class="btn btn-primary btn-sm">Save &amp; Show Excel</button>
             </div>
           </div>
         </div>
@@ -6474,6 +6961,7 @@
       remBtn.addEventListener("click", () => {
         if (!confirm(`Remove linked Excel URL from "${sec.label}"?`)) return;
         sec.linkedExcel = { url: "", name: "", embedUrl: "", embedOpen: false, msClientId: "", autoSync: false, disabled: true };
+        if (sec.sheetDisplayMode === "excel-embed") sec.sheetDisplayMode = "builtin";
         saveJSON(STORAGE_KEY_SECTIONS, state.sections);
         syncWorkspaceToCloud();
         closeDynamicOverlay();
@@ -6490,33 +6978,42 @@
         const nextEmbed = extractEmbedSrc(document.getElementById("lnkEmbedInput").value || "");
         const nextCid = (document.getElementById("lnkMsClientInput").value || "").trim();
         const nextAuto = Boolean(document.getElementById("lnkAutoSyncCheck").checked);
-        if (!nextUrl) { showToast("Please enter a valid Excel or Google Sheets URL"); return; }
+        const wantReplace = Boolean(document.getElementById("lnkReplaceModeCheck").checked);
+        if (!nextUrl && !nextEmbed) {
+          showToast("Please paste a valid OneDrive / Excel URL or Embed code");
+          return;
+        }
         if (nextCid) localStorage.setItem(STORAGE_KEY_MS_CLIENT, nextCid);
-        const nextKind = detectLinkedSheetKind(nextUrl);
+        const finalUrl = nextUrl || nextEmbed;
+        const nextKind = detectLinkedSheetKind(finalUrl);
         sec.linkedExcel = {
           name: nextName,
-          url: nextUrl,
+          url: finalUrl,
           embedUrl: nextEmbed,
-          embedOpen: Boolean(nextEmbed && link.embedOpen),
+          embedOpen: Boolean(nextEmbed && !wantReplace),
           msClientId: nextCid,
           autoSync: nextAuto,
-          lastSyncAt: "",
-          lastSyncSummary: "",
+          lastSyncAt: link.lastSyncAt || "",
+          lastSyncSummary: link.lastSyncSummary || "",
           disabled: false,
         };
+        sec.sheetDisplayMode = wantReplace ? "excel-embed" : "builtin";
         saveJSON(STORAGE_KEY_SECTIONS, state.sections);
         syncWorkspaceToCloud();
         closeDynamicOverlay();
         renderPreservingTableScroll(null);
         if (nextKind === "gsheets" || nextKind === "csv" || (nextKind === "onedrive" && loadMsToken())) {
           syncLinkedExcelNow(sec, false);
+        } else if (nextEmbed) {
+          showToast(`📗 Live Excel sheet loaded inside ${sec.label}!`);
         } else {
-          showToast("🔗 Link saved! Connect Microsoft Client ID or use Drop .xlsx to pull rows.");
+          showToast("🔗 Link saved! Paste Embed code for live view or Connect Microsoft for 30s auto-sync.");
         }
       });
     }
   }
 
+  let lastAutoSyncAttemptMs = 0;
   function setupLinkedAutoSyncTimer(sec) {
     if (linkedAutoSyncTimer) {
       clearInterval(linkedAutoSyncTimer);
@@ -6526,23 +7023,121 @@
     const kind = detectLinkedSheetKind(sec.linkedExcel.url);
     const hasMs = kind === "onedrive" && Boolean(loadMsToken());
     if (kind !== "gsheets" && kind !== "csv" && !hasMs) return;
+    const now = Date.now();
+    if (now - lastAutoSyncAttemptMs > 25000) {
+      lastAutoSyncAttemptMs = now;
+      setTimeout(() => {
+        if (state.view === sec.key && !document.hidden) {
+          syncLinkedExcelNow(sec, true);
+        }
+      }, 650);
+    }
     linkedAutoSyncTimer = setInterval(() => {
       if (state.view === sec.key && !document.hidden) {
+        lastAutoSyncAttemptMs = Date.now();
         syncLinkedExcelNow(sec, true);
       }
     }, 30000);
   }
 
   function bindDetailEvents(sec) {
-    bindExcelRibbonAndSelectionEvents(sec);
     setupLinkedAutoSyncTimer(sec);
+
+    // Wire Replace / Hide / Restore Sheet buttons (active in ALL 3 display modes!)
+    const setModeAndRender = (mode, toastMsg) => {
+      if (isViewerMode()) return;
+      sec.sheetDisplayMode = mode;
+      saveJSON(STORAGE_KEY_SECTIONS, state.sections);
+      syncWorkspaceToCloud();
+      render();
+      if (toastMsg) showToast(toastMsg);
+    };
+
+    const replaceExcelBtn = document.getElementById("sheetReplaceExcelBtn");
+    if (replaceExcelBtn) {
+      replaceExcelBtn.addEventListener("click", () => {
+        const hasLink = Boolean(sec.linkedExcel && !sec.linkedExcel.disabled && (sec.linkedExcel.url || sec.linkedExcel.embedUrl));
+        if (hasLink) {
+          setModeAndRender("excel-embed", `Switched ${sec.label} to Live Excel mode`);
+        } else {
+          openLinkedExcelModal(sec, true);
+        }
+      });
+    }
+    const hideBuiltInBtn = document.getElementById("sheetHideBuiltInBtn");
+    if (hideBuiltInBtn) {
+      hideBuiltInBtn.addEventListener("click", () => {
+        setModeAndRender("hidden", `Sheet hidden — click "Restore Built-in Sheet" anytime to bring it back`);
+      });
+    }
+    const hideExcelBtn = document.getElementById("sheetHideExcelBtn");
+    if (hideExcelBtn) {
+      hideExcelBtn.addEventListener("click", () => {
+        setModeAndRender("hidden", `Excel sheet hidden — click Restore anytime`);
+      });
+    }
+    const switchToBuiltInBtn = document.getElementById("sheetSwitchToBuiltInBtn");
+    if (switchToBuiltInBtn) {
+      switchToBuiltInBtn.addEventListener("click", () => {
+        setModeAndRender("builtin", `Restored built-in ${sec.label} table`);
+      });
+    }
+    const restoreBuiltInBtn = document.getElementById("sheetRestoreBuiltInBtn");
+    if (restoreBuiltInBtn) {
+      restoreBuiltInBtn.addEventListener("click", () => {
+        setModeAndRender("builtin", `Restored built-in ${sec.label} table`);
+      });
+    }
+    const restoreExcelBtn = document.getElementById("sheetRestoreExcelBtn");
+    if (restoreExcelBtn) {
+      restoreExcelBtn.addEventListener("click", () => {
+        setModeAndRender("excel-embed", `Restored linked Excel sheet`);
+      });
+    }
+    const switchFullReplaceBtn = document.getElementById("linkedSwitchFullReplaceBtn");
+    if (switchFullReplaceBtn) {
+      switchFullReplaceBtn.addEventListener("click", () => {
+        setModeAndRender("excel-embed", `Switched to full Live Excel Sheet view`);
+      });
+    }
+    const reloadEmbedBtn = document.getElementById("sheetReloadEmbedBtn");
+    if (reloadEmbedBtn) {
+      reloadEmbedBtn.addEventListener("click", () => {
+        const frame = document.getElementById("sheetReplacedIframe");
+        if (frame) {
+          const curSrc = frame.getAttribute("src") || "";
+          frame.setAttribute("src", curSrc);
+          showToast("↻ Reloaded live Excel sheet");
+        }
+      });
+    }
+    const openEmbedSetupBtn = document.getElementById("sheetOpenEmbedSetupBtn");
+    if (openEmbedSetupBtn) openEmbedSetupBtn.addEventListener("click", () => openLinkedExcelModal(sec, true));
+    const emptyLinkExcelBtn = document.getElementById("sheetEmptyLinkExcelBtn");
+    if (emptyLinkExcelBtn) emptyLinkExcelBtn.addEventListener("click", () => openLinkedExcelModal(sec, true));
+    const guideConnectMsBtn = document.getElementById("sheetGuideConnectMsBtn");
+    if (guideConnectMsBtn) {
+      guideConnectMsBtn.addEventListener("click", () => {
+        const tok = loadMsToken();
+        if (tok && tok.access_token) syncLinkedExcelNow(sec, false);
+        else openLinkedExcelModal(sec, true);
+      });
+    }
+    const guideDropXlsxBtn = document.getElementById("sheetGuideDropXlsxBtn");
+    if (guideDropXlsxBtn) guideDropXlsxBtn.addEventListener("click", () => openImportModal(sec.key));
 
     const lnkSyncBtn = document.getElementById("linkedSyncNowBtn");
     if (lnkSyncBtn) lnkSyncBtn.addEventListener("click", () => syncLinkedExcelNow(sec, false));
     const lnkImpBtn = document.getElementById("linkedImportFileBtn");
     if (lnkImpBtn) lnkImpBtn.addEventListener("click", () => openImportModal(sec.key));
     const lnkSetBtn = document.getElementById("linkedSettingsBtn");
-    if (lnkSetBtn) lnkSetBtn.addEventListener("click", () => openLinkedExcelModal(sec));
+    if (lnkSetBtn) lnkSetBtn.addEventListener("click", () => openLinkedExcelModal(sec, getSheetDisplayMode(sec) === "excel-embed"));
+
+    if (getSheetDisplayMode(sec) !== "builtin") {
+      return;
+    }
+
+    bindExcelRibbonAndSelectionEvents(sec);
     const lnkToggleEmbed = document.getElementById("linkedToggleEmbedBtn");
     if (lnkToggleEmbed) {
       lnkToggleEmbed.addEventListener("click", () => {
@@ -7173,6 +7768,12 @@
       sKpiLabel.value = existing.kpiLabel || "";
       sTypes.value = (existing.types || []).join(", ");
       sStatuses.value = (existing.statuses || []).join(", ");
+      const sLinkedUrlEl = document.getElementById("sLinkedUrl");
+      const sLinkedEmbedEl = document.getElementById("sLinkedEmbedUrl");
+      const sDisplayModeEl = document.getElementById("sDisplayMode");
+      if (sLinkedUrlEl) sLinkedUrlEl.value = (existing.linkedExcel && !existing.linkedExcel.disabled && existing.linkedExcel.url) || "";
+      if (sLinkedEmbedEl) sLinkedEmbedEl.value = (existing.linkedExcel && !existing.linkedExcel.disabled && existing.linkedExcel.embedUrl) || "";
+      if (sDisplayModeEl) sDisplayModeEl.value = getSheetDisplayMode(existing);
       renderIconPicker(existing.icon || "document");
       deleteSectionBtn.classList.toggle("hidden", state.sections.length <= 1);
     } else {
@@ -7190,6 +7791,12 @@
       sKpiLabel.value = "";
       sTypes.value = "General, Advance, Monthly, Other";
       sStatuses.value = "Completed, Processing, Pending, Cancelled";
+      const sLinkedUrlEl = document.getElementById("sLinkedUrl");
+      const sLinkedEmbedEl = document.getElementById("sLinkedEmbedUrl");
+      const sDisplayModeEl = document.getElementById("sDisplayMode");
+      if (sLinkedUrlEl) sLinkedUrlEl.value = "";
+      if (sLinkedEmbedEl) sLinkedEmbedEl.value = "";
+      if (sDisplayModeEl) sDisplayModeEl.value = "builtin";
       renderIconPicker("money");
       deleteSectionBtn.classList.add("hidden");
     }
@@ -7215,6 +7822,27 @@
 
     const existingKey = editSectionKey.value;
     const prevSec = existingKey ? getSection(existingKey) : null;
+    const sLinkedUrlEl = document.getElementById("sLinkedUrl");
+    const sLinkedEmbedEl = document.getElementById("sLinkedEmbedUrl");
+    const sDisplayModeEl = document.getElementById("sDisplayMode");
+    const typedLinkUrl = sLinkedUrlEl ? sLinkedUrlEl.value.trim() : "";
+    const typedEmbed = sLinkedEmbedEl ? extractEmbedSrc(sLinkedEmbedEl.value.trim()) : "";
+    const chosenDisplayMode = sDisplayModeEl ? sDisplayModeEl.value : getSheetDisplayMode(prevSec);
+    let nextLinkedExcel = prevSec && prevSec.linkedExcel ? { ...prevSec.linkedExcel } : null;
+    if (typedLinkUrl || typedEmbed) {
+      const prevLnk = (prevSec && prevSec.linkedExcel && !prevSec.linkedExcel.disabled) ? prevSec.linkedExcel : {};
+      nextLinkedExcel = {
+        ...prevLnk,
+        name: prevLnk.name || `${label}.xlsx`,
+        url: typedLinkUrl || prevLnk.url || typedEmbed,
+        embedUrl: typedEmbed,
+        autoSync: prevLnk.autoSync !== false,
+        disabled: false,
+      };
+    } else if (sLinkedUrlEl && prevSec && prevSec.linkedExcel && prevSec.linkedExcel.url && !typedLinkUrl) {
+      nextLinkedExcel = { url: "", name: "", embedUrl: "", embedOpen: false, msClientId: "", autoSync: false, disabled: true };
+    }
+
     const secData = {
       key: existingKey || slugify(label),
       label,
@@ -7222,7 +7850,7 @@
       title: sTitle.value.trim() || `${label} View`,
       subtitle: sSubtitle.value.trim() || `Track ${label} accounts, payments, and pending dues`,
       kpiLabel: sKpiLabel.value.trim() || `Total ${label} Amount`,
-      trackerTitle: `${label} Tracker`,
+      trackerTitle: (prevSec && prevSec.trackerTitle) ? prevSec.trackerTitle : `${label} Tracker`,
       nameLabel: sNameCol.value.trim() || "Employee Name",
       docLabel: sDocCol.value.trim() || "Iqama / Ref No.",
       typeLabel: sTypeCol.value.trim() || "Category",
@@ -7231,10 +7859,17 @@
       types: parseCsvList(sTypes.value, ["General", "Other"]),
       statuses: parseCsvList(sStatuses.value, ["Completed", "Processing", "Pending", "Cancelled"]),
       extraColumns: prevSec && Array.isArray(prevSec.extraColumns) ? prevSec.extraColumns : getDefaultExtraColumnsForSection(existingKey || slugify(label)),
+      sheetDisplayMode: (chosenDisplayMode === "excel-embed" || chosenDisplayMode === "hidden") ? chosenDisplayMode : "builtin",
+      ...(nextLinkedExcel ? { linkedExcel: nextLinkedExcel } : {}),
+      ...(prevSec && prevSec.sheetLayout ? { sheetLayout: prevSec.sheetLayout } : {}),
       ...(prevSec && prevSec.bannerTitle ? { bannerTitle: prevSec.bannerTitle } : {}),
       ...(prevSec && prevSec.ivLabels ? { ivLabels: prevSec.ivLabels } : {}),
       ...(prevSec && Array.isArray(prevSec.hiddenCols) ? { hiddenCols: prevSec.hiddenCols } : {}),
       ...(prevSec && prevSec.sheetStyle ? { sheetStyle: prevSec.sheetStyle } : {}),
+      ...(prevSec && Array.isArray(prevSec.subSheets) ? { subSheets: prevSec.subSheets } : {}),
+      ...(prevSec && prevSec.activeSubSheetId ? { activeSubSheetId: prevSec.activeSubSheetId } : {}),
+      ...(prevSec && prevSec.appTheme ? { appTheme: prevSec.appTheme } : {}),
+      ...(prevSec && prevSec.migratedNewVisa ? { migratedNewVisa: prevSec.migratedNewVisa } : {}),
     };
 
     if (existingKey) {
@@ -8439,7 +9074,7 @@
   const installAppBtn = document.getElementById("installAppBtn");
 
   if ("serviceWorker" in navigator && window.location.protocol.startsWith("http")) {
-    navigator.serviceWorker.register("./sw.js?v=28").catch(() => {});
+    navigator.serviceWorker.register("./sw.js?v=29").catch(() => {});
   }
 
   window.addEventListener("beforeinstallprompt", (e) => {

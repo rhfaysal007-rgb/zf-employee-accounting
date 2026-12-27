@@ -1,6 +1,6 @@
 {
-  "version": "3.5.0",
-  "releasedAt": "2026-12-24",
-  "title": "New Visa Page (Al Jubail Office 101) + Microsoft OneDrive Graph OAuth Auto-Sync & Live Embed",
-  "notes": "Created dedicated New Visa sidebar page mirroring Al Jubail Office 101 with built-in Microsoft OneDrive Graph API (OAuth2 PKCE) 30-second live auto-sync, row update + insert mirroring, interactive Live Excel Embed view toggle, and 1-click Drop .xlsx mirror import."
+  "version": "3.6.0",
+  "releasedAt": "2026-12-27",
+  "title": "Replace Sheet with Live OneDrive Excel + Hide / Restore Anytime",
+  "notes": "On every page (including Visa Tracker), you can now Replace the built-in table with a live OneDrive / Google Excel sheet, Hide/Cut the sheet, or Restore the built-in table anytime with 1 click. Also added OneDrive/Excel link attachment directly inside the Add/Edit Sidebar Button modal, plus instant + automatic 30s OneDrive/CSV sync."
 }
