@@ -5844,3 +5844,209 @@ html[data-app-theme="ios-dark"] .sheet-locked-input {
   border-color: #475569;
   color: #f1f5f9;
 }
+
+/* ==================== EXCEL 365 SPLIT BUTTONS & VISUAL POPOVERS ==================== */
+.o365-split {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 5px;
+  border: 1px solid transparent;
+  transition: background 0.12s ease, border-color 0.12s ease;
+}
+
+.o365-split:hover {
+  background: #f3f2f1;
+  border-color: #e1dfdd;
+}
+
+.o365-split .o365-split-main {
+  border: none !important;
+  border-radius: 5px 0 0 5px !important;
+  padding-right: 4px !important;
+}
+
+.o365-split-arrow {
+  height: 28px;
+  width: 15px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: #605e5c;
+  font-size: 9px;
+  cursor: pointer;
+  border-radius: 0 5px 5px 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.o365-split-arrow:hover {
+  background: #e1dfdd;
+  color: #0f172a;
+}
+
+.o365-styles-trigger {
+  gap: 5px;
+  font-weight: 600 !important;
+  padding: 0 9px !important;
+}
+
+.o365-styles-ico {
+  color: #107c41;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.o365-popover {
+  position: fixed;
+  z-index: 2500;
+  background: #ffffff;
+  border: 1px solid #d2d0ce;
+  border-radius: 10px;
+  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.18), 0 2px 6px rgba(15, 23, 42, 0.08);
+  padding: 10px 12px;
+  font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, sans-serif;
+  max-height: calc(100vh - 24px);
+  overflow-y: auto;
+}
+
+.o365-popover-styles {
+  width: min(690px, calc(100vw - 20px));
+}
+
+.o365-popover-menu {
+  min-width: 225px;
+  padding: 6px;
+}
+
+.o365-cs-section {
+  font-size: 12px;
+  font-weight: 700;
+  color: #201f1e;
+  margin: 10px 0 6px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid #edebe9;
+}
+
+.o365-cs-section:first-child {
+  margin-top: 2px;
+}
+
+.o365-cs-grid-4 {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.o365-cs-grid-5 {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.o365-cs-grid-6 {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.o365-cs-tile {
+  min-height: 30px;
+  padding: 5px 8px;
+  border-radius: 2px;
+  border: 1px solid transparent;
+  background: #ffffff;
+  color: #201f1e;
+  font-size: 11.5px;
+  text-align: left;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: transform 0.08s ease, box-shadow 0.1s ease;
+}
+
+.o365-cs-tile:hover {
+  outline: 2px solid #107c41;
+  outline-offset: 1px;
+  z-index: 2;
+  position: relative;
+}
+
+.o365-cs-tile.is-nf {
+  background: #faf9f8;
+  border-color: #edebe9;
+}
+
+.o365-menu-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 10px;
+  border: none;
+  background: transparent;
+  color: #201f1e;
+  font-size: 12.5px;
+  text-align: left;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.o365-menu-item span {
+  font-size: 15px;
+  width: 20px;
+  text-align: center;
+  color: #107c41;
+  flex-shrink: 0;
+}
+
+.o365-menu-item strong {
+  display: block;
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+.o365-menu-item small {
+  display: block;
+  font-size: 11px;
+  color: #605e5c;
+}
+
+.o365-menu-item:hover {
+  background: #f3f2f1;
+}
+
+.o365-menu-sep {
+  height: 1px;
+  background: #edebe9;
+  margin: 5px 6px;
+}
+
+html[data-app-theme="ios-dark"] .o365-popover {
+  background: #1b2436;
+  border-color: #33425f;
+}
+html[data-app-theme="ios-dark"] .o365-cs-section {
+  color: #f1f5f9;
+  border-bottom-color: #33425f;
+}
+html[data-app-theme="ios-dark"] .o365-menu-item {
+  color: #e2e8f0;
+}
+html[data-app-theme="ios-dark"] .o365-menu-item:hover,
+html[data-app-theme="ios-dark"] .o365-split:hover,
+html[data-app-theme="ios-dark"] .o365-split-arrow:hover {
+  background: #2b3952;
+}
+html[data-app-theme="ios-dark"] .o365-menu-item small {
+  color: #94a3b8;
+}
+html[data-app-theme="ios-dark"] .o365-menu-sep {
+  background: #33425f;
+}
+@media (max-width: 640px) {
+  .o365-cs-grid-6 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .o365-cs-grid-5 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .o365-cs-grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

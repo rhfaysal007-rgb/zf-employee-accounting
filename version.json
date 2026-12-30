@@ -1,6 +1,6 @@
 {
-  "version": "3.10.0",
+  "version": "3.11.0",
   "releasedAt": "2026-12-30",
-  "title": "Whole-Sheet Password Lock + Cleaner Deleted Sheet Card",
-  "notes": "Removed the '+ New 21-Col Visa Sheet' option from the Sheet Deleted card and added a per-sheet SHA-256 password lock. Click 'Lock Sheet' on any page (Built-in, Live Excel, Hidden, or Deleted) to protect the entire sheet with a password and optional hint; locked sheets show a 🔒 badge in the sidebar and sync across devices via Firebase Cloud."
+  "title": "Excel 365 Cell Styles Gallery + Merge/Borders/AutoSum/Sort Menus",
+  "notes": "Added the full visual Microsoft Excel 365 Cell Styles gallery (Good/Bad/Neutral, Data & Model, Titles & Headings, 24 Themed Accent Styles, and Number Formats), plus real dropdown menus for Merge & Center (Merge Across, Merge Cells, Unmerge), Borders, AutoSum (Sum/Average/Count/Max/Min), and Sort & Filter — all anchored via non-clipping popovers."
 }

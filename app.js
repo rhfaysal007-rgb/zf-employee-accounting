@@ -4,13 +4,13 @@
 
   // Self-heal if CDN/browser served a stale cached index.html alongside the updated app.js
   if (!document.getElementById("sectionForm") || !document.getElementById("sidebarNav") || !document.getElementById("shareModal") || !document.getElementById("notifBtn") || !document.getElementById("authOverlay") || !document.getElementById("importModal") || !document.getElementById("addColModal")) {
-    if (window.location.protocol.startsWith("http") && !window.location.search.includes("v=38")) {
-      window.location.replace(window.location.pathname + "?v=38" + window.location.hash);
+    if (window.location.protocol.startsWith("http") && !window.location.search.includes("v=39")) {
+      window.location.replace(window.location.pathname + "?v=39" + window.location.hash);
     }
     return;
   }
 
-  const CURRENT_APP_VERSION  = "3.10.0";
+  const CURRENT_APP_VERSION  = "3.11.0";
   const STORAGE_KEY_RECORDS  = "zf_employee_accounting_v1";
   const STORAGE_KEY_SECTIONS = "zf_employee_accounting_sections_v2";
   const STORAGE_KEY_CONFIG   = "zf_employee_accounting_config_v2";
@@ -543,10 +543,10 @@
         writer.close();
         const buf = await new Response(cs.readable).arrayBuffer();
         const token = bytesToBase64Url(new Uint8Array(buf));
-        return `${baseUrl}?v=38#vz=${token}`;
+        return `${baseUrl}?v=39#vz=${token}`;
       } catch (_) {}
     }
-    return `${baseUrl}?v=38#view=${bytesToBase64Url(jsonBytes)}`;
+    return `${baseUrl}?v=39#view=${bytesToBase64Url(jsonBytes)}`;
   }
 
   async function tryLoadSharedViewerHash() {
@@ -1774,12 +1774,21 @@
     if (merged.bold) rules.push("font-weight:800 !important");
     if (merged.italic) rules.push("font-style:italic !important");
     if (merged.underline) rules.push("text-decoration:underline !important");
+    if (merged.fontSize) rules.push(`font-size:${Number(merged.fontSize)}px !important`);
     if (merged.bg) rules.push(`background:${merged.bg} !important`);
     if (merged.color) rules.push(`color:${merged.color} !important`);
     if (merged.align) rules.push(`text-align:${merged.align} !important`);
     if (merged.vAlign) rules.push(`vertical-align:${merged.vAlign} !important`);
     if (merged.borderStyle === "thick") rules.push("border:2px solid #0f172a !important");
+    else if (merged.borderStyle === "all") rules.push("border:1px solid #475569 !important");
     else if (merged.borderStyle === "bottom") rules.push("border-bottom:2.5px solid #0f172a !important");
+    else if (merged.borderStyle === "double-bottom") rules.push("border-top:1px solid #4472c4 !important;border-bottom:3px double #4472c4 !important");
+    else if (merged.borderStyle === "box-gray") rules.push("border:1px solid #7f7f7f !important");
+    else if (merged.borderStyle === "box-double") rules.push("border:3px double #3f3f3f !important");
+    else if (merged.borderStyle === "heading-1") rules.push("border-bottom:2px solid #4472c4 !important");
+    else if (merged.borderStyle === "heading-2") rules.push("border-bottom:1.5px solid #8faadc !important");
+    else if (merged.borderStyle === "heading-3") rules.push("border-bottom:1px solid #b4c6e7 !important");
+    else if (merged.borderStyle === "linked") rules.push("border-bottom:3px double #fa7d00 !important");
     else if (merged.borderStyle === "none") rules.push("border-color:transparent !important");
     return rules.length ? ` style="${rules.join(";")}"` : "";
   }
@@ -1926,7 +1935,10 @@
         <button type="button" class="o365-btn o365-fmt-btn" id="ribbonBoldBtn" data-fmt-toggle="bold" title="Bold"><strong>B</strong></button>
         <button type="button" class="o365-btn o365-fmt-btn" id="ribbonItalicBtn" data-fmt-toggle="italic" title="Italic"><em>I</em></button>
         <button type="button" class="o365-btn o365-fmt-btn" id="ribbonUnderlineBtn" data-fmt-toggle="underline" title="Underline"><span style="text-decoration:underline;">U</span></button>
-        <button type="button" class="o365-btn" id="ribbonBorderCycleBtn" title="Cycle Borders: All / Thick Box / Bottom / None">⊞</button>
+        <div class="o365-split">
+          <button type="button" class="o365-btn o365-split-main" id="ribbonBorderCycleBtn" title="Borders (click to cycle, or click ▾ for menu)">⊞</button>
+          <button type="button" class="o365-split-arrow" id="o365BordersDropBtn" title="More Borders" aria-label="Borders menu">▾</button>
+        </div>
         <label class="o365-color-btn" title="Fill Color (Header, Column, or Active Cell)">
           <span class="o365-color-ico">🪣<i class="o365-color-bar" style="background:#fff200;"></i></span>
           <input type="color" id="ribbonFillColor" class="excel-color-input" value="#fff200" />
@@ -1953,7 +1965,10 @@
         <button type="button" class="o365-btn" data-fmt-align="center" title="Align Center">☰</button>
         <button type="button" class="o365-btn" data-fmt-align="right" title="Align Right">⫸</button>
         <button type="button" class="o365-btn${st.wrapText ? " active" : ""}" id="ribbonWrapTextBtn" title="Wrap Text">↩</button>
-        <button type="button" class="o365-btn" id="ribbonMergeCenterBtn" title="Merge & Center">⊞</button>
+        <div class="o365-split">
+          <button type="button" class="o365-btn o365-split-main" id="ribbonMergeCenterBtn" title="Merge & Center">⊞</button>
+          <button type="button" class="o365-split-arrow" id="o365MergeDropBtn" title="Merge & Center Options (Merge Across, Merge Cells, Unmerge)" aria-label="Merge options">▾</button>
+        </div>
       </div>
 
       <div class="o365-divider"></div>
@@ -1975,15 +1990,9 @@
       <div class="o365-group">
         <button type="button" class="o365-btn o365-btn-pill${st.condFmt ? " active" : ""}" id="ribbonCondFmtBtn" title="Conditional Formatting">🎨</button>
         <button type="button" class="o365-btn o365-btn-pill${st.tableTheme !== "default" ? " active" : ""}" id="ribbonTableThemeBtn" title="Format as Table">▦</button>
-        <select id="ribbonCellStyleSelect" class="o365-select o365-style-sel" title="Cell Styles">
-          <option value="">Styles ▾</option>
-          <option value="good">Good</option>
-          <option value="bad">Bad</option>
-          <option value="neutral">Neutral</option>
-          <option value="heading">Heading</option>
-          <option value="accent">Accent</option>
-          <option value="normal">Normal</option>
-        </select>
+        <button type="button" class="o365-btn o365-btn-pill o365-styles-trigger" id="o365CellStylesBtn" title="Cell Styles Gallery (Good, Bad, Neutral, Data & Model, Headings, Accents, Number Format)">
+          <span class="o365-styles-ico">⌗</span><span>Styles ▾</span>
+        </button>
       </div>
 
       <div class="o365-divider"></div>
@@ -2000,8 +2009,14 @@
 
       <div class="o365-divider"></div>
       <div class="o365-group">
-        <button type="button" class="o365-btn o365-btn-txt" id="ribbonAutoSumBtn" title="AutoSum (Σ SUM)"><strong>Σ</strong></button>
-        <button type="button" class="o365-btn o365-btn-txt" id="ribbonQuickSortBtn" title="Sort & Filter">A↓Z</button>
+        <div class="o365-split">
+          <button type="button" class="o365-btn o365-btn-txt o365-split-main" id="ribbonAutoSumBtn" title="AutoSum (Σ SUM)"><strong>Σ</strong></button>
+          <button type="button" class="o365-split-arrow" id="o365AutoSumDropBtn" title="More Functions (SUM, AVERAGE, COUNT, MAX, MIN)" aria-label="AutoSum menu">▾</button>
+        </div>
+        <div class="o365-split">
+          <button type="button" class="o365-btn o365-btn-txt o365-split-main" id="ribbonQuickSortBtn" title="Sort & Filter">A↓Z</button>
+          <button type="button" class="o365-split-arrow" id="o365SortDropBtn" title="Sort & Filter Options" aria-label="Sort and filter menu">▾</button>
+        </div>
         <button type="button" class="o365-btn" id="ribbonQuickFindBtn" title="Find in sheet">🔍</button>
         ${ro ? "" : `<button type="button" class="o365-btn" id="ribbonClearCellsBtn" disabled title="Clear selected cells">⌫</button>`}
       </div>
@@ -5504,15 +5519,55 @@
         const preset = e.target.value;
         e.target.value = "";
         if (!preset) return;
-        const map = {
-          good:    { bg: "#d1fae5", color: "#065f46", bold: true },
-          bad:     { bg: "#fee2e2", color: "#991b1b", bold: true },
-          neutral: { bg: "#fef3c7", color: "#92400e", bold: true },
-          heading: { bg: "#115e59", color: "#ffffff", bold: true },
-          accent:  { bg: "#dbeafe", color: "#1e40af", bold: true },
-          normal:  null,
-        };
-        applyExcelFormatChange(sec, () => (map[preset] ? { ...map[preset] } : {}));
+        if (O365_CELL_STYLES[preset]) {
+          applyExcelFormatChange(sec, () => ({ ...O365_CELL_STYLES[preset] }));
+        }
+      });
+    }
+
+    // Visual Microsoft Excel 365 Popovers (Cell Styles Gallery, Merge & Center, Borders, AutoSum, Sort & Filter)
+    const bordersDropBtn = document.getElementById("o365BordersDropBtn");
+    if (bordersDropBtn) {
+      bordersDropBtn.addEventListener("mousedown", (e) => e.preventDefault());
+      bordersDropBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        openO365BordersMenu(bordersDropBtn, sec);
+      });
+    }
+
+    const mergeDropBtn = document.getElementById("o365MergeDropBtn");
+    if (mergeDropBtn) {
+      mergeDropBtn.addEventListener("mousedown", (e) => e.preventDefault());
+      mergeDropBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        openO365MergeMenu(mergeDropBtn, sec, visCols);
+      });
+    }
+
+    const stylesBtn = document.getElementById("o365CellStylesBtn");
+    if (stylesBtn) {
+      stylesBtn.addEventListener("mousedown", (e) => e.preventDefault());
+      stylesBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        openO365CellStylesGallery(stylesBtn, sec);
+      });
+    }
+
+    const sumDropBtn = document.getElementById("o365AutoSumDropBtn");
+    if (sumDropBtn) {
+      sumDropBtn.addEventListener("mousedown", (e) => e.preventDefault());
+      sumDropBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        openO365AutoSumMenu(sumDropBtn, sec);
+      });
+    }
+
+    const sortDropBtn = document.getElementById("o365SortDropBtn");
+    if (sortDropBtn) {
+      sortDropBtn.addEventListener("mousedown", (e) => e.preventDefault());
+      sortDropBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        openO365SortFilterMenu(sortDropBtn, sec);
       });
     }
 
@@ -6328,6 +6383,10 @@
       if (s) { e.preventDefault(); s.focus(); s.select(); return; }
     }
     if (e.key === "Escape") {
+      if (document.getElementById("o365FloatingPopover")) {
+        closeO365Popover();
+        return;
+      }
       const overlayRoot = document.getElementById("excelDynamicOverlayRoot");
       if (overlayRoot && overlayRoot.innerHTML.trim()) {
         closeDynamicOverlay();
@@ -6493,14 +6552,14 @@
     let pending = null;
     try { pending = JSON.parse(pendingRaw); } catch (_) {}
 
-    // Clean OAuth params from URL bar while preserving v=38 and hash
+    // Clean OAuth params from URL bar while preserving v=39 and hash
     sp.delete("code");
     sp.delete("state");
     sp.delete("session_state");
     sp.delete("error");
     sp.delete("error_description");
     const cleanSearch = sp.toString();
-    history.replaceState(null, "", window.location.pathname + (cleanSearch ? "?" + cleanSearch : "?v=38") + window.location.hash);
+    history.replaceState(null, "", window.location.pathname + (cleanSearch ? "?" + cleanSearch : "?v=39") + window.location.hash);
 
     if (errDesc || !code || !pending) {
       showToast("Microsoft sign-in cancelled: " + (errDesc || "unknown error"));
@@ -6776,6 +6835,392 @@
       if (inBtn) inBtn.addEventListener("click", () => applyZoom(Number(slider.value) + 10, true));
       if (resetBtn) resetBtn.addEventListener("click", () => applyZoom(100, true));
       slider.addEventListener("input", () => applyZoom(Number(slider.value), false));
+    });
+  }
+
+  // ==================== MICROSOFT EXCEL 365 VISUAL POPOVERS ====================
+  const O365_CELL_STYLES = {
+    normal:        {},
+    bad:           { bg: "#ffc7ce", color: "#9c0006" },
+    good:          { bg: "#c6efce", color: "#006100" },
+    neutral:       { bg: "#ffeb9c", color: "#9c5700" },
+    calculation:   { bg: "#f2f2f2", color: "#fa7d00", bold: true, borderStyle: "box-gray" },
+    check:         { bg: "#a5a5a5", color: "#ffffff", bold: true, borderStyle: "box-double" },
+    explanatory:   { color: "#7f7f7f", italic: true },
+    followed_link: { color: "#800080", underline: true },
+    hyperlink:     { color: "#0563c1", underline: true },
+    input:         { bg: "#ffcc99", color: "#3f3f76", borderStyle: "box-gray" },
+    linked:        { color: "#fa7d00", borderStyle: "linked" },
+    note:          { bg: "#ffffcc", color: "#0f172a", borderStyle: "box-gray" },
+    output:        { bg: "#f2f2f2", color: "#3f3f3f", bold: true, borderStyle: "box-gray" },
+    warning:       { color: "#ff0000" },
+    heading1:      { color: "#1f3763", bold: true, fontSize: 16, borderStyle: "heading-1" },
+    heading2:      { color: "#1f3763", bold: true, fontSize: 14, borderStyle: "heading-2" },
+    heading3:      { color: "#1f3763", bold: true, fontSize: 13, borderStyle: "heading-3" },
+    heading4:      { color: "#1f3763", bold: true, fontSize: 12 },
+    title:         { color: "#1f3763", bold: true, fontSize: 18 },
+    total:         { color: "#0f172a", bold: true, borderStyle: "double-bottom" },
+    "a1_20":       { bg: "#d9e1f2", color: "#0f172a" },
+    "a2_20":       { bg: "#f2dcdb", color: "#0f172a" },
+    "a3_20":       { bg: "#e2efda", color: "#0f172a" },
+    "a4_20":       { bg: "#e4dfec", color: "#0f172a" },
+    "a5_20":       { bg: "#daeef3", color: "#0f172a" },
+    "a6_20":       { bg: "#fce4d6", color: "#0f172a" },
+    "a1_40":       { bg: "#b4c6e7", color: "#0f172a" },
+    "a2_40":       { bg: "#e6b8b7", color: "#0f172a" },
+    "a3_40":       { bg: "#c6e0b4", color: "#0f172a" },
+    "a4_40":       { bg: "#ccc0da", color: "#0f172a" },
+    "a5_40":       { bg: "#b7dee8", color: "#0f172a" },
+    "a6_40":       { bg: "#f8cbad", color: "#0f172a" },
+    "a1_60":       { bg: "#8ea9db", color: "#0f172a" },
+    "a2_60":       { bg: "#da9694", color: "#0f172a" },
+    "a3_60":       { bg: "#a9d08e", color: "#0f172a" },
+    "a4_60":       { bg: "#b1a0c7", color: "#0f172a" },
+    "a5_60":       { bg: "#92cddc", color: "#0f172a" },
+    "a6_60":       { bg: "#f4b084", color: "#0f172a" },
+    "a1_100":      { bg: "#4f81bd", color: "#ffffff" },
+    "a2_100":      { bg: "#c0504d", color: "#ffffff" },
+    "a3_100":      { bg: "#9bbb59", color: "#ffffff" },
+    "a4_100":      { bg: "#8064a2", color: "#ffffff" },
+    "a5_100":      { bg: "#4bacc6", color: "#ffffff" },
+    "a6_100":      { bg: "#f79646", color: "#ffffff" },
+    "nf_comma":    { numFmt: "number", decimals: 2 },
+    "nf_comma0":   { numFmt: "number", decimals: 0 },
+    "nf_curr":     { numFmt: "currency", decimals: 2 },
+    "nf_curr0":    { numFmt: "currency", decimals: 0 },
+    "nf_pct":      { numFmt: "percent", decimals: 0 },
+  };
+
+  let o365PopoverOutsideHandler = null;
+  function closeO365Popover() {
+    const old = document.getElementById("o365FloatingPopover");
+    if (old) old.remove();
+    if (o365PopoverOutsideHandler) {
+      document.removeEventListener("mousedown", o365PopoverOutsideHandler, true);
+      window.removeEventListener("resize", closeO365Popover);
+      o365PopoverOutsideHandler = null;
+    }
+  }
+
+  function showO365Popover(anchorEl, innerHTML, extraClass) {
+    const existing = document.getElementById("o365FloatingPopover");
+    const wasSame = existing && existing.dataset.anchorId === (anchorEl.id || "");
+    closeO365Popover();
+    if (wasSame) return null;
+
+    const pop = document.createElement("div");
+    pop.id = "o365FloatingPopover";
+    pop.dataset.anchorId = anchorEl.id || "";
+    pop.className = `o365-popover${extraClass ? " " + extraClass : ""}`;
+    pop.innerHTML = innerHTML;
+    document.body.appendChild(pop);
+
+    const rect = anchorEl.getBoundingClientRect();
+    const popW = pop.offsetWidth || 220;
+    const popH = pop.offsetHeight || 200;
+    let left = rect.left;
+    if (left + popW > window.innerWidth - 10) left = Math.max(10, window.innerWidth - popW - 10);
+    let top = rect.bottom + 4;
+    if (top + popH > window.innerHeight - 10 && rect.top - popH > 10) {
+      top = rect.top - popH - 4;
+    }
+    pop.style.left = `${Math.round(left)}px`;
+    pop.style.top = `${Math.round(top)}px`;
+
+    o365PopoverOutsideHandler = (ev) => {
+      if (!pop.contains(ev.target) && !anchorEl.contains(ev.target)) {
+        closeO365Popover();
+      }
+    };
+    setTimeout(() => {
+      document.addEventListener("mousedown", o365PopoverOutsideHandler, true);
+      window.addEventListener("resize", closeO365Popover, { once: true });
+    }, 0);
+    return pop;
+  }
+
+  function openO365CellStylesGallery(anchorEl, sec) {
+    const tile = (key, label, cls, inlineStyle) =>
+      `<button type="button" class="o365-cs-tile ${cls || ""}" data-o365-style="${key}" style="${inlineStyle || ""}">${label}</button>`;
+    const pop = showO365Popover(
+      anchorEl,
+      `
+        <div class="o365-cs-section">Good, Bad and Neutral</div>
+        <div class="o365-cs-grid-4">
+          ${tile("normal", "Normal", "is-normal", "background:#ffffff;color:#0f172a;border:2px solid #7f7f7f;")}
+          ${tile("bad", "Bad", "", "background:#ffc7ce;color:#9c0006;")}
+          ${tile("good", "Good", "", "background:#c6efce;color:#006100;")}
+          ${tile("neutral", "Neutral", "", "background:#ffeb9c;color:#9c5700;")}
+        </div>
+
+        <div class="o365-cs-section">Data and Model</div>
+        <div class="o365-cs-grid-6">
+          ${tile("calculation", "Calculation", "", "background:#f2f2f2;color:#fa7d00;font-weight:800;border:1px solid #7f7f7f;")}
+          ${tile("check", "Check Cell", "", "background:#a5a5a5;color:#ffffff;font-weight:800;border:3px double #3f3f3f;")}
+          ${tile("explanatory", "Explanatory ...", "", "color:#7f7f7f;font-style:italic;background:#ffffff;")}
+          ${tile("followed_link", "Followed Hy...", "", "color:#800080;text-decoration:underline;background:#ffffff;")}
+          ${tile("hyperlink", "Hyperlink", "", "color:#0563c1;text-decoration:underline;background:#ffffff;")}
+          ${tile("input", "Input", "", "background:#ffcc99;color:#3f3f76;border:1px solid #7f7f7f;")}
+          ${tile("linked", "Linked Cell", "", "color:#fa7d00;border-bottom:3px double #fa7d00;background:#ffffff;")}
+          ${tile("note", "Note", "", "background:#ffffcc;color:#0f172a;border:1px solid #b2b2b2;")}
+          ${tile("output", "Output", "", "background:#f2f2f2;color:#3f3f3f;font-weight:800;border:1px solid #3f3f3f;")}
+          ${tile("warning", "Warning Text", "", "color:#ff0000;background:#ffffff;")}
+        </div>
+
+        <div class="o365-cs-section">Titles and Headings</div>
+        <div class="o365-cs-grid-6">
+          ${tile("heading1", "Heading 1", "", "color:#1f3763;font-weight:800;font-size:14px;border-bottom:2px solid #4472c4;background:#fff;")}
+          ${tile("heading2", "Heading 2", "", "color:#1f3763;font-weight:800;font-size:12.5px;border-bottom:1.5px solid #8faadc;background:#fff;")}
+          ${tile("heading3", "Heading 3", "", "color:#1f3763;font-weight:800;font-size:11.5px;border-bottom:1px solid #b4c6e7;background:#fff;")}
+          ${tile("heading4", "Heading 4", "", "color:#1f3763;font-weight:700;font-size:11.5px;background:#fff;")}
+          ${tile("title", "Title", "", "color:#1f3763;font-weight:800;font-size:15px;background:#fff;")}
+          ${tile("total", "Total", "", "color:#0f172a;font-weight:800;border-top:1px solid #4472c4;border-bottom:3px double #4472c4;background:#fff;")}
+        </div>
+
+        <div class="o365-cs-section">Themed Cell Styles</div>
+        <div class="o365-cs-grid-6">
+          ${tile("a1_20", "20% - Accent1", "", "background:#d9e1f2;color:#0f172a;")}
+          ${tile("a2_20", "20% - Accent2", "", "background:#f2dcdb;color:#0f172a;")}
+          ${tile("a3_20", "20% - Accent3", "", "background:#e2efda;color:#0f172a;")}
+          ${tile("a4_20", "20% - Accent4", "", "background:#e4dfec;color:#0f172a;")}
+          ${tile("a5_20", "20% - Accent5", "", "background:#daeef3;color:#0f172a;")}
+          ${tile("a6_20", "20% - Accent6", "", "background:#fce4d6;color:#0f172a;")}
+
+          ${tile("a1_40", "40% - Accent1", "", "background:#b4c6e7;color:#0f172a;")}
+          ${tile("a2_40", "40% - Accent2", "", "background:#e6b8b7;color:#0f172a;")}
+          ${tile("a3_40", "40% - Accent3", "", "background:#c6e0b4;color:#0f172a;")}
+          ${tile("a4_40", "40% - Accent4", "", "background:#ccc0da;color:#0f172a;")}
+          ${tile("a5_40", "40% - Accent5", "", "background:#b7dee8;color:#0f172a;")}
+          ${tile("a6_40", "40% - Accent6", "", "background:#f8cbad;color:#0f172a;")}
+
+          ${tile("a1_60", "60% - Accent1", "", "background:#8ea9db;color:#0f172a;")}
+          ${tile("a2_60", "60% - Accent2", "", "background:#da9694;color:#0f172a;")}
+          ${tile("a3_60", "60% - Accent3", "", "background:#a9d08e;color:#0f172a;")}
+          ${tile("a4_60", "60% - Accent4", "", "background:#b1a0c7;color:#0f172a;")}
+          ${tile("a5_60", "60% - Accent5", "", "background:#92cddc;color:#0f172a;")}
+          ${tile("a6_60", "60% - Accent6", "", "background:#f4b084;color:#0f172a;")}
+
+          ${tile("a1_100", "Accent1", "", "background:#4f81bd;color:#ffffff;font-weight:700;")}
+          ${tile("a2_100", "Accent2", "", "background:#c0504d;color:#ffffff;font-weight:700;")}
+          ${tile("a3_100", "Accent3", "", "background:#9bbb59;color:#ffffff;font-weight:700;")}
+          ${tile("a4_100", "Accent4", "", "background:#8064a2;color:#ffffff;font-weight:700;")}
+          ${tile("a5_100", "Accent5", "", "background:#4bacc6;color:#ffffff;font-weight:700;")}
+          ${tile("a6_100", "Accent6", "", "background:#f79646;color:#ffffff;font-weight:700;")}
+        </div>
+
+        <div class="o365-cs-section">Number Format</div>
+        <div class="o365-cs-grid-5">
+          ${tile("nf_comma", "Comma", "is-nf", "")}
+          ${tile("nf_comma0", "Comma [0]", "is-nf", "")}
+          ${tile("nf_curr", "Currency", "is-nf", "")}
+          ${tile("nf_curr0", "Currency [0]", "is-nf", "")}
+          ${tile("nf_pct", "Percent", "is-nf", "")}
+        </div>
+      `,
+      "o365-popover-styles"
+    );
+    if (!pop) return;
+    pop.querySelectorAll("[data-o365-style]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const key = btn.dataset.o365Style;
+        const spec = O365_CELL_STYLES[key];
+        closeO365Popover();
+        if (key.startsWith("nf_")) {
+          applyExcelFormatChange(sec, (prev) => ({ ...prev, ...spec }));
+        } else {
+          applyExcelFormatChange(sec, () => (spec ? { ...spec } : {}));
+        }
+        showToast(`Applied Cell Style: ${btn.textContent.trim()}`);
+      });
+    });
+  }
+
+  function applyMergeAction(sec, visCols, action) {
+    const st = getSheetStyle(sec);
+    if (!Array.isArray(st.merges)) st.merges = [];
+
+    if (action === "unmerge") {
+      const before = st.merges.length;
+      if (excelSel.activeCell) {
+        const { recId, colKey } = excelSel.activeCell;
+        st.merges = st.merges.filter((m) => !(m.recId === recId && m.startColKey === colKey));
+      } else if (excelSel.rows.size > 0) {
+        st.merges = st.merges.filter((m) => !excelSel.rows.has(m.recId));
+      } else if (excelSel.cols.size > 0) {
+        st.merges = st.merges.filter((m) => !excelSel.cols.has(m.startColKey));
+      }
+      if (st.merges.length === before) {
+        showToast("No merged cells found in selection");
+        return;
+      }
+      saveJSON(STORAGE_KEY_SECTIONS, state.sections);
+      syncWorkspaceToCloud();
+      renderPreservingTableScroll(null);
+      showToast("⊟ Unmerged cells");
+      return;
+    }
+
+    const wantCenter = action === "merge-center";
+    if (excelSel.activeCell) {
+      const { recId, colKey, colIdx, addr } = excelSel.activeCell;
+      const maxSpan = Math.max(2, visCols.length - colIdx);
+      if (visCols.length - colIdx < 2) {
+        showToast("Select a cell that has at least 1 column to its right to merge");
+        return;
+      }
+      const label = action === "merge-center" ? "Merge & Center" : action === "merge-across" ? "Merge Across" : "Merge Cells";
+      const rawSpan = prompt(`${label}: how many columns across starting at ${addr}? (2–${Math.min(12, maxSpan)})`, "2");
+      if (rawSpan === null) return;
+      const span = Math.max(2, Math.min(maxSpan, parseInt(rawSpan, 10) || 2));
+      st.merges = st.merges.filter((m) => !(m.recId === recId && m.startColKey === colKey));
+      st.merges.push({ recId, startColKey: colKey, span });
+      if (wantCenter) {
+        const ck = `${recId}::${colKey}`;
+        st.cellStyles[ck] = { ...(st.cellStyles[ck] || {}), align: "center" };
+      }
+      saveJSON(STORAGE_KEY_SECTIONS, state.sections);
+      syncWorkspaceToCloud();
+      renderPreservingTableScroll(null);
+      showToast(`⊞ ${label}: merged ${span} columns from ${addr}`);
+      return;
+    }
+
+    if (excelSel.cols.size >= 2) {
+      const idxs = visCols.map((vc, i) => excelSel.cols.has(vc.colKey) ? i : -1).filter((i) => i >= 0);
+      const startColKey = visCols[idxs[0]].colKey;
+      const span = idxs.length;
+      const targetRowIds = excelSel.rows.size > 0
+        ? Array.from(excelSel.rows)
+        : getYearRecords().filter((r) => r.section === sec.key).slice(0, 1).map((r) => r.id);
+      if (!targetRowIds.length) { showToast("No row available to merge"); return; }
+      targetRowIds.forEach((rid) => {
+        st.merges = st.merges.filter((m) => !(m.recId === rid && m.startColKey === startColKey));
+        st.merges.push({ recId: rid, startColKey, span });
+        if (wantCenter) {
+          const ck = `${rid}::${startColKey}`;
+          st.cellStyles[ck] = { ...(st.cellStyles[ck] || {}), align: "center" };
+        }
+      });
+      saveJSON(STORAGE_KEY_SECTIONS, state.sections);
+      syncWorkspaceToCloud();
+      renderPreservingTableScroll(null);
+      showToast(`⊞ Merged ${span} columns on ${targetRowIds.length} row(s)`);
+      return;
+    }
+
+    showToast("Click a cell (or select multiple columns) first!");
+  }
+
+  function openO365MergeMenu(anchorEl, sec, visCols) {
+    const pop = showO365Popover(
+      anchorEl,
+      `
+        <button type="button" class="o365-menu-item" data-merge-act="merge-center"><span>⊞</span><div><strong>Merge &amp; Center</strong><small>Merge cells horizontally &amp; center text</small></div></button>
+        <button type="button" class="o365-menu-item" data-merge-act="merge-across"><span>↔</span><div><strong>Merge Across</strong><small>Merge each selected row separately</small></div></button>
+        <button type="button" class="o365-menu-item" data-merge-act="merge-cells"><span>⬚</span><div><strong>Merge Cells</strong><small>Keep existing alignment</small></div></button>
+        <div class="o365-menu-sep"></div>
+        <button type="button" class="o365-menu-item" data-merge-act="unmerge"><span>⊟</span><div><strong>Unmerge Cells</strong><small>Split merged cells back apart</small></div></button>
+      `,
+      "o365-popover-menu"
+    );
+    if (!pop) return;
+    pop.querySelectorAll("[data-merge-act]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const act = btn.dataset.mergeAct;
+        closeO365Popover();
+        applyMergeAction(sec, visCols, act);
+      });
+    });
+  }
+
+  function openO365BordersMenu(anchorEl, sec) {
+    const pop = showO365Popover(
+      anchorEl,
+      `
+        <button type="button" class="o365-menu-item" data-border-act="all"><span>⊞</span><strong>All Borders</strong></button>
+        <button type="button" class="o365-menu-item" data-border-act="thick"><span>▢</span><strong>Thick Box Border</strong></button>
+        <button type="button" class="o365-menu-item" data-border-act="bottom"><span>▁</span><strong>Bottom Border</strong></button>
+        <button type="button" class="o365-menu-item" data-border-act="double-bottom"><span>═</span><strong>Bottom Double Border (Total)</strong></button>
+        <div class="o365-menu-sep"></div>
+        <button type="button" class="o365-menu-item" data-border-act="none"><span>◌</span><strong>No Border</strong></button>
+      `,
+      "o365-popover-menu"
+    );
+    if (!pop) return;
+    pop.querySelectorAll("[data-border-act]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const b = btn.dataset.borderAct;
+        closeO365Popover();
+        applyExcelFormatChange(sec, (prev) => {
+          const copy = { ...prev };
+          if (b) copy.borderStyle = b; else delete copy.borderStyle;
+          return copy;
+        });
+      });
+    });
+  }
+
+  function openO365AutoSumMenu(anchorEl, sec) {
+    const pop = showO365Popover(
+      anchorEl,
+      `
+        <button type="button" class="o365-menu-item" data-sum-fn="SUM"><span>Σ</span><strong>Sum</strong></button>
+        <button type="button" class="o365-menu-item" data-sum-fn="AVERAGE"><span>x̄</span><strong>Average</strong></button>
+        <button type="button" class="o365-menu-item" data-sum-fn="COUNT"><span>#</span><strong>Count Numbers</strong></button>
+        <button type="button" class="o365-menu-item" data-sum-fn="MAX"><span>↑</span><strong>Max</strong></button>
+        <button type="button" class="o365-menu-item" data-sum-fn="MIN"><span>↓</span><strong>Min</strong></button>
+      `,
+      "o365-popover-menu"
+    );
+    if (!pop) return;
+    pop.querySelectorAll("[data-sum-fn]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const fn = btn.dataset.sumFn;
+        closeO365Popover();
+        if (fn === "SUM") runExcelAutoSum(sec);
+        else runExcelFormulaFunction(sec, fn);
+      });
+    });
+  }
+
+  function openO365SortFilterMenu(anchorEl, sec) {
+    const pop = showO365Popover(
+      anchorEl,
+      `
+        <button type="button" class="o365-menu-item" data-sf-act="name:asc"><span>A↓</span><strong>Sort A → Z</strong></button>
+        <button type="button" class="o365-menu-item" data-sf-act="name:desc"><span>Z↓</span><strong>Sort Z → A</strong></button>
+        <button type="button" class="o365-menu-item" data-sf-act="cost:desc"><span>9↓</span><strong>Amount: High → Low</strong></button>
+        <button type="button" class="o365-menu-item" data-sf-act="cost:asc"><span>1↓</span><strong>Amount: Low → High</strong></button>
+        <div class="o365-menu-sep"></div>
+        <button type="button" class="o365-menu-item" data-sf-act="pending"><span>⏳</span><strong>${state.pendingOnly ? "Show All Rows" : "Filter Pending / Due Only"}</strong></button>
+        <button type="button" class="o365-menu-item" data-sf-act="clear"><span>✕</span><strong>Clear All Filters</strong></button>
+      `,
+      "o365-popover-menu"
+    );
+    if (!pop) return;
+    pop.querySelectorAll("[data-sf-act]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const act = btn.dataset.sfAct;
+        closeO365Popover();
+        if (act === "pending") {
+          state.pendingOnly = !state.pendingOnly;
+          renderPreservingTableScroll(null);
+          return;
+        }
+        if (act === "clear") {
+          state.search = "";
+          state.statusFilter = "all";
+          state.pendingOnly = false;
+          renderPreservingTableScroll(null);
+          showToast("Filters cleared");
+          return;
+        }
+        const [field, dir] = act.split(":");
+        state.sortField = field;
+        state.sortDir = dir;
+        renderPreservingTableScroll(null);
+        showToast(`Sorted by ${field} (${dir.toUpperCase()})`);
+      });
     });
   }
 
@@ -9737,7 +10182,7 @@
   const installAppBtn = document.getElementById("installAppBtn");
 
   if ("serviceWorker" in navigator && window.location.protocol.startsWith("http")) {
-    navigator.serviceWorker.register("./sw.js?v=38").catch(() => {});
+    navigator.serviceWorker.register("./sw.js?v=39").catch(() => {});
   }
 
   window.addEventListener("beforeinstallprompt", (e) => {
