@@ -1,6 +1,6 @@
 {
-  "version": "3.11.0",
+  "version": "3.12.0",
   "releasedAt": "2026-12-30",
-  "title": "Excel 365 Cell Styles Gallery + Merge/Borders/AutoSum/Sort Menus",
-  "notes": "Added the full visual Microsoft Excel 365 Cell Styles gallery (Good/Bad/Neutral, Data & Model, Titles & Headings, 24 Themed Accent Styles, and Number Formats), plus real dropdown menus for Merge & Center (Merge Across, Merge Cells, Unmerge), Borders, AutoSum (Sum/Average/Count/Max/Min), and Sort & Filter — all anchored via non-clipping popovers."
+  "title": "Home Dashboard: Employee Breakdown, Iqama Expiry & Every Page Summary",
+  "notes": "Upgraded the Home View with 6 live employee & expiry KPI cards (Total Employees, Transfer, Visa, New Workers, Iqama Expired, Expiring Soon in 30 days), a clickable Every Page Summary card grid showing Paid/Due/Pending/Expired/Soon per sheet (respecting password locks), and expanded summary table + clipboard export."
 }

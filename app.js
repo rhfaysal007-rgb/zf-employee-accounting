@@ -4,13 +4,13 @@
 
   // Self-heal if CDN/browser served a stale cached index.html alongside the updated app.js
   if (!document.getElementById("sectionForm") || !document.getElementById("sidebarNav") || !document.getElementById("shareModal") || !document.getElementById("notifBtn") || !document.getElementById("authOverlay") || !document.getElementById("importModal") || !document.getElementById("addColModal")) {
-    if (window.location.protocol.startsWith("http") && !window.location.search.includes("v=39")) {
-      window.location.replace(window.location.pathname + "?v=39" + window.location.hash);
+    if (window.location.protocol.startsWith("http") && !window.location.search.includes("v=40")) {
+      window.location.replace(window.location.pathname + "?v=40" + window.location.hash);
     }
     return;
   }
 
-  const CURRENT_APP_VERSION  = "3.11.0";
+  const CURRENT_APP_VERSION  = "3.12.0";
   const STORAGE_KEY_RECORDS  = "zf_employee_accounting_v1";
   const STORAGE_KEY_SECTIONS = "zf_employee_accounting_sections_v2";
   const STORAGE_KEY_CONFIG   = "zf_employee_accounting_config_v2";
@@ -543,10 +543,10 @@
         writer.close();
         const buf = await new Response(cs.readable).arrayBuffer();
         const token = bytesToBase64Url(new Uint8Array(buf));
-        return `${baseUrl}?v=39#vz=${token}`;
+        return `${baseUrl}?v=40#vz=${token}`;
       } catch (_) {}
     }
-    return `${baseUrl}?v=39#view=${bytesToBase64Url(jsonBytes)}`;
+    return `${baseUrl}?v=40#view=${bytesToBase64Url(jsonBytes)}`;
   }
 
   async function tryLoadSharedViewerHash() {
@@ -1203,33 +1203,129 @@
   }
 
   // ==================== HOME VIEW ====================
+  function parseFlexibleDate(raw) {
+    const s = String(raw || "").trim();
+    if (!s) return null;
+    // ISO YYYY-MM-DD or YYYY/MM/DD
+    let m = s.match(/\b(20\d{2})[-/](\d{1,2})[-/](\d{1,2})\b/);
+    if (m) {
+      const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+      return Number.isNaN(d.getTime()) ? null : d;
+    }
+    // DD/MM/YYYY or DD-MM-YYYY (also handles MM/DD/YYYY when second segment > 12)
+    m = s.match(/\b(\d{1,2})[-/](\d{1,2})[-/](20\d{2})\b/);
+    if (m) {
+      let a = Number(m[1]), b = Number(m[2]), y = Number(m[3]);
+      let day = a, mon = b;
+      if (b > 12 && a <= 12) { mon = a; day = b; }
+      const d = new Date(y, mon - 1, day);
+      return Number.isNaN(d.getTime()) ? null : d;
+    }
+    return null;
+  }
+
+  function calcExpiryStats(records, sec) {
+    const now = new Date();
+    const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    const soonEnd = todayStart + 30 * 86400000;
+    const expiryColIds = new Set();
+    if (sec && Array.isArray(sec.extraColumns)) {
+      sec.extraColumns.forEach((c) => {
+        const lbl = String((c && c.label) || "");
+        const id = String((c && c.id) || "");
+        if (/expir|iqama|end\s*date|valid|انتهاء|صلاحية|اقامة|إقامة/i.test(lbl) || /expir|iqama/i.test(id)) {
+          expiryColIds.add(id);
+        }
+      });
+    }
+    let expired = 0;
+    let soon = 0;
+    for (const r of records) {
+      const statusStr = String(r.status || "").toLowerCase();
+      if (/expired|منتهي/.test(statusStr)) {
+        expired++;
+        continue;
+      }
+      const candidates = [];
+      if (r.expiryDate) candidates.push(r.expiryDate);
+      if (r.notes && /exp|انتهاء|iqama|إقامة|اقامة|20\d{2}[-/]/i.test(String(r.notes))) {
+        candidates.push(r.notes);
+      }
+      if (r.extra && typeof r.extra === "object") {
+        Object.keys(r.extra).forEach((k) => {
+          if (expiryColIds.has(k) || /expir|iqama/i.test(k)) {
+            candidates.push(r.extra[k]);
+          }
+        });
+      }
+      let bestDate = null;
+      for (const c of candidates) {
+        const parsed = parseFlexibleDate(c);
+        if (parsed) { bestDate = parsed.getTime(); break; }
+      }
+      if (bestDate !== null) {
+        if (bestDate < todayStart) expired++;
+        else if (bestDate <= soonEnd) soon++;
+      }
+    }
+    return { expired, soon };
+  }
+
   function renderHomeHTML() {
     const yrRecs = getYearRecords();
     const overall = calcStats(yrRecs);
     const bySec = {};
+    const expBySec = {};
+    const lockedBySec = {};
+    let totalExpired = 0;
+    let totalSoon = 0;
+    let transferCount = 0;
+    let visaCount = 0;
+    let workerCount = 0;
+    let lockedPagesCount = 0;
+
     for (const sec of state.sections) {
-      bySec[sec.key] = calcStats(yrRecs.filter((r) => r.section === sec.key));
+      const isLocked = isSheetCurrentlyLocked(sec);
+      lockedBySec[sec.key] = isLocked;
+      const secRecs = yrRecs.filter((r) => r.section === sec.key);
+      const st = calcStats(secRecs);
+      const ex = isLocked ? { expired: 0, soon: 0 } : calcExpiryStats(secRecs, sec);
+      bySec[sec.key] = st;
+      expBySec[sec.key] = ex;
+      if (isLocked) {
+        lockedPagesCount++;
+      } else {
+        totalExpired += ex.expired;
+        totalSoon += ex.soon;
+      }
+      const keyLbl = `${sec.key} ${sec.label}`.toLowerCase();
+      if (/transfer|تنازل|kafala/.test(keyLbl)) transferCount += st.count;
+      else if (/visa|تأشير/.test(keyLbl)) visaCount += st.count;
+      else if (/worker|employee|عامل|عمال/.test(keyLbl)) workerCount += st.count;
     }
+
     const duePct = overall.cost > 0 ? ((overall.due / overall.cost) * 100).toFixed(1) : "0.0";
     const cur = state.config.currency || "SAR";
+    const totalVisibleCount = overall.count;
+    const otherCount = Math.max(0, totalVisibleCount - transferCount - visaCount - workerCount);
 
     return `
-      <section class="kpi-grid">
+      <section class="kpi-grid home-kpi-fin">
         <div class="kpi-card">
           <div class="kpi-top">
             <span class="kpi-label">Total Amount (All Sections)</span>
-            <span class="kpi-chip kpi-chip-teal">${overall.count} Records</span>
+            <span class="kpi-chip kpi-chip-teal">${overall.count} Total</span>
           </div>
           <div class="kpi-value dark">${fmtMoney(overall.cost)}</div>
           <div class="kpi-foot">
-            <span>Across ${state.sections.length} active sections</span>
+            <span>Across ${state.sections.length} pages${lockedPagesCount ? ` (${lockedPagesCount} locked)` : ""}</span>
             <strong>${escapeHtml(cur)}</strong>
           </div>
         </div>
 
         <div class="kpi-card">
           <div class="kpi-top">
-            <span class="kpi-label">Total Paid</span>
+            <span class="kpi-label">Total Paid / Deposit</span>
             <span class="kpi-chip kpi-chip-green">${overall.paidPct.toFixed(1)}% Settled</span>
           </div>
           <div class="kpi-value green">${fmtMoney(overall.paid)}</div>
@@ -1248,6 +1344,133 @@
             <span>Remaining unpaid balance</span>
             <strong>${duePct}% due</strong>
           </div>
+        </div>
+      </section>
+
+      <section class="home-emp-strip">
+        <div class="home-emp-card teal">
+          <div class="home-emp-ico">👥</div>
+          <div>
+            <div class="home-emp-label">Total Employees</div>
+            <div class="home-emp-val">${totalVisibleCount}</div>
+            <div class="home-emp-sub">All active pages</div>
+          </div>
+        </div>
+        <div class="home-emp-card blue">
+          <div class="home-emp-ico">🔁</div>
+          <div>
+            <div class="home-emp-label">Transfer</div>
+            <div class="home-emp-val">${transferCount}</div>
+            <div class="home-emp-sub">Transfer employees</div>
+          </div>
+        </div>
+        <div class="home-emp-card indigo">
+          <div class="home-emp-ico">🛂</div>
+          <div>
+            <div class="home-emp-label">Visa</div>
+            <div class="home-emp-val">${visaCount}</div>
+            <div class="home-emp-sub">Visa &amp; New Visa</div>
+          </div>
+        </div>
+        <div class="home-emp-card slate">
+          <div class="home-emp-ico">🧑‍💼</div>
+          <div>
+            <div class="home-emp-label">New Workers</div>
+            <div class="home-emp-val">${workerCount}${otherCount ? ` <small>+${otherCount}</small>` : ""}</div>
+            <div class="home-emp-sub">${otherCount ? "Workers + other pages" : "Worker sheets"}</div>
+          </div>
+        </div>
+        <div class="home-emp-card red">
+          <div class="home-emp-ico">⚠️</div>
+          <div>
+            <div class="home-emp-label">Iqama Expired</div>
+            <div class="home-emp-val">${totalExpired}</div>
+            <div class="home-emp-sub">Needs renewal now</div>
+          </div>
+        </div>
+        <div class="home-emp-card amber">
+          <div class="home-emp-ico">⏳</div>
+          <div>
+            <div class="home-emp-label">Expiring Soon</div>
+            <div class="home-emp-val">${totalSoon}</div>
+            <div class="home-emp-sub">Within next 30 days</div>
+          </div>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">Every Page Summary (${state.sections.length} Pages)</h2>
+            <span class="card-hint">Click any page card to open • Shows Employees, Paid, Due, Pending, Expired &amp; Expiring Soon</span>
+          </div>
+          ${isViewerMode() ? "" : `<button class="btn btn-secondary btn-sm" id="homeAddSectionBtn">+ Add Page</button>`}
+        </div>
+        <div class="home-pages-grid">
+          ${state.sections.map((sec) => {
+            const st = bySec[sec.key];
+            const ex = expBySec[sec.key];
+            const isLocked = lockedBySec[sec.key];
+            const mode = getSheetDisplayMode(sec);
+            const hasLiveExcel = Boolean(mode === "excel-embed" && sec.linkedExcel && !sec.linkedExcel.disabled && sec.linkedExcel.url);
+            const statusChip = isLocked
+              ? `<span class="hp-chip lock">🔒 Locked</span>`
+              : hasLiveExcel
+                ? `<span class="hp-chip live">📗 Live Excel</span>`
+                : mode === "hidden"
+                  ? `<span class="hp-chip muted">Hidden</span>`
+                  : mode === "deleted"
+                    ? `<span class="hp-chip red">Deleted</span>`
+                    : `<span class="hp-chip ok">Active</span>`;
+            const iconSvg = ICONS[sec.icon] || ICONS.document;
+            return `
+              <div class="home-page-card${isLocked ? " is-locked" : ""}" data-jump="${escapeHtml(sec.key)}" role="button" tabindex="0">
+                <div class="hp-head">
+                  <div class="hp-title-wrap">
+                    <span class="hp-ico">${iconSvg}</span>
+                    <span class="hp-name">${escapeHtml(sec.label)}</span>
+                  </div>
+                  ${statusChip}
+                </div>
+                ${isLocked ? `
+                  <div class="hp-locked-msg">🔒 Password protected — click to unlock &amp; view full summary</div>
+                ` : `
+                  <div class="hp-metrics">
+                    <div class="hp-metric">
+                      <span>Employees</span>
+                      <strong>${st.count}</strong>
+                    </div>
+                    <div class="hp-metric">
+                      <span>Pending</span>
+                      <strong class="${st.pending > 0 ? "txt-amber" : ""}">${st.pending}</strong>
+                    </div>
+                    <div class="hp-metric">
+                      <span>Expired</span>
+                      <strong class="${ex.expired > 0 ? "txt-red" : ""}">${ex.expired}</strong>
+                    </div>
+                    <div class="hp-metric">
+                      <span>Soon (30d)</span>
+                      <strong class="${ex.soon > 0 ? "txt-amber" : ""}">${ex.soon}</strong>
+                    </div>
+                  </div>
+                  <div class="hp-fin">
+                    <div>
+                      <span class="hp-fin-lbl">Paid</span>
+                      <span class="hp-fin-val green">${fmtMoney(st.paid)}</span>
+                    </div>
+                    <div style="text-align:right;">
+                      <span class="hp-fin-lbl">Due</span>
+                      <span class="hp-fin-val ${st.due > 0 ? "red" : "zero"}">${fmtMoney(st.due)}</span>
+                    </div>
+                  </div>
+                  <div class="progress-track">
+                    <div class="progress-fill" style="width:${Math.min(100, st.paidPct)}%"></div>
+                  </div>
+                  ${hasLiveExcel ? `<div class="hp-live-note">Rows synced inside app: ${st.count} (OneDrive iframe edits stay in Excel)</div>` : ""}
+                `}
+              </div>
+            `;
+          }).join("")}
         </div>
       </section>
 
@@ -1274,47 +1497,36 @@
 
         <div class="card">
           <div class="card-header">
-            <h2 class="card-title">Quick Section Balances</h2>
-            ${isViewerMode() ? `<span class="card-hint">1-Click View</span>` : `<button class="btn btn-secondary btn-sm" id="homeAddSectionBtn">+ Add Button</button>`}
+            <h2 class="card-title">Quick Status Overview</h2>
+            <span class="card-hint">Live Totals</span>
           </div>
-          <div class="quick-list">
-            ${state.sections.map((sec) => {
-              const st = bySec[sec.key];
-              return `
-                <div class="quick-row" data-jump="${escapeHtml(sec.key)}">
-                  <div class="quick-row-top">
-                    <div>
-                      <div class="quick-name">${escapeHtml(sec.label)}</div>
-                      <div class="quick-meta">${st.count} records • Paid ${fmtMoney(st.paid)}</div>
-                    </div>
-                    <div class="quick-due ${st.due > 0 ? "has-due" : "settled"}">
-                      ${st.due > 0 ? "Due " + fmtMoney(st.due) : "All Settled"}
-                    </div>
-                  </div>
-                  <div class="progress-track">
-                    <div class="progress-fill" style="width:${Math.min(100, st.paidPct)}%"></div>
-                  </div>
-                </div>
-              `;
-            }).join("")}
-          </div>
-
-          <div class="mini-stats-pair">
+          <div class="mini-stats-pair" style="margin-top:4px;">
             <div class="mini-stat green">
               <div class="mini-stat-label">Collection Rate</div>
               <div class="mini-stat-val">${overall.paidPct.toFixed(1)}%</div>
             </div>
             <div class="mini-stat amber">
               <div class="mini-stat-label">Pending Items</div>
-              <div class="mini-stat-val">${overall.pending} Records</div>
+              <div class="mini-stat-val">${overall.pending}</div>
             </div>
           </div>
+          <div class="mini-stats-pair" style="margin-top:10px;">
+            <div class="mini-stat red">
+              <div class="mini-stat-label">Iqama Expired</div>
+              <div class="mini-stat-val">${totalExpired}</div>
+            </div>
+            <div class="mini-stat amber">
+              <div class="mini-stat-label">Expiring (30d)</div>
+              <div class="mini-stat-val">${totalSoon}</div>
+            </div>
+          </div>
+          <p class="home-exp-tip">💡 Tip: Any row with Status <strong>"Expired"</strong> or an expiry date in <strong>Notes / Iqama Expiry</strong> columns is automatically counted above.</p>
         </div>
       </section>
 
       <section class="card">
         <div class="card-header">
-          <h2 class="card-title">Complete Accounts Summary</h2>
+          <h2 class="card-title">Complete Accounts &amp; Employee Summary</h2>
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
             <span class="card-hint">Live totals synced with all ${state.sections.length} pages</span>
             <button class="btn btn-excel-file btn-sm" id="homeOpenFileMenuBtn">File ▾</button>
@@ -1327,8 +1539,10 @@
             <thead>
               <tr>
                 <th>Section</th>
-                <th class="center">Records</th>
+                <th class="center">Employees</th>
                 <th class="center">Pending</th>
+                <th class="center">Expired</th>
+                <th class="center">Soon (30d)</th>
                 <th class="num">Total Cost</th>
                 <th class="num">Total Paid</th>
                 <th class="num">Total Due</th>
@@ -1339,17 +1553,21 @@
             <tbody>
               ${state.sections.map((sec) => {
                 const st = bySec[sec.key];
+                const ex = expBySec[sec.key];
+                const isLocked = lockedBySec[sec.key];
                 return `
                   <tr>
-                    <td class="cell-strong">${escapeHtml(sec.label)}</td>
-                    <td class="center">${st.count}</td>
-                    <td class="center">${st.pending}</td>
-                    <td class="num cell-strong">${fmtMoney(st.cost)}</td>
-                    <td class="num cell-green">${fmtMoney(st.paid)}</td>
-                    <td class="num ${st.due > 0 ? "cell-red" : "cell-zero"}">${fmtMoney(st.due)}</td>
-                    <td class="center cell-strong">${st.paidPct.toFixed(1)}%</td>
+                    <td class="cell-strong">${escapeHtml(sec.label)}${isLocked ? ` <span title="Locked">🔒</span>` : ""}</td>
+                    <td class="center">${isLocked ? "—" : st.count}</td>
+                    <td class="center">${isLocked ? "—" : st.pending}</td>
+                    <td class="center ${!isLocked && ex.expired > 0 ? "cell-red" : ""}">${isLocked ? "—" : ex.expired}</td>
+                    <td class="center ${!isLocked && ex.soon > 0 ? "txt-amber" : ""}">${isLocked ? "—" : ex.soon}</td>
+                    <td class="num cell-strong">${isLocked ? "🔒" : fmtMoney(st.cost)}</td>
+                    <td class="num cell-green">${isLocked ? "🔒" : fmtMoney(st.paid)}</td>
+                    <td class="num ${!isLocked && st.due > 0 ? "cell-red" : "cell-zero"}">${isLocked ? "🔒" : fmtMoney(st.due)}</td>
+                    <td class="center cell-strong">${isLocked ? "—" : `${st.paidPct.toFixed(1)}%`}</td>
                     <td class="center">
-                      <button class="open-sheet-btn" data-jump="${escapeHtml(sec.key)}">Open →</button>
+                      <button class="open-sheet-btn" data-jump="${escapeHtml(sec.key)}">${isLocked ? "Unlock →" : "Open →"}</button>
                       ${isViewerMode() ? "" : `<button class="row-btn" data-edit-sec="${escapeHtml(sec.key)}" title="Edit section settings" style="margin-left:4px;">✎</button>`}
                     </td>
                   </tr>
@@ -1361,6 +1579,8 @@
                 <td>Grand Total</td>
                 <td class="center">${overall.count}</td>
                 <td class="center">${overall.pending}</td>
+                <td class="center ${totalExpired > 0 ? "cell-red" : ""}">${totalExpired}</td>
+                <td class="center ${totalSoon > 0 ? "txt-amber" : ""}">${totalSoon}</td>
                 <td class="num">${fmtMoney(overall.cost)}</td>
                 <td class="num cell-green">${fmtMoney(overall.paid)}</td>
                 <td class="num ${overall.due > 0 ? "cell-red" : "cell-zero"}">${fmtMoney(overall.due)}</td>
@@ -1486,13 +1706,18 @@
         const yrRecs = getYearRecords();
         const overall = calcStats(yrRecs);
         const cur = state.config.currency || "SAR";
+        let sumExp = 0, sumSoon = 0;
         const lines = [
-          ["Section", "Records", "Pending", `Total Cost (${cur})`, `Total Paid (${cur})`, `Total Due (${cur})`, "Paid %"].join("\t"),
+          ["Section", "Employees", "Pending", "Expired", "Expiring (30d)", `Total Cost (${cur})`, `Total Paid (${cur})`, `Total Due (${cur})`, "Paid %"].join("\t"),
           ...state.sections.map((sec) => {
-            const st = calcStats(yrRecs.filter((r) => r.section === sec.key));
-            return [sec.label, st.count, st.pending, st.cost, st.paid, st.due, st.paidPct.toFixed(1) + "%"].join("\t");
+            const recs = yrRecs.filter((r) => r.section === sec.key);
+            const st = calcStats(recs);
+            const ex = calcExpiryStats(recs, sec);
+            sumExp += ex.expired;
+            sumSoon += ex.soon;
+            return [sec.label, st.count, st.pending, ex.expired, ex.soon, st.cost, st.paid, st.due, st.paidPct.toFixed(1) + "%"].join("\t");
           }),
-          ["Grand Total", overall.count, overall.pending, overall.cost, overall.paid, overall.due, overall.paidPct.toFixed(1) + "%"].join("\t"),
+          ["Grand Total", overall.count, overall.pending, sumExp, sumSoon, overall.cost, overall.paid, overall.due, overall.paidPct.toFixed(1) + "%"].join("\t"),
         ];
         copyToClipboard(lines.join("\n"), "Summary table copied (ready to paste in Excel / WhatsApp)");
       });
@@ -6552,14 +6777,14 @@
     let pending = null;
     try { pending = JSON.parse(pendingRaw); } catch (_) {}
 
-    // Clean OAuth params from URL bar while preserving v=39 and hash
+    // Clean OAuth params from URL bar while preserving v=40 and hash
     sp.delete("code");
     sp.delete("state");
     sp.delete("session_state");
     sp.delete("error");
     sp.delete("error_description");
     const cleanSearch = sp.toString();
-    history.replaceState(null, "", window.location.pathname + (cleanSearch ? "?" + cleanSearch : "?v=39") + window.location.hash);
+    history.replaceState(null, "", window.location.pathname + (cleanSearch ? "?" + cleanSearch : "?v=40") + window.location.hash);
 
     if (errDesc || !code || !pending) {
       showToast("Microsoft sign-in cancelled: " + (errDesc || "unknown error"));
@@ -10182,7 +10407,7 @@
   const installAppBtn = document.getElementById("installAppBtn");
 
   if ("serviceWorker" in navigator && window.location.protocol.startsWith("http")) {
-    navigator.serviceWorker.register("./sw.js?v=39").catch(() => {});
+    navigator.serviceWorker.register("./sw.js?v=40").catch(() => {});
   }
 
   window.addEventListener("beforeinstallprompt", (e) => {
