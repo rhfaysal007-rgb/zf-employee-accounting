@@ -1,6 +1,6 @@
 {
-  "version": "3.9.0",
-  "releasedAt": "2026-12-27",
-  "title": "Microsoft Excel 365 Web Style Ribbon & Top Bar",
-  "notes": "Redesigned the built-in Excel header and ribbon to match Microsoft Excel 365 Web (Office Online): white top app bar with waffle icon, Excel logo, cloud-synced check, live Search box (Option+Q), Settings & avatar; clean underlined menu tabs (File, Home, Insert, Share, Page Layout, Formulas, Data, Review, View, Help, Draw) with Comments, Catch up, Editing & green Share pills; floating rounded single-row Home ribbon; and enhanced Formula bar with × / ✓ / fx controls."
+  "version": "3.10.0",
+  "releasedAt": "2026-12-30",
+  "title": "Whole-Sheet Password Lock + Cleaner Deleted Sheet Card",
+  "notes": "Removed the '+ New 21-Col Visa Sheet' option from the Sheet Deleted card and added a per-sheet SHA-256 password lock. Click 'Lock Sheet' on any page (Built-in, Live Excel, Hidden, or Deleted) to protect the entire sheet with a password and optional hint; locked sheets show a 🔒 badge in the sidebar and sync across devices via Firebase Cloud."
 }

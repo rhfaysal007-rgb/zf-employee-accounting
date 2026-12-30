@@ -5682,3 +5682,165 @@ html[data-app-theme="ios-dark"] .o365-icon-btn:hover {
 html[data-app-theme="ios-dark"] .o365-divider {
   background: #33425f;
 }
+
+/* ==================== PER-SHEET PASSWORD LOCK UI ==================== */
+.nav-lock-badge {
+  font-size: 11px;
+  line-height: 1;
+  margin-left: auto;
+  margin-right: 4px;
+  opacity: 0.9;
+}
+
+.btn-sheet-lock {
+  background: #eef2ff;
+  color: #3730a3;
+  border: 1px solid #c7d2fe;
+  font-weight: 700;
+}
+
+.btn-sheet-lock:hover {
+  background: #4338ca;
+  color: #ffffff;
+  border-color: #3730a3;
+}
+
+.btn-sheet-lock.protected {
+  background: #fef3c7;
+  color: #92400e;
+  border-color: #fcd34d;
+}
+
+.btn-sheet-lock.protected:hover {
+  background: #d97706;
+  color: #ffffff;
+  border-color: #b45309;
+}
+
+.sheet-locked-card {
+  padding: 52px 24px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  background: linear-gradient(180deg, #f8fafc 0%, #eef2ff 100%);
+  border: 1.5px solid #c7d2fe;
+}
+
+.sheet-locked-icon {
+  width: 66px;
+  height: 66px;
+  border-radius: 18px;
+  background: #e0e7ff;
+  border: 1.5px solid #a5b4fc;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 32px;
+}
+
+.sheet-locked-title {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 800;
+  color: #0f172a;
+}
+
+.sheet-locked-sub {
+  margin: 0;
+  font-size: 13.5px;
+  color: #475569;
+  max-width: 440px;
+  line-height: 1.55;
+}
+
+.sheet-locked-hint {
+  font-size: 12.5px;
+  color: #3730a3;
+  background: #e0e7ff;
+  border: 1px solid #c7d2fe;
+  border-radius: 8px;
+  padding: 5px 12px;
+}
+
+.sheet-locked-form {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  max-width: 320px;
+  margin-top: 6px;
+}
+
+.sheet-locked-input-wrap {
+  position: relative;
+  width: 100%;
+  display: flex;
+  align-items: center;
+}
+
+.sheet-locked-input {
+  width: 100%;
+  height: 40px;
+  padding: 0 40px 0 14px;
+  border-radius: 9px;
+  border: 1.5px solid #94a3b8;
+  background: #ffffff;
+  font-size: 14px;
+  color: #0f172a;
+  outline: none;
+  transition: border-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.sheet-locked-input:focus {
+  border-color: #4338ca;
+  box-shadow: 0 0 0 3px rgba(67, 56, 202, 0.16);
+}
+
+.sheet-locked-eye {
+  position: absolute;
+  right: 6px;
+  width: 30px;
+  height: 30px;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  font-size: 15px;
+  border-radius: 6px;
+  color: #475569;
+}
+
+.sheet-locked-eye:hover {
+  background: #f1f5f9;
+}
+
+.sheet-locked-btn {
+  width: 100%;
+  height: 38px;
+  font-size: 13.5px;
+  justify-content: center;
+}
+
+.sheet-locked-error {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #dc2626;
+}
+
+html[data-app-theme="ios-dark"] .sheet-locked-card {
+  background: #131b2b;
+  border-color: #33425f;
+}
+html[data-app-theme="ios-dark"] .sheet-locked-title {
+  color: #f1f5f9;
+}
+html[data-app-theme="ios-dark"] .sheet-locked-sub {
+  color: #94a3b8;
+}
+html[data-app-theme="ios-dark"] .sheet-locked-input {
+  background: #1e293b;
+  border-color: #475569;
+  color: #f1f5f9;
+}

@@ -4,13 +4,13 @@
 
   // Self-heal if CDN/browser served a stale cached index.html alongside the updated app.js
   if (!document.getElementById("sectionForm") || !document.getElementById("sidebarNav") || !document.getElementById("shareModal") || !document.getElementById("notifBtn") || !document.getElementById("authOverlay") || !document.getElementById("importModal") || !document.getElementById("addColModal")) {
-    if (window.location.protocol.startsWith("http") && !window.location.search.includes("v=37")) {
-      window.location.replace(window.location.pathname + "?v=37" + window.location.hash);
+    if (window.location.protocol.startsWith("http") && !window.location.search.includes("v=38")) {
+      window.location.replace(window.location.pathname + "?v=38" + window.location.hash);
     }
     return;
   }
 
-  const CURRENT_APP_VERSION  = "3.9.0";
+  const CURRENT_APP_VERSION  = "3.10.0";
   const STORAGE_KEY_RECORDS  = "zf_employee_accounting_v1";
   const STORAGE_KEY_SECTIONS = "zf_employee_accounting_sections_v2";
   const STORAGE_KEY_CONFIG   = "zf_employee_accounting_config_v2";
@@ -543,10 +543,10 @@
         writer.close();
         const buf = await new Response(cs.readable).arrayBuffer();
         const token = bytesToBase64Url(new Uint8Array(buf));
-        return `${baseUrl}?v=37#vz=${token}`;
+        return `${baseUrl}?v=38#vz=${token}`;
       } catch (_) {}
     }
-    return `${baseUrl}?v=37#view=${bytesToBase64Url(jsonBytes)}`;
+    return `${baseUrl}?v=38#view=${bytesToBase64Url(jsonBytes)}`;
   }
 
   async function tryLoadSharedViewerHash() {
@@ -1116,11 +1116,13 @@
       const cnt = yrRecs.filter((r) => r.section === sec.key).length;
       const active = state.view === sec.key ? "active" : "";
       const iconSvg = ICONS[sec.icon] || ICONS.document;
+      const lockMark = isSheetPasswordProtected(sec) ? `<span class="nav-lock-badge" title="${isSheetCurrentlyLocked(sec) ? "Locked with password" : "Password protected (unlocked this session)"}">${isSheetCurrentlyLocked(sec) ? "🔒" : "🔓"}</span>` : "";
       html += `
         <div class="nav-row">
           <button class="nav-item ${active}" data-view="${escapeHtml(sec.key)}">
             <span class="nav-icon">${iconSvg}</span>
             <span class="nav-label">${escapeHtml(sec.label)}</span>
+            ${lockMark}
             <span class="nav-badge">${cnt}</span>
           </button>
           ${viewer ? "" : `<button class="nav-edit-dot" data-edit-section="${escapeHtml(sec.key)}" title="Edit '${escapeHtml(sec.label)}' button & columns">✎</button>`}
@@ -1189,8 +1191,14 @@
       subEl.textContent = sec.subtitle || `Manage ${sec.label} records and balances`;
       editBtn.textContent = "✎ Edit Page";
       editBtn.title = `Customize "${sec.label}" button, columns & dropdowns`;
-      container.innerHTML = renderDetailHTML(sec);
-      bindDetailEvents(sec);
+      if (isSheetCurrentlyLocked(sec)) {
+        document.body.classList.remove("excel-fullscreen");
+        container.innerHTML = renderLockedSheetCardHTML(sec);
+        bindLockedSheetEvents(sec);
+      } else {
+        container.innerHTML = renderDetailHTML(sec);
+        bindDetailEvents(sec);
+      }
     }
   }
 
@@ -2427,6 +2435,7 @@
               </div>
             </div>
             <button type="button" class="o365-mini-chip${freezeOn ? " on" : ""}" id="ribbonFreezeStatusChip" title="Freeze Panes (${escapeHtml(freezeText)})">❄</button>
+            <button type="button" class="o365-mini-chip${isSheetPasswordProtected(sec) ? " on" : ""}" data-sheet-lock-btn="1" title="${isSheetPasswordProtected(sec) ? "Sheet Password Protected — Click to Re-Lock / Change / Remove" : "Lock this entire sheet with a password"}">${isSheetPasswordProtected(sec) ? "🔓" : "🔒"}</button>
             <button type="button" class="o365-mini-chip" id="ribbonTabFullScreenBtn" title="${state.fullScreenSheet ? "Exit Full Screen (Esc)" : "Expand to Full Screen"}">${state.fullScreenSheet ? "⤡" : "⤢"}</button>
             ${ro ? "" : `<button type="button" class="o365-mini-chip danger js-delete-this-sheet" title="${sec.linkedExcel && !sec.linkedExcel.disabled && sec.linkedExcel.url ? "Delete this built-in table and keep ONLY the linked OneDrive Excel sheet" : "Delete this sheet"}">🗑</button>`}
             <button type="button" class="o365-mini-chip" id="ribbonCollapseBtn" title="${state.ribbonCollapsed ? "Expand Ribbon" : "Collapse Ribbon"}">${state.ribbonCollapsed ? "⌄" : "⌃"}</button>
@@ -2575,6 +2584,7 @@
             ${ro ? "" : `<button id="sheetAddColBtn" class="btn btn-sheet-quick btn-sm" title="Add 1 or more new columns to this sheet">+ Add Column</button>`}
             ${ro ? "" : `<button id="sheetReplaceExcelBtn" class="btn btn-excel-replace btn-sm" title="Replace this table with a live OneDrive / Google Excel sheet">📗 Replace w/ Excel</button>`}
             ${ro ? "" : `<button id="sheetHideBuiltInBtn" class="btn btn-sheet-hide btn-sm" title="Hide/Cut this sheet (your data stays safe & can be restored anytime)">✕ Hide Sheet</button>`}
+            ${ro ? "" : `<button type="button" class="btn btn-sheet-lock btn-sm${isSheetPasswordProtected(sec) ? " protected" : ""}" data-sheet-lock-btn="1" title="${isSheetPasswordProtected(sec) ? "Re-Lock, Change or Remove Sheet Password" : "Lock this entire sheet with a password"}">${isSheetPasswordProtected(sec) ? "🔒 Lock / Pass" : "🔒 Lock Sheet"}</button>`}
             ${ro ? "" : `<button id="sheetDeleteBuiltInBtn" class="btn btn-sheet-delete btn-sm" title="Delete this sheet and add a new sheet">🗑 Delete Sheet</button>`}
             ${ro ? "" : `<button id="sheetImportBtn" class="btn btn-secondary btn-sm">📥 Import Excel / PDF</button>`}
             ${ro ? "" : `<button id="customizeColsBtn" class="btn btn-secondary btn-sm">⚙ Sheet Settings</button>`}
@@ -2912,6 +2922,7 @@
             ${ro ? "" : `<button id="sheetAddColBtn" class="btn btn-sheet-quick btn-sm" title="Add 1 or more new columns to this sheet">+ Add Column</button>`}
             ${ro ? "" : `<button id="sheetReplaceExcelBtn" class="btn btn-excel-replace btn-sm" title="Replace this table with a live OneDrive / Google Excel sheet">📗 Replace w/ Excel</button>`}
             ${ro ? "" : `<button id="sheetHideBuiltInBtn" class="btn btn-sheet-hide btn-sm" title="Hide/Cut this sheet (your data stays safe & can be restored anytime)">✕ Hide Sheet</button>`}
+            ${ro ? "" : `<button type="button" class="btn btn-sheet-lock btn-sm${isSheetPasswordProtected(sec) ? " protected" : ""}" data-sheet-lock-btn="1" title="${isSheetPasswordProtected(sec) ? "Re-Lock, Change or Remove Sheet Password" : "Lock this entire sheet with a password"}">${isSheetPasswordProtected(sec) ? "🔒 Lock / Pass" : "🔒 Lock Sheet"}</button>`}
             ${ro ? "" : `<button id="sheetDeleteBuiltInBtn" class="btn btn-sheet-delete btn-sm" title="Delete this sheet and add a new sheet">🗑 Delete Sheet</button>`}
             ${ro ? "" : `<button id="sheetImportBtn" class="btn btn-secondary btn-sm">📥 Import Excel / PDF</button>`}
             ${ro ? "" : `<button id="customizeColsBtn" class="btn btn-secondary btn-sm">⚙ Sheet Settings</button>`}
@@ -6482,14 +6493,14 @@
     let pending = null;
     try { pending = JSON.parse(pendingRaw); } catch (_) {}
 
-    // Clean OAuth params from URL bar while preserving v=37 and hash
+    // Clean OAuth params from URL bar while preserving v=38 and hash
     sp.delete("code");
     sp.delete("state");
     sp.delete("session_state");
     sp.delete("error");
     sp.delete("error_description");
     const cleanSearch = sp.toString();
-    history.replaceState(null, "", window.location.pathname + (cleanSearch ? "?" + cleanSearch : "?v=37") + window.location.hash);
+    history.replaceState(null, "", window.location.pathname + (cleanSearch ? "?" + cleanSearch : "?v=38") + window.location.hash);
 
     if (errDesc || !code || !pending) {
       showToast("Microsoft sign-in cancelled: " + (errDesc || "unknown error"));
@@ -6768,6 +6779,240 @@
     });
   }
 
+  // ==================== PER-SHEET PASSWORD LOCK (SHA-256 SALTED) ====================
+  const SESSION_UNLOCKED_KEY = "zf_emp_unlocked_sheets_v1";
+  function loadUnlockedSet() {
+    try {
+      const arr = JSON.parse(sessionStorage.getItem(SESSION_UNLOCKED_KEY) || "[]");
+      return new Set(Array.isArray(arr) ? arr : []);
+    } catch (_) {
+      return new Set();
+    }
+  }
+  function saveUnlockedSet(setObj) {
+    try {
+      sessionStorage.setItem(SESSION_UNLOCKED_KEY, JSON.stringify([...setObj]));
+    } catch (_) {}
+  }
+  function isSheetPasswordProtected(sec) {
+    return Boolean(sec && sec.sheetLock && sec.sheetLock.locked && sec.sheetLock.hash);
+  }
+  function isSheetCurrentlyLocked(sec) {
+    if (!isSheetPasswordProtected(sec)) return false;
+    return !loadUnlockedSet().has(sec.key);
+  }
+  function markSheetUnlocked(secKey, unlocked) {
+    const s = loadUnlockedSet();
+    if (unlocked) s.add(secKey);
+    else s.delete(secKey);
+    saveUnlockedSet(s);
+  }
+  async function hashSheetPassword(password, saltHex) {
+    const input = `${saltHex}::${String(password || "")}`;
+    const bytes = new TextEncoder().encode(input);
+    const digest = await crypto.subtle.digest("SHA-256", bytes);
+    return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+  }
+  function randomSaltHex() {
+    const arr = new Uint8Array(12);
+    crypto.getRandomValues(arr);
+    return [...arr].map((b) => b.toString(16).padStart(2, "0")).join("");
+  }
+  async function verifySheetPassword(sec, candidate) {
+    if (!isSheetPasswordProtected(sec)) return true;
+    const h = await hashSheetPassword(candidate, sec.sheetLock.salt || "");
+    return h === sec.sheetLock.hash;
+  }
+
+  function renderLockedSheetCardHTML(sec) {
+    const hint = (sec.sheetLock && sec.sheetLock.hint) ? sec.sheetLock.hint : "";
+    return `
+      <section class="card sheet-locked-card">
+        <div class="sheet-locked-icon">🔒</div>
+        <h3 class="sheet-locked-title">Sheet Locked — ${escapeHtml(sec.label)}</h3>
+        <p class="sheet-locked-sub">This entire sheet is protected with a password. Enter the password to view, edit, hide, or delete this sheet.</p>
+        ${hint ? `<div class="sheet-locked-hint">💡 Hint: <strong>${escapeHtml(hint)}</strong></div>` : ""}
+        <form id="sheetUnlockForm" class="sheet-locked-form" autocomplete="off">
+          <div class="sheet-locked-input-wrap">
+            <input type="password" id="sheetUnlockPwdInput" class="sheet-locked-input" placeholder="Enter sheet password..." required />
+            <button type="button" id="sheetUnlockToggleEye" class="sheet-locked-eye" title="Show/hide password" aria-label="Show or hide password">👁</button>
+          </div>
+          <div id="sheetUnlockError" class="sheet-locked-error hidden"></div>
+          <button type="submit" class="btn btn-primary btn-sm sheet-locked-btn">🔓 Unlock Sheet</button>
+        </form>
+      </section>
+    `;
+  }
+
+  function bindLockedSheetEvents(sec) {
+    const input = document.getElementById("sheetUnlockPwdInput");
+    const errEl = document.getElementById("sheetUnlockError");
+    const eyeBtn = document.getElementById("sheetUnlockToggleEye");
+    const form = document.getElementById("sheetUnlockForm");
+    if (input) setTimeout(() => input.focus(), 40);
+    if (eyeBtn && input) {
+      eyeBtn.addEventListener("click", () => {
+        input.type = input.type === "password" ? "text" : "password";
+        input.focus();
+      });
+    }
+    if (form && input) {
+      form.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const pwd = input.value;
+        if (!pwd) return;
+        const ok = await verifySheetPassword(sec, pwd);
+        if (!ok) {
+          if (errEl) {
+            errEl.textContent = "Incorrect password — please try again.";
+            errEl.classList.remove("hidden");
+          }
+          input.select();
+          return;
+        }
+        markSheetUnlocked(sec.key, true);
+        showToast(`🔓 Unlocked "${sec.label}" for this session`);
+        render();
+      });
+    }
+  }
+
+  function openSheetLockModal(sec) {
+    if (!sec) return;
+    const isProtected = isSheetPasswordProtected(sec);
+    if (!isProtected) {
+      openExcelToolModal(
+        `🔒 Lock Sheet — ${sec.label}`,
+        "Protect this entire sheet with a password so nobody can view, edit, or delete it without unlocking",
+        `
+          <form id="sheetLockSetupForm" class="sheet-lock-modal-form" autocomplete="off">
+            <div class="form-field">
+              <label for="lockNewPwdInput">New Password</label>
+              <input type="password" id="lockNewPwdInput" minlength="4" required placeholder="At least 4 characters..." />
+            </div>
+            <div class="form-field" style="margin-top:10px;">
+              <label for="lockConfirmPwdInput">Confirm Password</label>
+              <input type="password" id="lockConfirmPwdInput" minlength="4" required placeholder="Re-enter password..." />
+            </div>
+            <div class="form-field" style="margin-top:10px;">
+              <label for="lockHintInput">Password Hint <em>(Optional)</em></label>
+              <input type="text" id="lockHintInput" maxlength="60" placeholder="e.g., Office PIN, birth year..." />
+            </div>
+            <div id="lockSetupError" class="sheet-locked-error hidden" style="margin-top:8px;"></div>
+            <div class="modal-actions" style="margin-top:16px;justify-content:flex-end;gap:8px;">
+              <button type="submit" class="btn btn-primary btn-sm">🔒 Lock Entire Sheet</button>
+            </div>
+          </form>
+        `
+      );
+      const form = document.getElementById("sheetLockSetupForm");
+      const errEl = document.getElementById("lockSetupError");
+      setTimeout(() => { const n = document.getElementById("lockNewPwdInput"); if (n) n.focus(); }, 40);
+      if (form) {
+        form.addEventListener("submit", async (e) => {
+          e.preventDefault();
+          const p1 = (document.getElementById("lockNewPwdInput").value || "");
+          const p2 = (document.getElementById("lockConfirmPwdInput").value || "");
+          const hint = (document.getElementById("lockHintInput").value || "").trim();
+          if (p1.length < 4) {
+            errEl.textContent = "Password must be at least 4 characters.";
+            errEl.classList.remove("hidden");
+            return;
+          }
+          if (p1 !== p2) {
+            errEl.textContent = "Passwords do not match.";
+            errEl.classList.remove("hidden");
+            return;
+          }
+          const salt = randomSaltHex();
+          const hash = await hashSheetPassword(p1, salt);
+          sec.sheetLock = { locked: true, salt, hash, hint, lockedAt: new Date().toISOString() };
+          markSheetUnlocked(sec.key, false);
+          saveJSON(STORAGE_KEY_SECTIONS, state.sections);
+          syncWorkspaceToCloud();
+          closeDynamicOverlay();
+          render();
+          showToast(`🔒 "${sec.label}" is now locked with your password!`);
+        });
+      }
+      return;
+    }
+
+    openExcelToolModal(
+      `🔒 Password Lock — ${sec.label}`,
+      "This sheet is currently password-protected (unlocked for this session)",
+      `
+        <div class="sheet-lock-modal-form">
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;">
+            <button type="button" id="lockNowActionBtn" class="btn btn-primary btn-sm">🔒 Lock Sheet Now</button>
+          </div>
+          <hr style="border:none;border-top:1px solid #e2e8f0;margin:12px 0;" />
+          <div class="form-field">
+            <label for="lockCurrentPwdInput">Current Password <em>(required to change or remove lock)</em></label>
+            <input type="password" id="lockCurrentPwdInput" placeholder="Enter current password..." />
+          </div>
+          <div class="form-field" style="margin-top:10px;">
+            <label for="lockChangeNewPwdInput">New Password <em>(only to change)</em></label>
+            <input type="password" id="lockChangeNewPwdInput" minlength="4" placeholder="Enter new password..." />
+          </div>
+          <div class="form-field" style="margin-top:10px;">
+            <label for="lockChangeHintInput">Hint <em>(Optional)</em></label>
+            <input type="text" id="lockChangeHintInput" maxlength="60" value="${escapeHtml((sec.sheetLock && sec.sheetLock.hint) || "")}" placeholder="Optional hint..." />
+          </div>
+          <div id="lockManageError" class="sheet-locked-error hidden" style="margin-top:8px;"></div>
+          <div class="modal-actions" style="margin-top:16px;justify-content:space-between;flex-wrap:wrap;gap:8px;">
+            <button type="button" id="lockRemoveActionBtn" class="btn btn-danger btn-sm">🔓 Remove Password</button>
+            <button type="button" id="lockUpdateActionBtn" class="btn btn-sheet-quick btn-sm">💾 Change Password</button>
+          </div>
+        </div>
+      `
+    );
+    const errEl = document.getElementById("lockManageError");
+    const showErr = (msg) => { errEl.textContent = msg; errEl.classList.remove("hidden"); };
+    const lockNowBtn = document.getElementById("lockNowActionBtn");
+    if (lockNowBtn) {
+      lockNowBtn.addEventListener("click", () => {
+        markSheetUnlocked(sec.key, false);
+        closeDynamicOverlay();
+        render();
+        showToast(`🔒 "${sec.label}" locked!`);
+      });
+    }
+    const removeBtn = document.getElementById("lockRemoveActionBtn");
+    if (removeBtn) {
+      removeBtn.addEventListener("click", async () => {
+        const cur = document.getElementById("lockCurrentPwdInput").value || "";
+        if (!cur) return showErr("Enter the current password to remove the lock.");
+        if (!(await verifySheetPassword(sec, cur))) return showErr("Incorrect current password.");
+        delete sec.sheetLock;
+        markSheetUnlocked(sec.key, false);
+        saveJSON(STORAGE_KEY_SECTIONS, state.sections);
+        syncWorkspaceToCloud();
+        closeDynamicOverlay();
+        render();
+        showToast(`🔓 Password lock removed from "${sec.label}"`);
+      });
+    }
+    const updateBtn = document.getElementById("lockUpdateActionBtn");
+    if (updateBtn) {
+      updateBtn.addEventListener("click", async () => {
+        const cur = document.getElementById("lockCurrentPwdInput").value || "";
+        const nextPwd = document.getElementById("lockChangeNewPwdInput").value || "";
+        const hint = (document.getElementById("lockChangeHintInput").value || "").trim();
+        if (!cur) return showErr("Enter the current password first.");
+        if (!(await verifySheetPassword(sec, cur))) return showErr("Incorrect current password.");
+        if (nextPwd.length < 4) return showErr("New password must be at least 4 characters.");
+        const salt = randomSaltHex();
+        const hash = await hashSheetPassword(nextPwd, salt);
+        sec.sheetLock = { locked: true, salt, hash, hint, lockedAt: new Date().toISOString() };
+        saveJSON(STORAGE_KEY_SECTIONS, state.sections);
+        syncWorkspaceToCloud();
+        closeDynamicOverlay();
+        showToast(`✓ Password updated for "${sec.label}"`);
+      });
+    }
+  }
+
   function renderReplacedSheetCardHTML(sec, ro) {
     const link = sec && sec.linkedExcel && !sec.linkedExcel.disabled ? sec.linkedExcel : null;
     const embedInfo = resolveEmbeddableExcelInfo(link);
@@ -6862,6 +7107,7 @@
             ${ro ? "" : `<button type="button" id="linkedSettingsBtn" class="btn btn-secondary btn-sm" title="Edit Excel link, Embed code, or OneDrive API">⚙ Change Link</button>`}
             ${ro ? "" : `<button type="button" id="sheetSwitchToBuiltInBtn" class="btn btn-sheet-quick btn-sm" title="Bring back the built-in 21-column Excel table">⇄ Built-in Sheet</button>`}
             ${ro ? "" : `<button type="button" id="sheetHideExcelBtn" class="btn btn-sheet-hide btn-sm" title="Cut/Hide this sheet (can restore anytime)">✕ Hide Sheet</button>`}
+            ${ro ? "" : `<button type="button" class="btn btn-sheet-lock btn-sm${isSheetPasswordProtected(sec) ? " protected" : ""}" data-sheet-lock-btn="1" title="${isSheetPasswordProtected(sec) ? "Re-Lock, Change or Remove Sheet Password" : "Lock this entire sheet with a password"}">${isSheetPasswordProtected(sec) ? "🔒 Lock / Pass" : "🔒 Lock Sheet"}</button>`}
             ${ro ? "" : `<button type="button" id="sheetDeleteExcelBtn" class="btn btn-sheet-delete btn-sm" title="Delete this linked Excel sheet and add a new sheet">🗑 Delete Sheet</button>`}
           </div>
         </div>
@@ -6884,6 +7130,7 @@
             : `<button type="button" id="sheetReplaceExcelBtn" class="btn btn-excel-replace btn-sm">📗 Insert OneDrive / Google Excel</button>`)}
           ${ro ? "" : `<button type="button" id="sheetAddNewQuickBtn" class="btn btn-sheet-quick btn-sm">+ Add New Sheet</button>`}
           ${ro ? "" : `<button type="button" id="sheetEmptyLinkExcelBtn" class="btn btn-secondary btn-sm">⚙ Change Excel Link</button>`}
+          ${ro ? "" : `<button type="button" class="btn btn-sheet-lock btn-sm${isSheetPasswordProtected(sec) ? " protected" : ""}" data-sheet-lock-btn="1">${isSheetPasswordProtected(sec) ? "🔒 Lock / Pass" : "🔒 Lock Sheet"}</button>`}
           ${ro ? "" : `<button type="button" id="sheetDeleteHiddenBtn" class="btn btn-sheet-delete btn-sm">🗑 Delete Sheet</button>`}
         </div>
       </section>
@@ -6899,9 +7146,9 @@
         <p class="sheet-deleted-sub">The previous sheet has been removed. Choose any option below to add a brand-new Excel sheet right here anytime.</p>
         <div class="sheet-deleted-actions">
           ${ro ? "" : `<button type="button" id="sheetAddNewBlankBtn" class="btn btn-primary btn-sm">📄 + New Blank Excel Sheet</button>`}
-          ${ro ? "" : `<button type="button" id="sheetAddNewVisa21Btn" class="btn btn-sheet-quick btn-sm">📊 + New 21-Col Visa Sheet</button>`}
           ${ro ? "" : `<button type="button" id="sheetAddNewExcelLinkBtn" class="btn btn-excel-replace btn-sm">📗 + Link OneDrive / Google Excel</button>`}
           ${ro ? "" : `<button type="button" id="sheetAddNewImportBtn" class="btn btn-secondary btn-sm">📥 + Upload .xlsx / CSV / PDF</button>`}
+          ${ro ? "" : `<button type="button" class="btn btn-sheet-lock btn-sm${isSheetPasswordProtected(sec) ? " protected" : ""}" data-sheet-lock-btn="1">${isSheetPasswordProtected(sec) ? "🔒 Lock / Pass" : "🔒 Lock Sheet"}</button>`}
           ${!ro && existingRows > 0 ? `<button type="button" id="sheetRestoreBuiltInBtn" class="btn btn-secondary btn-sm">↺ Open Built-in Table (${existingRows} row${existingRows === 1 ? "" : "s"})</button>` : ""}
         </div>
       </section>
@@ -7466,13 +7713,9 @@
         setModeAndRender("builtin", `📄 Created fresh blank sheet in ${sec.label}`);
       });
     }
-    const addNewVisa21Btn = document.getElementById("sheetAddNewVisa21Btn");
-    if (addNewVisa21Btn) {
-      addNewVisa21Btn.addEventListener("click", () => {
-        sec.sheetLayout = "issue-visa-excel";
-        setModeAndRender("builtin", `📊 Added 21-column Visa sheet in ${sec.label}`);
-      });
-    }
+    document.querySelectorAll("[data-sheet-lock-btn]").forEach((btn) => {
+      btn.addEventListener("click", () => openSheetLockModal(sec));
+    });
     const addNewExcelLinkBtn = document.getElementById("sheetAddNewExcelLinkBtn");
     if (addNewExcelLinkBtn) {
       addNewExcelLinkBtn.addEventListener("click", () => openLinkedExcelModal(sec, true));
@@ -8283,6 +8526,7 @@
       ...(prevSec && Array.isArray(prevSec.subSheets) ? { subSheets: prevSec.subSheets } : {}),
       ...(prevSec && prevSec.activeSubSheetId ? { activeSubSheetId: prevSec.activeSubSheetId } : {}),
       ...(prevSec && prevSec.appTheme ? { appTheme: prevSec.appTheme } : {}),
+      ...(prevSec && prevSec.sheetLock ? { sheetLock: prevSec.sheetLock } : {}),
       ...(prevSec && prevSec.migratedNewVisa ? { migratedNewVisa: prevSec.migratedNewVisa } : {}),
       ...(prevSec && prevSec.migratedNewVisaOneDriveV361 ? { migratedNewVisaOneDriveV361: prevSec.migratedNewVisaOneDriveV361 } : {}),
     };
@@ -9493,7 +9737,7 @@
   const installAppBtn = document.getElementById("installAppBtn");
 
   if ("serviceWorker" in navigator && window.location.protocol.startsWith("http")) {
-    navigator.serviceWorker.register("./sw.js?v=37").catch(() => {});
+    navigator.serviceWorker.register("./sw.js?v=38").catch(() => {});
   }
 
   window.addEventListener("beforeinstallprompt", (e) => {
