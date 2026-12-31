@@ -4,13 +4,13 @@
 
   // Self-heal if CDN/browser served a stale cached index.html alongside the updated app.js
   if (!document.getElementById("sectionForm") || !document.getElementById("sidebarNav") || !document.getElementById("shareModal") || !document.getElementById("notifBtn") || !document.getElementById("authOverlay") || !document.getElementById("importModal") || !document.getElementById("addColModal")) {
-    if (window.location.protocol.startsWith("http") && !window.location.search.includes("v=40")) {
-      window.location.replace(window.location.pathname + "?v=40" + window.location.hash);
+    if (window.location.protocol.startsWith("http") && !window.location.search.includes("v=41")) {
+      window.location.replace(window.location.pathname + "?v=41" + window.location.hash);
     }
     return;
   }
 
-  const CURRENT_APP_VERSION  = "3.12.0";
+  const CURRENT_APP_VERSION  = "3.13.0";
   const STORAGE_KEY_RECORDS  = "zf_employee_accounting_v1";
   const STORAGE_KEY_SECTIONS = "zf_employee_accounting_sections_v2";
   const STORAGE_KEY_CONFIG   = "zf_employee_accounting_config_v2";
@@ -543,10 +543,10 @@
         writer.close();
         const buf = await new Response(cs.readable).arrayBuffer();
         const token = bytesToBase64Url(new Uint8Array(buf));
-        return `${baseUrl}?v=40#vz=${token}`;
+        return `${baseUrl}?v=41#vz=${token}`;
       } catch (_) {}
     }
-    return `${baseUrl}?v=40#view=${bytesToBase64Url(jsonBytes)}`;
+    return `${baseUrl}?v=41#view=${bytesToBase64Url(jsonBytes)}`;
   }
 
   async function tryLoadSharedViewerHash() {
@@ -1011,15 +1011,28 @@
     return activeRecs.filter((r) => (r.date || "").startsWith(state.year));
   }
 
+  function toSafeNumber(v) {
+    if (typeof v === "number") return Number.isFinite(v) ? v : 0;
+    const cleaned = String(v == null ? "" : v).replace(/[^0-9.-]/g, "");
+    const n = Number(cleaned);
+    return Number.isFinite(n) ? n : 0;
+  }
+
   function calcStats(records) {
-    let cost = 0, paid = 0, pending = 0;
+    let cost = 0, paid = 0, due = 0, pending = 0;
     for (const r of records) {
-      cost += Number(r.cost) || 0;
-      paid += Number(r.paid) || 0;
-      if (String(r.status || "").toLowerCase().includes("pend")) pending += 1;
+      const rCost = toSafeNumber(r.cost);
+      const rPaid = toSafeNumber(r.paid);
+      const rDue = Math.max(0, rCost - rPaid);
+      cost += rCost;
+      paid += rPaid;
+      due += rDue;
+      const stStr = String(r.status || "");
+      if (rDue > 0 || /pending|unpaid|processing|progress|partial|due|قيد|معلق/i.test(stStr)) {
+        pending += 1;
+      }
     }
-    const due = Math.max(0, cost - paid);
-    const paidPct = cost > 0 ? (paid / cost) * 100 : 0;
+    const paidPct = cost > 0 ? Math.min(100, (paid / cost) * 100) : 0;
     return { count: records.length, cost, paid, due, pending, paidPct };
   }
 
@@ -1847,7 +1860,7 @@
     if (typeof st.showFormulaBar !== "boolean") st.showFormulaBar = true;
     if (typeof st.showBanner !== "boolean") st.showBanner = true;
     if (typeof st.wrapText !== "boolean") st.wrapText = false;
-    if (typeof st.zoom !== "number" || st.zoom < 50 || st.zoom > 160) st.zoom = 100;
+    if (typeof st.zoom !== "number" || st.zoom < 50 || st.zoom > 200) st.zoom = 100;
     if (!["compact", "normal", "tall"].includes(st.rowDensity)) st.rowDensity = "normal";
     if (typeof st.rtl !== "boolean") st.rtl = false;
     if (!["portrait", "landscape"].includes(st.pageOrientation)) st.pageOrientation = "landscape";
@@ -2130,120 +2143,163 @@
     const acctInitials = ((document.getElementById("accountName") && document.getElementById("accountName").textContent) || "RF")
       .trim().split(/\s+/).map((p) => p[0] || "").join("").slice(0, 2).toUpperCase() || "ZF";
 
-    // 1. HOME TAB — Modern Microsoft Excel 365 Web Single-Row Floating Ribbon
+    // 1. HOME TAB — Classic 2-Row Grouped Microsoft Excel Ribbon (Matching Insert Tab Layout)
     const homeBody = `
-      <div class="o365-group">
-        ${ro ? "" : `<button type="button" class="o365-btn" id="ribbonUndoBtn" title="Undo / Reload latest saved state">↩</button>`}
-        ${ro ? "" : `<button type="button" class="o365-btn" id="ribbonPasteBtn" title="Paste copied or cut value into active cell">📋</button>`}
-        ${ro ? "" : `<button type="button" class="o365-btn" id="ribbonCutBtn" title="Cut active cell value">✂</button>`}
-        <button type="button" class="o365-btn" id="ribbonCopyCellBtn" title="Copy active cell or selected range">📄</button>
-        ${ro ? `<button type="button" class="o365-btn" id="ribbonCopyTableBtn" title="Copy entire table">📑</button>` : `<button type="button" class="o365-btn${excelClip.formatPainterStyle ? " active" : ""}" id="ribbonFormatPainterBtn" title="Format Painter — copy cell style & paint onto next cell">🖌</button>`}
+      <div class="excel-ribbon-group">
+        <div class="excel-rib-rows">
+          <div class="excel-rib-row">
+            ${ro ? "" : `<button type="button" class="excel-rib-btn excel-rib-sm" id="ribbonUndoBtn" title="Undo / Refresh latest saved data">↩</button>`}
+            ${ro ? "" : `<button type="button" class="excel-rib-btn excel-rib-sm" id="ribbonPasteBtn" title="Paste into active cell">📋 Paste</button>`}
+          </div>
+          <div class="excel-rib-row">
+            ${ro ? "" : `<button type="button" class="excel-rib-btn excel-rib-sm" id="ribbonCutBtn" title="Cut active cell">✂</button>`}
+            <button type="button" class="excel-rib-btn excel-rib-sm" id="ribbonCopyCellBtn" title="Copy cell or range">📄</button>
+            ${ro ? `<button type="button" class="excel-rib-btn excel-rib-sm" id="ribbonCopyTableBtn" title="Copy entire table">📑</button>` : `<button type="button" class="excel-rib-btn excel-rib-sm${excelClip.formatPainterStyle ? " active" : ""}" id="ribbonFormatPainterBtn" title="Format Painter">🖌</button>`}
+          </div>
+        </div>
+        <div class="excel-rib-group-label">Clipboard</div>
       </div>
 
       ${ro ? "" : `
-      <div class="o365-divider"></div>
-      <div class="o365-group">
-        <select id="ribbonFontFamily" class="o365-select o365-font-sel" title="Font family">
-          <option value="" ${!curFont ? "selected" : ""}>Calibri</option>
-          <option value="Arial, sans-serif" ${curFont === "Arial, sans-serif" ? "selected" : ""}>Arial</option>
-          <option value="'Segoe UI', sans-serif" ${curFont === "'Segoe UI', sans-serif" ? "selected" : ""}>Segoe UI</option>
-          <option value="Tahoma, sans-serif" ${curFont === "Tahoma, sans-serif" ? "selected" : ""}>Tahoma</option>
-          <option value="Verdana, sans-serif" ${curFont === "Verdana, sans-serif" ? "selected" : ""}>Verdana</option>
-          <option value="'Times New Roman', serif" ${curFont === "'Times New Roman', serif" ? "selected" : ""}>Times New Roman</option>
-          <option value="'Courier New', monospace" ${curFont === "'Courier New', monospace" ? "selected" : ""}>Courier New</option>
-        </select>
-        <select id="ribbonFontSize" class="o365-select o365-size-sel" title="Font size">
-          ${[10, 11, 12, 13, 14, 15, 16, 18].map((sz) => `<option value="${sz}" ${curSize === sz ? "selected" : ""}>${sz}</option>`).join("")}
-        </select>
-        <button type="button" class="o365-btn o365-btn-txt" id="ribbonFontIncBtn" title="Increase Font Size">A<sup>▲</sup></button>
-        <button type="button" class="o365-btn o365-btn-txt" id="ribbonFontDecBtn" title="Decrease Font Size">A<sup>▼</sup></button>
-        <button type="button" class="o365-btn o365-fmt-btn" id="ribbonBoldBtn" data-fmt-toggle="bold" title="Bold"><strong>B</strong></button>
-        <button type="button" class="o365-btn o365-fmt-btn" id="ribbonItalicBtn" data-fmt-toggle="italic" title="Italic"><em>I</em></button>
-        <button type="button" class="o365-btn o365-fmt-btn" id="ribbonUnderlineBtn" data-fmt-toggle="underline" title="Underline"><span style="text-decoration:underline;">U</span></button>
-        <div class="o365-split">
-          <button type="button" class="o365-btn o365-split-main" id="ribbonBorderCycleBtn" title="Borders (click to cycle, or click ▾ for menu)">⊞</button>
-          <button type="button" class="o365-split-arrow" id="o365BordersDropBtn" title="More Borders" aria-label="Borders menu">▾</button>
+      <div class="excel-ribbon-group">
+        <div class="excel-rib-rows">
+          <div class="excel-rib-row">
+            <select id="ribbonFontFamily" class="excel-ribbon-select o365-font-sel" title="Font family">
+              <option value="" ${!curFont ? "selected" : ""}>Calibri</option>
+              <option value="Arial, sans-serif" ${curFont === "Arial, sans-serif" ? "selected" : ""}>Arial</option>
+              <option value="'Segoe UI', sans-serif" ${curFont === "'Segoe UI', sans-serif" ? "selected" : ""}>Segoe UI</option>
+              <option value="Tahoma, sans-serif" ${curFont === "Tahoma, sans-serif" ? "selected" : ""}>Tahoma</option>
+              <option value="Verdana, sans-serif" ${curFont === "Verdana, sans-serif" ? "selected" : ""}>Verdana</option>
+              <option value="'Times New Roman', serif" ${curFont === "'Times New Roman', serif" ? "selected" : ""}>Times New Roman</option>
+              <option value="'Courier New', monospace" ${curFont === "'Courier New', monospace" ? "selected" : ""}>Courier New</option>
+            </select>
+            <select id="ribbonFontSize" class="excel-ribbon-select o365-size-sel" title="Font size">
+              ${[10, 11, 12, 13, 14, 15, 16, 18].map((sz) => `<option value="${sz}" ${curSize === sz ? "selected" : ""}>${sz}</option>`).join("")}
+            </select>
+            <button type="button" class="excel-rib-btn excel-rib-sm" id="ribbonFontIncBtn" title="Increase Font Size">A<sup>▲</sup></button>
+            <button type="button" class="excel-rib-btn excel-rib-sm" id="ribbonFontDecBtn" title="Decrease Font Size">A<sup>▼</sup></button>
+          </div>
+          <div class="excel-rib-row">
+            <button type="button" class="excel-rib-btn excel-rib-sm" id="ribbonBoldBtn" data-fmt-toggle="bold" title="Bold"><strong>B</strong></button>
+            <button type="button" class="excel-rib-btn excel-rib-sm" id="ribbonItalicBtn" data-fmt-toggle="italic" title="Italic"><em>I</em></button>
+            <button type="button" class="excel-rib-btn excel-rib-sm" id="ribbonUnderlineBtn" data-fmt-toggle="underline" title="Underline"><span style="text-decoration:underline;">U</span></button>
+            <div class="o365-split">
+              <button type="button" class="excel-rib-btn excel-rib-sm o365-split-main" id="ribbonBorderCycleBtn" title="Cycle Borders">⊞</button>
+              <button type="button" class="o365-split-arrow compact" id="o365BordersDropBtn" title="Borders Menu">▾</button>
+            </div>
+            <label class="o365-color-btn compact" title="Fill Color">
+              <span class="o365-color-ico">🪣<i class="o365-color-bar" style="background:#fff200;"></i></span>
+              <input type="color" id="ribbonFillColor" class="excel-color-input" value="#fff200" />
+            </label>
+            <div class="o365-swatches" title="Quick fill colors">
+              <button type="button" class="excel-swatch" data-quick-fill="#fff200" style="background:#fff200;" title="Yellow Fill"></button>
+              <button type="button" class="excel-swatch" data-quick-fill="#00b050" style="background:#00b050;" title="Green Fill"></button>
+              <button type="button" class="excel-swatch" data-quick-fill="#bae6fd" style="background:#bae6fd;" title="Sky Blue Fill"></button>
+              <button type="button" class="excel-swatch" data-quick-fill="#fdba74" style="background:#fdba74;" title="Orange Fill"></button>
+              <button type="button" class="excel-swatch" data-quick-fill="" style="background:#ffffff;" title="Clear Fill">×</button>
+            </div>
+            <label class="o365-color-btn compact" title="Font Color">
+              <span class="o365-color-ico"><b>A</b><i class="o365-color-bar" style="background:#dc2626;"></i></span>
+              <input type="color" id="ribbonTextColor" class="excel-color-input" value="#0f172a" />
+            </label>
+          </div>
         </div>
-        <label class="o365-color-btn" title="Fill Color (Header, Column, or Active Cell)">
-          <span class="o365-color-ico">🪣<i class="o365-color-bar" style="background:#fff200;"></i></span>
-          <input type="color" id="ribbonFillColor" class="excel-color-input" value="#fff200" />
-        </label>
-        <div class="o365-swatches" title="Quick fill colors">
-          <button type="button" class="excel-swatch" data-quick-fill="#fff200" style="background:#fff200;" title="Yellow Fill"></button>
-          <button type="button" class="excel-swatch" data-quick-fill="#00b050" style="background:#00b050;" title="Green Fill"></button>
-          <button type="button" class="excel-swatch" data-quick-fill="#bae6fd" style="background:#bae6fd;" title="Sky Blue Fill"></button>
-          <button type="button" class="excel-swatch" data-quick-fill="#fdba74" style="background:#fdba74;" title="Orange Fill"></button>
-          <button type="button" class="excel-swatch" data-quick-fill="" style="background:#ffffff;" title="Clear Fill">×</button>
+        <div class="excel-rib-group-label">Font</div>
+      </div>
+
+      <div class="excel-ribbon-group">
+        <div class="excel-rib-rows">
+          <div class="excel-rib-row">
+            <button type="button" class="excel-rib-btn excel-rib-sm" data-fmt-valign="top" title="Top Align">⤒</button>
+            <button type="button" class="excel-rib-btn excel-rib-sm" data-fmt-valign="middle" title="Middle Align">⬌</button>
+            <button type="button" class="excel-rib-btn excel-rib-sm" data-fmt-valign="bottom" title="Bottom Align">⤓</button>
+            <button type="button" class="excel-rib-btn excel-rib-sm${st.wrapText ? " active" : ""}" id="ribbonWrapTextBtn" title="Wrap Text">↩ Wrap</button>
+          </div>
+          <div class="excel-rib-row">
+            <button type="button" class="excel-rib-btn excel-rib-sm" data-fmt-align="left" title="Align Left">⫷</button>
+            <button type="button" class="excel-rib-btn excel-rib-sm" data-fmt-align="center" title="Align Center">☰</button>
+            <button type="button" class="excel-rib-btn excel-rib-sm" data-fmt-align="right" title="Align Right">⫸</button>
+            <div class="o365-split">
+              <button type="button" class="excel-rib-btn excel-rib-sm o365-split-main" id="ribbonMergeCenterBtn" title="Merge & Center">⊞ Merge</button>
+              <button type="button" class="o365-split-arrow compact" id="o365MergeDropBtn" title="Merge Options">▾</button>
+            </div>
+          </div>
         </div>
-        <label class="o365-color-btn" title="Font Text Color">
-          <span class="o365-color-ico"><b>A</b><i class="o365-color-bar" style="background:#dc2626;"></i></span>
-          <input type="color" id="ribbonTextColor" class="excel-color-input" value="#0f172a" />
-        </label>
+        <div class="excel-rib-group-label">Alignment</div>
       </div>
 
-      <div class="o365-divider"></div>
-      <div class="o365-group">
-        <button type="button" class="o365-btn" data-fmt-valign="top" title="Top Align">⤒</button>
-        <button type="button" class="o365-btn" data-fmt-valign="middle" title="Middle Align">⬌</button>
-        <button type="button" class="o365-btn" data-fmt-valign="bottom" title="Bottom Align">⤓</button>
-        <button type="button" class="o365-btn" data-fmt-align="left" title="Align Left">⫷</button>
-        <button type="button" class="o365-btn" data-fmt-align="center" title="Align Center">☰</button>
-        <button type="button" class="o365-btn" data-fmt-align="right" title="Align Right">⫸</button>
-        <button type="button" class="o365-btn${st.wrapText ? " active" : ""}" id="ribbonWrapTextBtn" title="Wrap Text">↩</button>
-        <div class="o365-split">
-          <button type="button" class="o365-btn o365-split-main" id="ribbonMergeCenterBtn" title="Merge & Center">⊞</button>
-          <button type="button" class="o365-split-arrow" id="o365MergeDropBtn" title="Merge & Center Options (Merge Across, Merge Cells, Unmerge)" aria-label="Merge options">▾</button>
+      <div class="excel-ribbon-group">
+        <div class="excel-rib-rows">
+          <div class="excel-rib-row">
+            <select id="ribbonNumFmtSelect" class="excel-ribbon-select o365-num-sel" title="Number Format">
+              <option value="">General</option>
+              <option value="currency">${escapeHtml(cur)}</option>
+              <option value="number">1,234.00</option>
+              <option value="percent">%</option>
+            </select>
+          </div>
+          <div class="excel-rib-row">
+            <button type="button" class="excel-rib-btn excel-rib-sm" data-num-fmt="currency" title="Currency (${escapeHtml(cur)})">$€</button>
+            <button type="button" class="excel-rib-btn excel-rib-sm" data-num-fmt="percent" title="Percent">%</button>
+            <button type="button" class="excel-rib-btn excel-rib-sm" data-num-fmt="number" title="Comma">,</button>
+            <button type="button" class="excel-rib-btn excel-rib-sm" id="ribbonDecIncBtn" title="Increase Decimal">.0→</button>
+            <button type="button" class="excel-rib-btn excel-rib-sm" id="ribbonDecDecBtn" title="Decrease Decimal">→.0</button>
+          </div>
         </div>
+        <div class="excel-rib-group-label">Number</div>
       </div>
 
-      <div class="o365-divider"></div>
-      <div class="o365-group">
-        <select id="ribbonNumFmtSelect" class="o365-select o365-num-sel" title="Number Format">
-          <option value="">General</option>
-          <option value="currency">${escapeHtml(cur)}</option>
-          <option value="number">1,234.00</option>
-          <option value="percent">%</option>
-        </select>
-        <button type="button" class="o365-btn o365-btn-txt" data-num-fmt="currency" title="Currency (${escapeHtml(cur)})">$€</button>
-        <button type="button" class="o365-btn o365-btn-txt" data-num-fmt="percent" title="Percent">%</button>
-        <button type="button" class="o365-btn o365-btn-txt" data-num-fmt="number" title="Comma">,</button>
-        <button type="button" class="o365-btn o365-btn-txt" id="ribbonDecIncBtn" title="Increase Decimal">.0→</button>
-        <button type="button" class="o365-btn o365-btn-txt" id="ribbonDecDecBtn" title="Decrease Decimal">→.0</button>
+      <div class="excel-ribbon-group">
+        <div class="excel-rib-rows">
+          <div class="excel-rib-row">
+            <button type="button" class="excel-rib-btn excel-rib-sm${st.condFmt ? " active" : ""}" id="ribbonCondFmtBtn" title="Conditional Formatting">🎨 Cond</button>
+            <button type="button" class="excel-rib-btn excel-rib-sm${st.tableTheme !== "default" ? " active" : ""}" id="ribbonTableThemeBtn" title="Format as Table">▦ Theme</button>
+          </div>
+          <div class="excel-rib-row">
+            <button type="button" class="excel-rib-btn excel-rib-sm o365-styles-trigger" id="o365CellStylesBtn" title="Cell Styles Gallery">
+              <span class="o365-styles-ico">⌗</span><span>Cell Styles ▾</span>
+            </button>
+          </div>
+        </div>
+        <div class="excel-rib-group-label">Styles</div>
       </div>
 
-      <div class="o365-divider"></div>
-      <div class="o365-group">
-        <button type="button" class="o365-btn o365-btn-pill${st.condFmt ? " active" : ""}" id="ribbonCondFmtBtn" title="Conditional Formatting">🎨</button>
-        <button type="button" class="o365-btn o365-btn-pill${st.tableTheme !== "default" ? " active" : ""}" id="ribbonTableThemeBtn" title="Format as Table">▦</button>
-        <button type="button" class="o365-btn o365-btn-pill o365-styles-trigger" id="o365CellStylesBtn" title="Cell Styles Gallery (Good, Bad, Neutral, Data & Model, Headings, Accents, Number Format)">
-          <span class="o365-styles-ico">⌗</span><span>Styles ▾</span>
-        </button>
-      </div>
-
-      <div class="o365-divider"></div>
-      <div class="o365-group">
-        <button type="button" class="o365-btn o365-btn-green" id="ribbonAddRowBtn" title="Insert Row">+ Row</button>
-        <button type="button" class="o365-btn o365-btn-green" id="ribbonAddColBtn" title="Insert Column">+ Col</button>
-        <button type="button" class="o365-btn" id="ribbonAutoFitBtn" title="AutoFit Column Width">↔</button>
-        <button type="button" class="o365-btn" id="ribbonColWidthBtn" title="Set Column Width (px)">⇄</button>
-        <button type="button" class="o365-btn" id="ribbonDelColsBtn" disabled title="Select columns then Delete">🗑C</button>
-        <button type="button" class="o365-btn" id="ribbonDelRowsBtn" disabled title="Select rows then Delete">🗑R</button>
-        ${hiddenCount > 0 ? `<button type="button" class="o365-btn o365-btn-green" id="ribbonRestoreColsBtn" title="Restore ${hiddenCount} hidden column(s)">↺${hiddenCount}</button>` : ""}
+      <div class="excel-ribbon-group">
+        <div class="excel-rib-rows">
+          <div class="excel-rib-row">
+            <button type="button" class="excel-rib-btn excel-rib-sm excel-green" id="ribbonAddRowBtn" title="Insert Row">+ Row</button>
+            <button type="button" class="excel-rib-btn excel-rib-sm excel-green" id="ribbonAddColBtn" title="Insert Column">+ Col</button>
+            <button type="button" class="excel-rib-btn excel-rib-sm" id="ribbonAutoFitBtn" title="AutoFit Column Width">↔</button>
+            <button type="button" class="excel-rib-btn excel-rib-sm" id="ribbonColWidthBtn" title="Set Column Width">⇄</button>
+          </div>
+          <div class="excel-rib-row">
+            <button type="button" class="excel-rib-btn excel-rib-sm" id="ribbonDelColsBtn" disabled title="Select columns then Delete">🗑 Col</button>
+            <button type="button" class="excel-rib-btn excel-rib-sm" id="ribbonDelRowsBtn" disabled title="Select rows then Delete">🗑 Row</button>
+            ${hiddenCount > 0 ? `<button type="button" class="excel-rib-btn excel-rib-sm excel-green" id="ribbonRestoreColsBtn" title="Restore ${hiddenCount} hidden column(s)">↺${hiddenCount}</button>` : ""}
+          </div>
+        </div>
+        <div class="excel-rib-group-label">Cells</div>
       </div>
       `}
 
-      <div class="o365-divider"></div>
-      <div class="o365-group">
-        <div class="o365-split">
-          <button type="button" class="o365-btn o365-btn-txt o365-split-main" id="ribbonAutoSumBtn" title="AutoSum (Σ SUM)"><strong>Σ</strong></button>
-          <button type="button" class="o365-split-arrow" id="o365AutoSumDropBtn" title="More Functions (SUM, AVERAGE, COUNT, MAX, MIN)" aria-label="AutoSum menu">▾</button>
+      <div class="excel-ribbon-group">
+        <div class="excel-rib-rows">
+          <div class="excel-rib-row">
+            <div class="o365-split">
+              <button type="button" class="excel-rib-btn excel-rib-sm excel-green o365-split-main" id="ribbonAutoSumBtn" title="AutoSum (Σ SUM)"><strong>Σ</strong> Sum</button>
+              <button type="button" class="o365-split-arrow compact" id="o365AutoSumDropBtn" title="More Functions">▾</button>
+            </div>
+            ${ro ? "" : `<button type="button" class="excel-rib-btn excel-rib-sm" id="ribbonClearCellsBtn" disabled title="Clear selected cells">⌫</button>`}
+          </div>
+          <div class="excel-rib-row">
+            <div class="o365-split">
+              <button type="button" class="excel-rib-btn excel-rib-sm o365-split-main" id="ribbonQuickSortBtn" title="Sort & Filter">A↓Z</button>
+              <button type="button" class="o365-split-arrow compact" id="o365SortDropBtn" title="Sort & Filter Options">▾</button>
+            </div>
+            <button type="button" class="excel-rib-btn excel-rib-sm" id="ribbonQuickFindBtn" title="Find in sheet">🔍 Find</button>
+          </div>
         </div>
-        <div class="o365-split">
-          <button type="button" class="o365-btn o365-btn-txt o365-split-main" id="ribbonQuickSortBtn" title="Sort & Filter">A↓Z</button>
-          <button type="button" class="o365-split-arrow" id="o365SortDropBtn" title="Sort & Filter Options" aria-label="Sort and filter menu">▾</button>
-        </div>
-        <button type="button" class="o365-btn" id="ribbonQuickFindBtn" title="Find in sheet">🔍</button>
-        ${ro ? "" : `<button type="button" class="o365-btn" id="ribbonClearCellsBtn" disabled title="Clear selected cells">⌫</button>`}
+        <div class="excel-rib-group-label">Editing</div>
       </div>
     `;
 
@@ -2823,14 +2879,13 @@
             ${ro ? "" : `<button id="sheetAddRowBtn" class="btn btn-sheet-quick btn-sm" title="Insert a new blank row directly into the sheet">+ Add Row</button>`}
             ${ro ? "" : `<button id="sheetAddColBtn" class="btn btn-sheet-quick btn-sm" title="Add 1 or more new columns to this sheet">+ Add Column</button>`}
             ${ro ? "" : `<button id="sheetReplaceExcelBtn" class="btn btn-excel-replace btn-sm" title="Replace this table with a live OneDrive / Google Excel sheet">📗 Replace w/ Excel</button>`}
-            ${ro ? "" : `<button id="sheetHideBuiltInBtn" class="btn btn-sheet-hide btn-sm" title="Hide/Cut this sheet (your data stays safe & can be restored anytime)">✕ Hide Sheet</button>`}
-            ${ro ? "" : `<button type="button" class="btn btn-sheet-lock btn-sm${isSheetPasswordProtected(sec) ? " protected" : ""}" data-sheet-lock-btn="1" title="${isSheetPasswordProtected(sec) ? "Re-Lock, Change or Remove Sheet Password" : "Lock this entire sheet with a password"}">${isSheetPasswordProtected(sec) ? "🔒 Lock / Pass" : "🔒 Lock Sheet"}</button>`}
-            ${ro ? "" : `<button id="sheetDeleteBuiltInBtn" class="btn btn-sheet-delete btn-sm" title="Delete this sheet and add a new sheet">🗑 Delete Sheet</button>`}
-            ${ro ? "" : `<button id="sheetImportBtn" class="btn btn-secondary btn-sm">📥 Import Excel / PDF</button>`}
-            ${ro ? "" : `<button id="customizeColsBtn" class="btn btn-secondary btn-sm">⚙ Sheet Settings</button>`}
-            <button id="copySectionTableBtn" class="btn btn-secondary btn-sm">📋 Copy Table</button>
-            <button id="exportSectionCsvBtn" class="btn btn-secondary btn-sm">Export CSV</button>
-            <button id="printSheetBtn" class="btn btn-secondary btn-sm">Print / PDF</button>
+            ${ro ? "" : `<button type="button" class="btn btn-sheet-lock btn-sm${isSheetPasswordProtected(sec) ? " protected" : ""}" data-sheet-lock-btn="1" title="${isSheetPasswordProtected(sec) ? "Re-Lock, Change or Remove Sheet Password" : "Lock this entire sheet with a password"}">${isSheetPasswordProtected(sec) ? "🔒 Lock / Pass" : "🔒 Lock"}</button>`}
+            ${ro ? "" : `<button type="button" class="btn btn-sheet-hide btn-sm js-sheet-manage-menu-btn" title="Hide or Delete this sheet">✕ Hide / Delete ▾</button>`}
+            ${ro ? "" : `<button id="sheetImportBtn" class="btn btn-secondary btn-sm">📥 Import</button>`}
+            ${ro ? "" : `<button id="customizeColsBtn" class="btn btn-secondary btn-sm">⚙ Settings</button>`}
+            <button id="copySectionTableBtn" class="btn btn-secondary btn-sm">📋 Copy</button>
+            <button id="exportSectionCsvBtn" class="btn btn-secondary btn-sm">CSV</button>
+            <button id="printSheetBtn" class="btn btn-secondary btn-sm">Print</button>
             ${ro ? "" : `<button id="sheetAddBtn" class="btn btn-primary btn-sm">+ Add Form Entry</button>`}
           </div>
         </div>
@@ -3022,24 +3077,23 @@
             </tfoot>
           </table>
         </div>
-        ${
-          ro
-            ? ""
-            : `
-            <div class="sheet-expand-bar">
-              <div class="sheet-expand-group">
-                <span class="sheet-expand-label">Expand Table:</span>
-                <button type="button" class="btn btn-sheet-quick btn-sm" data-add-rows="1">+ 1 Row</button>
-                <button type="button" class="btn btn-sheet-quick btn-sm" data-add-rows="5">+ 5 Rows</button>
-                <button type="button" class="btn btn-sheet-quick btn-sm" data-add-rows="10">+ 10 Rows</button>
-              </div>
-              <div class="sheet-expand-group">
-                <button type="button" class="btn btn-sheet-quick btn-sm" data-open-add-col="1">+ Add / Manage Columns</button>
-                <button type="button" class="btn btn-sheet-delete btn-sm js-delete-this-sheet" title="${sec.linkedExcel && !sec.linkedExcel.disabled && sec.linkedExcel.url ? "Delete this built-in table and keep ONLY the linked OneDrive Excel sheet" : "Delete this sheet"}">🗑 ${sec.linkedExcel && !sec.linkedExcel.disabled && sec.linkedExcel.url ? "Delete Old Sheet (Keep Only Excel)" : "Delete Sheet"}</button>
-              </div>
+        <div class="excel-status-zoom-bar">
+          ${ro ? `<div class="sheet-expand-group"><span class="excel-status-hint">Read-Only Sheet View</span></div>` : `
+            <div class="sheet-expand-group compact">
+              <button type="button" class="btn-xs-sheet" data-add-rows="1" title="Add 1 row">+1 Row</button>
+              <button type="button" class="btn-xs-sheet" data-add-rows="5" title="Add 5 rows">+5</button>
+              <button type="button" class="btn-xs-sheet" data-add-rows="10" title="Add 10 rows">+10</button>
+              <button type="button" class="btn-xs-sheet" data-open-add-col="1" title="Add or manage columns">+ Cols</button>
+              <button type="button" class="btn-xs-sheet danger js-delete-this-sheet" title="${sec.linkedExcel && !sec.linkedExcel.disabled && sec.linkedExcel.url ? "Delete old table and keep only OneDrive Excel" : "Delete this sheet"}">🗑 Del</button>
             </div>
-          `
-        }
+          `}
+          <div class="excel-status-zoom-controls">
+            <button type="button" class="excel-sz-btn js-sheet-zoom-out" title="Zoom Out (−10%)" aria-label="Zoom out">−</button>
+            <input type="range" class="excel-sz-slider js-sheet-zoom-slider" min="50" max="200" step="10" value="${sheetSt.zoom}" aria-label="Sheet zoom" />
+            <button type="button" class="excel-sz-btn js-sheet-zoom-in" title="Zoom In (+10%)" aria-label="Zoom in">+</button>
+            <button type="button" class="excel-sz-pct js-sheet-zoom-reset" title="Reset Zoom to 100%">${sheetSt.zoom}%</button>
+          </div>
+        </div>
       </section>
     `;
   }
@@ -3161,14 +3215,13 @@
             ${ro ? "" : `<button id="sheetAddRowBtn" class="btn btn-sheet-quick btn-sm" title="Insert a new blank row directly into the sheet">+ Add Row</button>`}
             ${ro ? "" : `<button id="sheetAddColBtn" class="btn btn-sheet-quick btn-sm" title="Add 1 or more new columns to this sheet">+ Add Column</button>`}
             ${ro ? "" : `<button id="sheetReplaceExcelBtn" class="btn btn-excel-replace btn-sm" title="Replace this table with a live OneDrive / Google Excel sheet">📗 Replace w/ Excel</button>`}
-            ${ro ? "" : `<button id="sheetHideBuiltInBtn" class="btn btn-sheet-hide btn-sm" title="Hide/Cut this sheet (your data stays safe & can be restored anytime)">✕ Hide Sheet</button>`}
-            ${ro ? "" : `<button type="button" class="btn btn-sheet-lock btn-sm${isSheetPasswordProtected(sec) ? " protected" : ""}" data-sheet-lock-btn="1" title="${isSheetPasswordProtected(sec) ? "Re-Lock, Change or Remove Sheet Password" : "Lock this entire sheet with a password"}">${isSheetPasswordProtected(sec) ? "🔒 Lock / Pass" : "🔒 Lock Sheet"}</button>`}
-            ${ro ? "" : `<button id="sheetDeleteBuiltInBtn" class="btn btn-sheet-delete btn-sm" title="Delete this sheet and add a new sheet">🗑 Delete Sheet</button>`}
-            ${ro ? "" : `<button id="sheetImportBtn" class="btn btn-secondary btn-sm">📥 Import Excel / PDF</button>`}
-            ${ro ? "" : `<button id="customizeColsBtn" class="btn btn-secondary btn-sm">⚙ Sheet Settings</button>`}
-            <button id="copySectionTableBtn" class="btn btn-secondary btn-sm">📋 Copy Table</button>
-            <button id="exportSectionCsvBtn" class="btn btn-secondary btn-sm">Export CSV</button>
-            <button id="printSheetBtn" class="btn btn-secondary btn-sm">Print / PDF</button>
+            ${ro ? "" : `<button type="button" class="btn btn-sheet-lock btn-sm${isSheetPasswordProtected(sec) ? " protected" : ""}" data-sheet-lock-btn="1" title="${isSheetPasswordProtected(sec) ? "Re-Lock, Change or Remove Sheet Password" : "Lock this entire sheet with a password"}">${isSheetPasswordProtected(sec) ? "🔒 Lock / Pass" : "🔒 Lock"}</button>`}
+            ${ro ? "" : `<button type="button" class="btn btn-sheet-hide btn-sm js-sheet-manage-menu-btn" title="Hide or Delete this sheet">✕ Hide / Delete ▾</button>`}
+            ${ro ? "" : `<button id="sheetImportBtn" class="btn btn-secondary btn-sm">📥 Import</button>`}
+            ${ro ? "" : `<button id="customizeColsBtn" class="btn btn-secondary btn-sm">⚙ Settings</button>`}
+            <button id="copySectionTableBtn" class="btn btn-secondary btn-sm">📋 Copy</button>
+            <button id="exportSectionCsvBtn" class="btn btn-secondary btn-sm">CSV</button>
+            <button id="printSheetBtn" class="btn btn-secondary btn-sm">Print</button>
             ${ro ? "" : `<button id="sheetAddBtn" class="btn btn-primary btn-sm">+ Add ${escapeHtml(sec.label)}</button>`}
           </div>
         </div>
@@ -3343,24 +3396,23 @@
             </tfoot>
           </table>
         </div>
-        ${
-          ro
-            ? ""
-            : `
-            <div class="sheet-expand-bar">
-              <div class="sheet-expand-group">
-                <span class="sheet-expand-label">Expand Table:</span>
-                <button type="button" class="btn btn-sheet-quick btn-sm" data-add-rows="1">+ 1 Row</button>
-                <button type="button" class="btn btn-sheet-quick btn-sm" data-add-rows="5">+ 5 Rows</button>
-                <button type="button" class="btn btn-sheet-quick btn-sm" data-add-rows="10">+ 10 Rows</button>
-              </div>
-              <div class="sheet-expand-group">
-                <button type="button" class="btn btn-sheet-quick btn-sm" data-open-add-col="1">+ Add / Manage Columns</button>
-                <button type="button" class="btn btn-sheet-delete btn-sm js-delete-this-sheet" title="${sec.linkedExcel && !sec.linkedExcel.disabled && sec.linkedExcel.url ? "Delete this built-in table and keep ONLY the linked OneDrive Excel sheet" : "Delete this sheet"}">🗑 ${sec.linkedExcel && !sec.linkedExcel.disabled && sec.linkedExcel.url ? "Delete Old Sheet (Keep Only Excel)" : "Delete Sheet"}</button>
-              </div>
+        <div class="excel-status-zoom-bar">
+          ${ro ? `<div class="sheet-expand-group"><span class="excel-status-hint">Read-Only Sheet View</span></div>` : `
+            <div class="sheet-expand-group compact">
+              <button type="button" class="btn-xs-sheet" data-add-rows="1" title="Add 1 row">+1 Row</button>
+              <button type="button" class="btn-xs-sheet" data-add-rows="5" title="Add 5 rows">+5</button>
+              <button type="button" class="btn-xs-sheet" data-add-rows="10" title="Add 10 rows">+10</button>
+              <button type="button" class="btn-xs-sheet" data-open-add-col="1" title="Add or manage columns">+ Cols</button>
+              <button type="button" class="btn-xs-sheet danger js-delete-this-sheet" title="${sec.linkedExcel && !sec.linkedExcel.disabled && sec.linkedExcel.url ? "Delete old table and keep only OneDrive Excel" : "Delete this sheet"}">🗑 Del</button>
             </div>
-          `
-        }
+          `}
+          <div class="excel-status-zoom-controls">
+            <button type="button" class="excel-sz-btn js-sheet-zoom-out" title="Zoom Out (−10%)" aria-label="Zoom out">−</button>
+            <input type="range" class="excel-sz-slider js-sheet-zoom-slider" min="50" max="200" step="10" value="${sheetSt.zoom}" aria-label="Sheet zoom" />
+            <button type="button" class="excel-sz-btn js-sheet-zoom-in" title="Zoom In (+10%)" aria-label="Zoom in">+</button>
+            <button type="button" class="excel-sz-pct js-sheet-zoom-reset" title="Reset Zoom to 100%">${sheetSt.zoom}%</button>
+          </div>
+        </div>
       </section>
     `;
   }
@@ -6777,14 +6829,14 @@
     let pending = null;
     try { pending = JSON.parse(pendingRaw); } catch (_) {}
 
-    // Clean OAuth params from URL bar while preserving v=40 and hash
+    // Clean OAuth params from URL bar while preserving v=41 and hash
     sp.delete("code");
     sp.delete("state");
     sp.delete("session_state");
     sp.delete("error");
     sp.delete("error_description");
     const cleanSearch = sp.toString();
-    history.replaceState(null, "", window.location.pathname + (cleanSearch ? "?" + cleanSearch : "?v=40") + window.location.hash);
+    history.replaceState(null, "", window.location.pathname + (cleanSearch ? "?" + cleanSearch : "?v=41") + window.location.hash);
 
     if (errDesc || !code || !pending) {
       showToast("Microsoft sign-in cancelled: " + (errDesc || "unknown error"));
@@ -7449,6 +7501,27 @@
     });
   }
 
+  function openO365SheetManageMenu(anchorEl, sec, isEmbedView, onHide, onDelete) {
+    const pop = showO365Popover(
+      anchorEl,
+      `
+        <button type="button" class="o365-menu-item" data-sh-act="hide"><span>✕</span><div><strong>Hide Sheet</strong><small>Cut/hide safely — restore anytime</small></div></button>
+        <div class="o365-menu-sep"></div>
+        <button type="button" class="o365-menu-item" data-sh-act="delete"><span style="color:#dc2626;">🗑</span><div><strong style="color:#dc2626;">${isEmbedView ? "Delete Excel Link" : "Delete Sheet"}</strong><small>${isEmbedView ? "Remove link & add new sheet" : "Clear & show Add New Sheet card"}</small></div></button>
+      `,
+      "o365-popover-menu"
+    );
+    if (!pop) return;
+    pop.querySelectorAll("[data-sh-act]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const act = btn.dataset.shAct;
+        closeO365Popover();
+        if (act === "hide") onHide();
+        else if (act === "delete") onDelete();
+      });
+    });
+  }
+
   // ==================== PER-SHEET PASSWORD LOCK (SHA-256 SALTED) ====================
   const SESSION_UNLOCKED_KEY = "zf_emp_unlocked_sheets_v1";
   function loadUnlockedSet() {
@@ -7776,9 +7849,8 @@
             ${link && link.url ? `<a href="${escapeHtml(link.url)}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">↗ Open in Excel</a>` : ""}
             ${ro ? "" : `<button type="button" id="linkedSettingsBtn" class="btn btn-secondary btn-sm" title="Edit Excel link, Embed code, or OneDrive API">⚙ Change Link</button>`}
             ${ro ? "" : `<button type="button" id="sheetSwitchToBuiltInBtn" class="btn btn-sheet-quick btn-sm" title="Bring back the built-in 21-column Excel table">⇄ Built-in Sheet</button>`}
-            ${ro ? "" : `<button type="button" id="sheetHideExcelBtn" class="btn btn-sheet-hide btn-sm" title="Cut/Hide this sheet (can restore anytime)">✕ Hide Sheet</button>`}
-            ${ro ? "" : `<button type="button" class="btn btn-sheet-lock btn-sm${isSheetPasswordProtected(sec) ? " protected" : ""}" data-sheet-lock-btn="1" title="${isSheetPasswordProtected(sec) ? "Re-Lock, Change or Remove Sheet Password" : "Lock this entire sheet with a password"}">${isSheetPasswordProtected(sec) ? "🔒 Lock / Pass" : "🔒 Lock Sheet"}</button>`}
-            ${ro ? "" : `<button type="button" id="sheetDeleteExcelBtn" class="btn btn-sheet-delete btn-sm" title="Delete this linked Excel sheet and add a new sheet">🗑 Delete Sheet</button>`}
+            ${ro ? "" : `<button type="button" class="btn btn-sheet-lock btn-sm${isSheetPasswordProtected(sec) ? " protected" : ""}" data-sheet-lock-btn="1" title="${isSheetPasswordProtected(sec) ? "Re-Lock, Change or Remove Sheet Password" : "Lock this entire sheet with a password"}">${isSheetPasswordProtected(sec) ? "🔒 Lock / Pass" : "🔒 Lock"}</button>`}
+            ${ro ? "" : `<button type="button" class="btn btn-sheet-hide btn-sm js-sheet-manage-embed-btn" title="Hide or Delete this Excel sheet">✕ Hide / Delete ▾</button>`}
           </div>
         </div>
         ${bodyHTML}
@@ -8383,6 +8455,59 @@
         setModeAndRender("builtin", `📄 Created fresh blank sheet in ${sec.label}`);
       });
     }
+    document.querySelectorAll(".js-sheet-manage-menu-btn").forEach((btn) => {
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        openO365SheetManageMenu(
+          btn,
+          sec,
+          false,
+          () => setModeAndRender("hidden", `Sheet hidden — click "Restore Built-in Sheet" anytime to bring it back`),
+          () => {
+            const hasLinked = Boolean(sec.linkedExcel && !sec.linkedExcel.disabled && sec.linkedExcel.url);
+            if (hasLinked) handleDeleteOldKeepExcel();
+            else deleteActiveSubSheet(sec);
+          }
+        );
+      });
+    });
+    document.querySelectorAll(".js-sheet-manage-embed-btn").forEach((btn) => {
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        openO365SheetManageMenu(
+          btn,
+          sec,
+          true,
+          () => setModeAndRender("hidden", `Excel sheet hidden — click Restore anytime`),
+          () => {
+            if (isViewerMode()) return;
+            const linkName = (sec.linkedExcel && sec.linkedExcel.name) || "linked Excel sheet";
+            if (!confirm(`Delete "${linkName}" from ${sec.label}? You can add a new Excel or built-in sheet right after.`)) return;
+            sec.linkedExcel = { url: "", name: "", embedUrl: "", embedOpen: false, msClientId: "", autoSync: false, disabled: true };
+            setModeAndRender("deleted", `🗑 Deleted "${linkName}" — add a new sheet anytime below`);
+          }
+        );
+      });
+    });
+
+    // Built-in Excel bottom-right zoom controls (zooms ONLY the Excel sheet table)
+    const setTableZoom = (nextZoom) => {
+      const z = Math.min(200, Math.max(50, Math.round(Number(nextZoom) || 100)));
+      updateSheetViewSetting(sec, (st) => { st.zoom = z; });
+    };
+    document.querySelectorAll(".js-sheet-zoom-out").forEach((b) => {
+      b.addEventListener("click", () => setTableZoom((Number(getSheetStyle(sec).zoom) || 100) - 10));
+    });
+    document.querySelectorAll(".js-sheet-zoom-in").forEach((b) => {
+      b.addEventListener("click", () => setTableZoom((Number(getSheetStyle(sec).zoom) || 100) + 10));
+    });
+    document.querySelectorAll(".js-sheet-zoom-reset").forEach((b) => {
+      b.addEventListener("click", () => setTableZoom(100));
+    });
+    document.querySelectorAll(".js-sheet-zoom-slider").forEach((sl) => {
+      sl.addEventListener("change", () => setTableZoom(Number(sl.value)));
+    });
+
     document.querySelectorAll("[data-sheet-lock-btn]").forEach((btn) => {
       btn.addEventListener("click", () => openSheetLockModal(sec));
     });
@@ -10407,7 +10532,7 @@
   const installAppBtn = document.getElementById("installAppBtn");
 
   if ("serviceWorker" in navigator && window.location.protocol.startsWith("http")) {
-    navigator.serviceWorker.register("./sw.js?v=40").catch(() => {});
+    navigator.serviceWorker.register("./sw.js?v=41").catch(() => {});
   }
 
   window.addEventListener("beforeinstallprompt", (e) => {
