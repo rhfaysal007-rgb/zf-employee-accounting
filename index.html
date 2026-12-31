@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>ZF Employee Accounting</title>
-  <link rel="manifest" href="manifest.json?v=41" />
+  <link rel="manifest" href="manifest.json?v=42" />
   <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png?v=9" />
   <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png?v=9" />
   <link rel="icon" type="image/png" sizes="192x192" href="icons/zf-icon-192.png?v=9" />
@@ -13,7 +13,7 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="ZF Employee Accounting" />
-  <link rel="stylesheet" href="styles.css?v=41" />
+  <link rel="stylesheet" href="styles.css?v=42" />
 </head>
 <body>
   <div class="app-shell">
@@ -152,7 +152,7 @@
               <div class="notif-panel-header">
                 <div>
                   <div class="notif-panel-title">Notifications & Updates</div>
-                  <div class="notif-panel-sub" id="notifVersionLabel">Version 3.13.0</div>
+                  <div class="notif-panel-sub" id="notifVersionLabel">Version 4.0.0</div>
                 </div>
                 <button id="checkUpdatesBtn" class="btn btn-secondary btn-sm" title="Check for new app updates">↻ Check</button>
               </div>
@@ -563,6 +563,17 @@
       </div>
 
       <div class="import-body">
+        <div class="import-mode-bar" id="importModeBar">
+          <button type="button" class="import-mode-pill active" data-imp-mode="workbook">
+            <strong>📊 Exact Excel Worksheet &amp; Formulas</strong>
+            <small>Keeps merged headers, colors, multi-tabs &amp; =SUM/IF formulas exactly like Excel</small>
+          </button>
+          <button type="button" class="import-mode-pill" data-imp-mode="rows">
+            <strong>🧾 Extract Accounting Rows</strong>
+            <small>Parses employee rows into Finance/Visa table for Home Dashboard totals</small>
+          </button>
+        </div>
+
         <div class="import-controls-row">
           <div class="form-field" style="min-width:220px;flex:1;">
             <label for="importTargetSection">Target Section / Page</label>
@@ -683,8 +694,8 @@
   <!-- Toast Container -->
   <div id="toastContainer" class="toast-container" aria-live="polite"></div>
 
-  <script defer src="importer.js?v=41"></script>
-  <script type="module" src="firebase-cloud.js?v=41"></script>
-  <script defer src="app.js?v=41"></script>
+  <script defer src="importer.js?v=42"></script>
+  <script type="module" src="firebase-cloud.js?v=42"></script>
+  <script defer src="app.js?v=42"></script>
 </body>
 </html>

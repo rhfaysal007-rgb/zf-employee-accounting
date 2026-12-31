@@ -909,7 +909,228 @@
     return { rows: allRows, detectedColumnsBySection, notes, hasWarning };
   }
 
+  // ==================== EXACT EXCEL WORKBOOK & FORMULA PARSER ====================
+  const OFFICE_THEME_HEX = [
+    "FFFFFF", // 0 bg1
+    "000000", // 1 tx1
+    "E7E6E6", // 2 bg2
+    "44546A", // 3 tx2
+    "4472C4", // 4 accent1
+    "ED7D31", // 5 accent2
+    "A5A5A5", // 6 accent3
+    "FFC000", // 7 accent4
+    "5B9BD5", // 8 accent5
+    "70AD47", // 9 accent6
+  ];
+
+  const INDEXED_HEX = {
+    0: "000000", 1: "FFFFFF", 2: "FF0000", 3: "00FF00", 4: "0000FF", 5: "FFFF00", 6: "FF00FF", 7: "00FFFF",
+    8: "000000", 9: "FFFFFF", 10: "FF0000", 11: "00FF00", 12: "0000FF", 13: "FFFF00", 14: "FF00FF", 15: "00FFFF",
+    16: "800000", 17: "008000", 18: "000080", 19: "808000", 20: "800080", 21: "008080", 22: "C0C0C0", 23: "808080",
+    24: "9999FF", 25: "993366", 26: "FFFFCC", 27: "CCFFFF", 28: "660066", 29: "FF8080", 30: "0066CC", 31: "CCCCFF",
+    40: "00CCFF", 41: "CCFFFF", 42: "CCFFCC", 43: "FFFF99", 44: "99CCFF", 45: "FF99CC", 46: "CC99FF", 47: "FFCC99",
+    48: "3366FF", 49: "33CCCC", 50: "99CC00", 51: "FFCC00", 52: "FF9900", 53: "FF6600", 54: "666699", 55: "969696",
+    56: "003366", 57: "339966", 58: "003300", 59: "333300", 60: "993300", 61: "993366", 62: "333399", 63: "333333",
+  };
+
+  function applyTint(hex6, tint) {
+    if (!hex6 || typeof tint !== "number" || Math.abs(tint) < 0.005) return "#" + hex6;
+    const r = parseInt(hex6.slice(0, 2), 16);
+    const g = parseInt(hex6.slice(2, 4), 16);
+    const b = parseInt(hex6.slice(4, 6), 16);
+    const adj = (ch) => {
+      const val = tint < 0 ? ch * (1 + tint) : ch + (255 - ch) * tint;
+      return Math.max(0, Math.min(255, Math.round(val))).toString(16).padStart(2, "0");
+    };
+    return "#" + adj(r) + adj(g) + adj(b);
+  }
+
+  function resolveXlsxColor(colorObj) {
+    if (!colorObj || typeof colorObj !== "object") return "";
+    if (colorObj.rgb && typeof colorObj.rgb === "string") {
+      let clean = colorObj.rgb.replace(/^#/, "").trim();
+      if (clean.length === 8) clean = clean.slice(2);
+      if (/^[0-9a-fA-F]{6}$/.test(clean)) return applyTint(clean.toUpperCase(), colorObj.tint);
+    }
+    if (typeof colorObj.theme === "number" && OFFICE_THEME_HEX[colorObj.theme]) {
+      return applyTint(OFFICE_THEME_HEX[colorObj.theme], colorObj.tint);
+    }
+    if (typeof colorObj.indexed === "number" && INDEXED_HEX[colorObj.indexed]) {
+      return applyTint(INDEXED_HEX[colorObj.indexed], colorObj.tint);
+    }
+    return "";
+  }
+
+  async function parseWorkbookExact(file) {
+    const ext = (file.name.split(".").pop() || "").toLowerCase();
+    if (ext === "csv") {
+      const text = await file.text();
+      const matrix = parseCSVText(text);
+      const cells = {};
+      let maxC = 14;
+      matrix.forEach((row, r) => {
+        if (r >= 220) return;
+        row.forEach((val, c) => {
+          if (c >= 40) return;
+          if (c > maxC) maxC = c;
+          if (val !== "" && val != null) {
+            const s = String(val);
+            cells[`${r},${c}`] = s.startsWith("=") ? { f: s, v: "" } : { v: isNumericLike(s) ? Number(s.replace(/,/g, "")) : s };
+          }
+        });
+      });
+      return {
+        fileName: file.name,
+        sheets: [{
+          id: "wb_0",
+          name: file.name.replace(/\.csv$/i, "").slice(0, 32) || "Sheet1",
+          rowCount: Math.max(28, Math.min(220, matrix.length + 5)),
+          colCount: Math.max(14, Math.min(40, maxC + 3)),
+          cells,
+          merges: [],
+          colWidths: {},
+          rowHeights: {},
+        }],
+      };
+    }
+
+    const XLSX = await ensureXLSX();
+    const buf = await file.arrayBuffer();
+    const wb = XLSX.read(buf, {
+      type: "array",
+      cellFormula: true,
+      cellStyles: true,
+      cellNF: true,
+      cellDates: true,
+    });
+
+    const wbSheetsMeta = (wb.Workbook && wb.Workbook.Sheets) || [];
+    const parsedSheets = [];
+
+    wb.SheetNames.forEach((sname, sheetIdx) => {
+      const ws = wb.Sheets[sname];
+      if (!ws) return;
+      const refStr = ws["!ref"] || "A1:N28";
+      const range = XLSX.utils.decode_range(refStr);
+      const rawMaxR = Math.min(249, Math.max(27, range.e.r + 4));
+      const rawMaxC = Math.min(39, Math.max(14, range.e.c + 2));
+
+      const cells = {};
+      for (let r = range.s.r; r <= Math.min(range.e.r, rawMaxR); r++) {
+        for (let c = range.s.c; c <= Math.min(range.e.c, rawMaxC); c++) {
+          const addr = XLSX.utils.encode_cell({ r, c });
+          const cell = ws[addr];
+          if (!cell) continue;
+          const obj = {};
+          if (cell.f) obj.f = "=" + String(cell.f).replace(/^=/, "");
+          if (cell.v instanceof Date && !isNaN(cell.v.getTime())) {
+            obj.v = parseDateValue(cell.v, false);
+          } else if (cell.t === "b") {
+            obj.v = cell.v ? "TRUE" : "FALSE";
+          } else if (typeof cell.v === "number" && Number.isFinite(cell.v)) {
+            obj.v = cell.v;
+          } else if (cell.w != null && cell.w !== "") {
+            obj.v = String(cell.w);
+          } else if (cell.v != null && cell.v !== "") {
+            obj.v = String(cell.v);
+          }
+          if (cell.z && cell.z !== "General") obj.nf = String(cell.z).slice(0, 40);
+
+          if (cell.s && typeof cell.s === "object") {
+            const fill = cell.s.fill || {};
+            if (fill.patternType !== "none") {
+              const bg = resolveXlsxColor(fill.fgColor || fill.bgColor);
+              if (bg && bg.toUpperCase() !== "#FFFFFF" && bg.toUpperCase() !== "#000000") {
+                obj.bg = bg;
+              } else if (bg && bg.toUpperCase() === "#000000" && fill.patternType === "solid") {
+                obj.bg = "#111827";
+              }
+            }
+            const fnt = cell.s.font || {};
+            const col = resolveXlsxColor(fnt.color);
+            if (col && col.toUpperCase() !== "#000000") obj.color = col;
+            if (fnt.bold) obj.b = 1;
+            if (fnt.italic) obj.i = 1;
+            if (fnt.underline) obj.u = 1;
+            if (fnt.sz && fnt.sz >= 8 && fnt.sz <= 28 && Math.round(fnt.sz) !== 11) obj.sz = Math.round(fnt.sz);
+            const al = cell.s.alignment || {};
+            if (al.horizontal && ["left", "center", "right"].includes(al.horizontal)) obj.al = al.horizontal;
+            if (al.vertical && ["top", "middle", "center", "bottom"].includes(al.vertical)) {
+              obj.va = al.vertical === "center" ? "middle" : al.vertical;
+            }
+            if (al.wrapText) obj.wr = 1;
+            const brd = cell.s.border || {};
+            if (brd.bottom && brd.bottom.style === "double") obj.brd = "double-bottom";
+            else if (brd.bottom && brd.bottom.style === "thick") obj.brd = "bottom";
+            else if (brd.top && brd.bottom && brd.left && brd.right) {
+              obj.brd = brd.top.style === "thick" ? "thick" : "all";
+            }
+          }
+
+          if (Object.keys(obj).length > 0) {
+            cells[`${r},${c}`] = obj;
+          }
+        }
+      }
+
+      const merges = [];
+      if (Array.isArray(ws["!merges"])) {
+        ws["!merges"].forEach((m) => {
+          if (m.s.r <= rawMaxR && m.s.c <= rawMaxC) {
+            merges.push({
+              r: m.s.r,
+              c: m.s.c,
+              rs: Math.max(1, Math.min(rawMaxR - m.s.r + 1, m.e.r - m.s.r + 1)),
+              cs: Math.max(1, Math.min(rawMaxC - m.s.c + 1, m.e.c - m.s.c + 1)),
+            });
+          }
+        });
+      }
+
+      const colWidths = {};
+      if (Array.isArray(ws["!cols"])) {
+        ws["!cols"].forEach((colObj, ci) => {
+          if (ci <= rawMaxC && colObj) {
+            const px = colObj.wpx || (colObj.wch ? Math.round(colObj.wch * 8.2) : 0);
+            if (px >= 35) colWidths[ci] = Math.min(360, Math.max(48, px));
+          }
+        });
+      }
+
+      const rowHeights = {};
+      if (Array.isArray(ws["!rows"])) {
+        ws["!rows"].forEach((rowObj, ri) => {
+          if (ri <= rawMaxR && rowObj) {
+            const px = rowObj.hpx || (rowObj.hpt ? Math.round(rowObj.hpt * 1.35) : 0);
+            if (px >= 18) rowHeights[ri] = Math.min(180, Math.max(22, px));
+          }
+        });
+      }
+
+      const meta = wbSheetsMeta[sheetIdx] || {};
+      const tabColor = meta.TabColor ? resolveXlsxColor(meta.TabColor) : "";
+
+      parsedSheets.push({
+        id: `wb_${sheetIdx}_${Date.now().toString(36)}`,
+        name: String(sname || `Sheet ${sheetIdx + 1}`).slice(0, 32),
+        ...(tabColor ? { tabColor } : {}),
+        rowCount: rawMaxR + 1,
+        colCount: rawMaxC + 1,
+        cells,
+        merges,
+        colWidths,
+        rowHeights,
+      });
+    });
+
+    return {
+      fileName: file.name,
+      sheets: parsedSheets,
+    };
+  }
+
   window.ZFImporter = {
     parseFiles,
+    parseWorkbookExact,
   };
 })();

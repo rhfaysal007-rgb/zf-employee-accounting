@@ -2330,28 +2330,62 @@ table.excel-table tbody tr.excel-cond-paid td:not(.excel-row-num) {
 }
 
 /* Home -> Format as Table / Page Layout Themes */
-table.excel-table.theme-excel-green thead tr:not(.excel-col-letters) th:not(.row-num-col) {
-  background: #107c41;
-  color: #ffffff;
+table.excel-table.theme-excel-green thead tr:not(.excel-col-letters) th:not(.row-num-col),
+table.excel-table.theme-excel-green tfoot td {
+  background: #107c41 !important;
+  color: #ffffff !important;
+  border-color: #0e6f3a !important;
 }
 table.excel-table.theme-excel-green tbody tr:nth-child(even) td:not(.excel-row-num) {
-  background: #f0fdf4;
+  background: #ecfdf5 !important;
+}
+table.excel-table.theme-excel-green td.wb-selected,
+table.excel-table.theme-excel-green td.excel-cell-active {
+  box-shadow: inset 0 0 0 2px #107c41 !important;
 }
 
-table.excel-table.theme-excel-blue thead tr:not(.excel-col-letters) th:not(.row-num-col) {
-  background: #1d4ed8;
-  color: #ffffff;
+table.excel-table.theme-excel-blue thead tr:not(.excel-col-letters) th:not(.row-num-col),
+table.excel-table.theme-excel-blue tfoot td {
+  background: #1d4ed8 !important;
+  color: #ffffff !important;
+  border-color: #1e40af !important;
 }
 table.excel-table.theme-excel-blue tbody tr:nth-child(even) td:not(.excel-row-num) {
-  background: #eff6ff;
+  background: #eff6ff !important;
+}
+table.excel-table.theme-excel-blue td.wb-selected,
+table.excel-table.theme-excel-blue td.excel-cell-active {
+  box-shadow: inset 0 0 0 2px #1d4ed8 !important;
 }
 
-table.excel-table.theme-excel-slate thead tr:not(.excel-col-letters) th:not(.row-num-col) {
-  background: #0f172a;
-  color: #ffffff;
+table.excel-table.theme-excel-slate thead tr:not(.excel-col-letters) th:not(.row-num-col),
+table.excel-table.theme-excel-slate tfoot td {
+  background: #1e293b !important;
+  color: #ffffff !important;
+  border-color: #0f172a !important;
 }
 table.excel-table.theme-excel-slate tbody tr:nth-child(even) td:not(.excel-row-num) {
-  background: #f1f5f9;
+  background: #f1f5f9 !important;
+}
+
+table.excel-table.theme-excel-purple thead tr:not(.excel-col-letters) th:not(.row-num-col),
+table.excel-table.theme-excel-purple tfoot td {
+  background: #6d28d9 !important;
+  color: #ffffff !important;
+  border-color: #5b21b6 !important;
+}
+table.excel-table.theme-excel-purple tbody tr:nth-child(even) td:not(.excel-row-num) {
+  background: #f5f3ff !important;
+}
+
+table.excel-table.theme-excel-crimson thead tr:not(.excel-col-letters) th:not(.row-num-col),
+table.excel-table.theme-excel-crimson tfoot td {
+  background: #b91c1c !important;
+  color: #ffffff !important;
+  border-color: #991b1b !important;
+}
+table.excel-table.theme-excel-crimson tbody tr:nth-child(even) td:not(.excel-row-num) {
+  background: #fef2f2 !important;
 }
 
 /* Page Layout -> Print Area Indicator & RTL Freeze Divider */
@@ -6523,4 +6557,284 @@ html[data-app-theme="ios-dark"] .btn-xs-sheet.danger {
   color: #fca5a5;
   border-color: rgba(248, 113, 113, 0.5);
   background: rgba(220, 38, 38, 0.14);
+}
+
+/* ==================== EXACT EXCEL WORKBOOK GRID, TABS, SHAPES & IMPORT MODE ==================== */
+.import-mode-bar {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.import-mode-pill {
+  text-align: left;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1.5px solid #cbd5e1;
+  background: #f8fafc;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+
+.import-mode-pill strong {
+  display: block;
+  font-size: 13px;
+  color: #0f172a;
+}
+
+.import-mode-pill small {
+  display: block;
+  font-size: 11px;
+  color: #64748b;
+  margin-top: 2px;
+}
+
+.import-mode-pill.active {
+  background: #ecfdf5;
+  border-color: #107c41;
+  box-shadow: 0 0 0 2px rgba(16, 124, 65, 0.14);
+}
+
+.import-mode-pill.active strong {
+  color: #065f46;
+}
+
+.wb-preview-card {
+  background: #f8fafc;
+  border: 1.5px solid #86efac;
+  border-radius: 10px;
+  padding: 14px 16px;
+  margin-top: 10px;
+}
+
+.wb-preview-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.wb-preview-tab-chip {
+  font-size: 11.5px;
+  font-weight: 700;
+  padding: 3px 9px;
+  border-radius: 6px;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  color: #0f172a;
+}
+
+.wb-grid-table {
+  border-collapse: collapse;
+  table-layout: fixed;
+  background: #ffffff;
+}
+
+.wb-grid-table td.wb-cell {
+  border: 1px solid #e2e8f0;
+  padding: 3px 6px;
+  min-height: 24px;
+  height: 24px;
+  font-size: 12.5px;
+  color: #0f172a;
+  background: #ffffff;
+  cursor: cell;
+  vertical-align: middle;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  position: relative;
+}
+
+.wb-grid-table.wrap-text-on td.wb-cell {
+  white-space: normal;
+  word-break: break-word;
+}
+
+.wb-grid-table.no-gridlines td.wb-cell {
+  border-color: transparent !important;
+}
+
+.wb-grid-table td.wb-cell.wb-selected {
+  outline: 2px solid #107c41 !important;
+  outline-offset: -2px;
+  z-index: 4;
+}
+
+.wb-grid-table td.wb-cell.wb-in-range {
+  background-color: rgba(16, 124, 65, 0.09) !important;
+}
+
+.wb-grid-table td.wb-cell.wb-has-formula::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  border-width: 0 5px 5px 0;
+  border-style: solid;
+  border-color: transparent #107c41 transparent transparent;
+  pointer-events: none;
+}
+
+.wb-cell-editor {
+  width: 100%;
+  height: 100%;
+  min-height: 22px;
+  border: none;
+  outline: none;
+  background: #ffffff;
+  color: #0f172a;
+  font: inherit;
+  padding: 0 2px;
+}
+
+.wb-footer-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 4px 10px;
+  margin-top: 4px;
+  background: #f1f5f9;
+  border: 1px solid #cbd5e1;
+  border-radius: 7px;
+  user-select: none;
+}
+
+.wb-tabs-strip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  overflow-x: auto;
+  max-width: 100%;
+  scrollbar-width: thin;
+}
+
+.wb-sheet-tab {
+  height: 25px;
+  padding: 0 10px;
+  border-radius: 5px 5px 0 0;
+  border: 1px solid #cbd5e1;
+  background: #e2e8f0;
+  color: #334155;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  border-bottom: 2.5px solid transparent;
+  transition: all 0.12s ease;
+}
+
+.wb-sheet-tab:hover {
+  background: #ffffff;
+  color: #0f172a;
+}
+
+.wb-sheet-tab.active {
+  background: #ffffff;
+  color: #107c41;
+  border-bottom-color: #107c41;
+  font-weight: 800;
+}
+
+.wb-sheet-add-tab {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #0f766e;
+  font-size: 15px;
+  font-weight: 800;
+  line-height: 1;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.wb-sheet-add-tab:hover {
+  background: #107c41;
+  color: #ffffff;
+  border-color: #0d6534;
+}
+
+.wb-shape-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  vertical-align: middle;
+}
+
+.o365-shapes-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.o365-shape-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 7px 4px;
+  border-radius: 6px;
+  border: 1px solid #e2e8f0;
+  background: #f8fafc;
+  cursor: pointer;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: #334155;
+}
+
+.o365-shape-tile:hover {
+  border-color: #107c41;
+  background: #ecfdf5;
+  color: #065f46;
+}
+
+/* Office Ribbon Color Accent Override by Sheet Theme */
+.wb-shell-theme-excel-green .excel-rib-tab.o365-tab.active { color: #107c41 !important; }
+.wb-shell-theme-excel-green .excel-rib-tab.o365-tab.active::after { background: #107c41 !important; }
+.wb-shell-theme-excel-blue  .excel-rib-tab.o365-tab.active { color: #1d4ed8 !important; }
+.wb-shell-theme-excel-blue  .excel-rib-tab.o365-tab.active::after { background: #1d4ed8 !important; }
+.wb-shell-theme-excel-blue  .o365-share-green-btn { background: #1d4ed8 !important; border-color: #1e40af !important; }
+.wb-shell-theme-excel-slate .excel-rib-tab.o365-tab.active { color: #0f172a !important; }
+.wb-shell-theme-excel-slate .excel-rib-tab.o365-tab.active::after { background: #0f172a !important; }
+.wb-shell-theme-excel-slate .o365-share-green-btn { background: #1e293b !important; border-color: #0f172a !important; }
+.wb-shell-theme-excel-purple .excel-rib-tab.o365-tab.active { color: #6d28d9 !important; }
+.wb-shell-theme-excel-purple .excel-rib-tab.o365-tab.active::after { background: #6d28d9 !important; }
+.wb-shell-theme-excel-purple .o365-share-green-btn { background: #6d28d9 !important; border-color: #5b21b6 !important; }
+.wb-shell-theme-excel-crimson .excel-rib-tab.o365-tab.active { color: #b91c1c !important; }
+.wb-shell-theme-excel-crimson .excel-rib-tab.o365-tab.active::after { background: #b91c1c !important; }
+.wb-shell-theme-excel-crimson .o365-share-green-btn { background: #b91c1c !important; border-color: #991b1b !important; }
+
+html[data-app-theme="ios-dark"] .wb-footer-bar {
+  background: #131b2b;
+  border-color: #33425f;
+}
+html[data-app-theme="ios-dark"] .wb-sheet-tab {
+  background: #1b2436;
+  border-color: #33425f;
+  color: #cbd5e1;
+}
+html[data-app-theme="ios-dark"] .wb-sheet-tab.active {
+  background: #0f172a;
+  color: #34d399;
+}
+html[data-app-theme="ios-dark"] .o365-shape-tile {
+  background: #1b2436;
+  border-color: #33425f;
+  color: #e2e8f0;
+}
+@media (max-width: 640px) {
+  .import-mode-bar { grid-template-columns: 1fr; }
 }

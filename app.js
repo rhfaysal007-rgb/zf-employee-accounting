@@ -4,13 +4,13 @@
 
   // Self-heal if CDN/browser served a stale cached index.html alongside the updated app.js
   if (!document.getElementById("sectionForm") || !document.getElementById("sidebarNav") || !document.getElementById("shareModal") || !document.getElementById("notifBtn") || !document.getElementById("authOverlay") || !document.getElementById("importModal") || !document.getElementById("addColModal")) {
-    if (window.location.protocol.startsWith("http") && !window.location.search.includes("v=41")) {
-      window.location.replace(window.location.pathname + "?v=41" + window.location.hash);
+    if (window.location.protocol.startsWith("http") && !window.location.search.includes("v=42")) {
+      window.location.replace(window.location.pathname + "?v=42" + window.location.hash);
     }
     return;
   }
 
-  const CURRENT_APP_VERSION  = "3.13.0";
+  const CURRENT_APP_VERSION  = "4.0.0";
   const STORAGE_KEY_RECORDS  = "zf_employee_accounting_v1";
   const STORAGE_KEY_SECTIONS = "zf_employee_accounting_sections_v2";
   const STORAGE_KEY_CONFIG   = "zf_employee_accounting_config_v2";
@@ -543,10 +543,10 @@
         writer.close();
         const buf = await new Response(cs.readable).arrayBuffer();
         const token = bytesToBase64Url(new Uint8Array(buf));
-        return `${baseUrl}?v=41#vz=${token}`;
+        return `${baseUrl}?v=42#vz=${token}`;
       } catch (_) {}
     }
-    return `${baseUrl}?v=41#view=${bytesToBase64Url(jsonBytes)}`;
+    return `${baseUrl}?v=42#view=${bytesToBase64Url(jsonBytes)}`;
   }
 
   async function tryLoadSharedViewerHash() {
@@ -642,6 +642,7 @@
       ivLabels: sec && sec.ivLabels && typeof sec.ivLabels === "object" ? clonePlainObj(sec.ivLabels) : {},
       sheetStyle: sec && sec.sheetStyle && typeof sec.sheetStyle === "object" ? clonePlainObj(sec.sheetStyle) : null,
       linkedExcel: sec && sec.linkedExcel && typeof sec.linkedExcel === "object" ? clonePlainObj(sec.linkedExcel) : null,
+      workbookData: sec && sec.workbookData && typeof sec.workbookData === "object" ? clonePlainObj(sec.workbookData) : null,
       sheetDisplayMode: getSheetDisplayMode(sec),
     };
   }
@@ -659,6 +660,8 @@
     sec.ivLabels = sub.ivLabels && typeof sub.ivLabels === "object" ? clonePlainObj(sub.ivLabels) : {};
     sec.sheetStyle = sub.sheetStyle && typeof sub.sheetStyle === "object" ? clonePlainObj(sub.sheetStyle) : null;
     sec.linkedExcel = sub.linkedExcel && typeof sub.linkedExcel === "object" ? clonePlainObj(sub.linkedExcel) : null;
+    if (sub.workbookData && typeof sub.workbookData === "object") sec.workbookData = clonePlainObj(sub.workbookData);
+    else delete sec.workbookData;
     sec.sheetDisplayMode = (sub.sheetDisplayMode === "excel-embed" || sub.sheetDisplayMode === "hidden" || sub.sheetDisplayMode === "deleted") ? sub.sheetDisplayMode : "builtin";
   }
 
@@ -801,6 +804,7 @@
           </div>
           <div class="new-subsheet-actions">
             <button type="button" id="createSubBlankBtn" class="btn btn-primary btn-sm">📄 Create Blank Excel Sheet</button>
+            <button type="button" id="createSubWbBtn" class="btn btn-excel-replace btn-sm">📊 Blank Excel Grid (Formulas &amp; Merges)</button>
             <button type="button" id="createSubVisa21Btn" class="btn btn-sheet-quick btn-sm">📊 Create 21-Col Visa Sheet</button>
             <button type="button" id="createSubImportBtn" class="btn btn-secondary btn-sm">📥 Create &amp; Upload Excel / PDF</button>
             <button type="button" id="createSubLinkBtn" class="btn btn-secondary btn-sm">🔗 Create &amp; Paste OneDrive / Google Link</button>
@@ -818,6 +822,22 @@
       closeDynamicOverlay();
       render();
       if (created) showToast(`✓ Added "${created.name}"`);
+    });
+    const bWb = document.getElementById("createSubWbBtn");
+    if (bWb) bWb.addEventListener("click", () => {
+      const subName = getChosenName();
+      const created = createNewSubSheet(sec, { name: subName, layout: "excel-workbook" });
+      if (created) {
+        sec.workbookData = createBlankWorkbookData(subName);
+        sec.sheetLayout = "excel-workbook";
+        sec.sheetDisplayMode = "builtin";
+        commitActiveSubSheet(sec);
+        saveJSON(STORAGE_KEY_SECTIONS, state.sections);
+        syncWorkspaceToCloud();
+      }
+      closeDynamicOverlay();
+      render();
+      if (created) showToast(`✓ Added Excel Worksheet "${created.name}" (with Formulas & Merges)`);
     });
     const bVisa = document.getElementById("createSubVisa21Btn");
     if (bVisa) bVisa.addEventListener("click", () => {
@@ -1209,8 +1229,13 @@
         container.innerHTML = renderLockedSheetCardHTML(sec);
         bindLockedSheetEvents(sec);
       } else {
-        container.innerHTML = renderDetailHTML(sec);
-        bindDetailEvents(sec);
+        if (isWorkbookSheet(sec)) {
+          container.innerHTML = renderWorkbookSheetHTML(sec);
+          bindWorkbookEvents(sec);
+        } else {
+          container.innerHTML = renderDetailHTML(sec);
+          bindDetailEvents(sec);
+        }
       }
     }
   }
@@ -1868,7 +1893,7 @@
     if (!["A4", "Letter"].includes(st.pageSize)) st.pageSize = "A4";
     if (typeof st.printGridlines !== "boolean") st.printGridlines = true;
     if (typeof st.printHeadings !== "boolean") st.printHeadings = false;
-    if (!["default", "excel-green", "excel-blue", "excel-slate"].includes(st.tableTheme)) st.tableTheme = "default";
+    if (!["default", "excel-green", "excel-blue", "excel-slate", "excel-purple", "excel-crimson"].includes(st.tableTheme)) st.tableTheme = "default";
     if (typeof st.condFmt !== "boolean") st.condFmt = false;
     if (typeof st.showSlicer !== "boolean") st.showSlicer = false;
     if (typeof st.showSparklines !== "boolean") st.showSparklines = false;
@@ -2036,8 +2061,318 @@
     return { ...(st.colStyles[colKey] || {}), ...(recId ? (st.cellStyles[`${recId}::${colKey}`] || {}) : {}) };
   }
 
+  const O365_SHAPES_DEF = [
+    { key: "rect",    label: "Rectangle", color: "#2563eb", svg: `<rect x="2" y="4" width="20" height="14" rx="1" fill="currentColor" fill-opacity="0.2" stroke="currentColor" stroke-width="2"/>` },
+    { key: "round",   label: "Rounded",   color: "#107c41", svg: `<rect x="2" y="4" width="20" height="14" rx="5" fill="currentColor" fill-opacity="0.2" stroke="currentColor" stroke-width="2"/>` },
+    { key: "oval",    label: "Circle",    color: "#7c3aed", svg: `<circle cx="12" cy="11" r="7.5" fill="currentColor" fill-opacity="0.2" stroke="currentColor" stroke-width="2"/>` },
+    { key: "diamond", label: "Diamond",   color: "#d97706", svg: `<polygon points="12,2 21,11 12,20 3,11" fill="currentColor" fill-opacity="0.2" stroke="currentColor" stroke-width="2"/>` },
+    { key: "arrow-r", label: "Arrow →",   color: "#0f766e", svg: `<path d="M3 11h14M12 5l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>` },
+    { key: "arrow-d", label: "Arrow ↓",   color: "#0284c7", svg: `<path d="M12 3v14M6 12l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>` },
+    { key: "star",    label: "Star ★",    color: "#eab308", svg: `<polygon points="12,2 15,8.5 22,9.3 17,14 18.3,21 12,17.5 5.7,21 7,14 2,9.3 9,8.5" fill="currentColor" fill-opacity="0.25" stroke="currentColor" stroke-width="1.8"/>` },
+    { key: "check",   label: "Approved",  color: "#16a34a", svg: `<circle cx="12" cy="11" r="8" fill="currentColor" fill-opacity="0.2" stroke="currentColor" stroke-width="1.8"/><path d="M8.5 11.5l2.5 2.5 4.8-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>` },
+    { key: "warn",    label: "Warning",   color: "#dc2626", svg: `<polygon points="12,3 21,19 3,19" fill="currentColor" fill-opacity="0.2" stroke="currentColor" stroke-width="1.8"/><path d="M12 9v4M12 16v.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>` },
+    { key: "cross",   label: "Rejected",  color: "#dc2626", svg: `<circle cx="12" cy="11" r="8" fill="currentColor" fill-opacity="0.18" stroke="currentColor" stroke-width="1.8"/><path d="M9 8l6 6M15 8l-6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>` },
+    { key: "badge",   label: "Tag Pill",  color: "#0f766e", svg: `<rect x="2" y="5" width="20" height="12" rx="6" fill="currentColor"/>` },
+    { key: "callout", label: "Callout",   color: "#4338ca", svg: `<path d="M3 4h18v11H9l-4 4v-4H3z" fill="currentColor" fill-opacity="0.18" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>` },
+  ];
+
+  function renderInlineShapeHTML(token) {
+    const parts = String(token || "").slice(9).split("::");
+    const key = parts[0] || "rect";
+    const def = O365_SHAPES_DEF.find((s) => s.key === key) || O365_SHAPES_DEF[0];
+    const col = parts[1] || def.color;
+    const lbl = parts.slice(2).join("::") || def.label;
+    return `<span class="wb-shape-pill" style="color:${escapeHtml(col)};background:${escapeHtml(col)}18;border:1px solid ${escapeHtml(col)}55;"><svg viewBox="0 0 24 22" width="15" height="14" style="flex-shrink:0;">${def.svg}</svg><span>${escapeHtml(lbl)}</span></span>`;
+  }
+
+  // Safe Recursive-Descent Excel Formula Evaluator (=SUM, =AVERAGE, =COUNT, =MIN, =MAX, =IF, =ROUND, + - * / %)
+  function lettersToColIdx(letters) {
+    let idx = 0;
+    const up = String(letters || "").toUpperCase();
+    for (let i = 0; i < up.length; i++) {
+      idx = idx * 26 + (up.charCodeAt(i) - 64);
+    }
+    return idx - 1;
+  }
+
+  function evalExcelFormula(rawExpr, getCellValFn, visited) {
+    const expr = String(rawExpr || "").trim();
+    if (!expr.startsWith("=")) return rawExpr;
+    const src = expr.slice(1).trim();
+    if (!src) return "";
+    let pos = 0;
+    const seen = visited || new Set();
+
+    const skipWs = () => { while (pos < src.length && /\s/.test(src[pos])) pos++; };
+    const peek = () => { skipWs(); return src[pos] || ""; };
+    const toNum = (v) => {
+      if (typeof v === "number") return Number.isFinite(v) ? v : 0;
+      if (typeof v === "boolean") return v ? 1 : 0;
+      const s = String(v == null ? "" : v).replace(/SAR|SR|,/gi, "").trim();
+      if (!s) return 0;
+      const n = Number(s);
+      return Number.isFinite(n) ? n : 0;
+    };
+
+    const expandRange = (r1, c1, r2, c2) => {
+      const vals = [];
+      const rs = Math.min(r1, r2), re = Math.max(r1, r2);
+      const cs = Math.min(c1, c2), ce = Math.max(c1, c2);
+      if ((re - rs + 1) * (ce - cs + 1) > 4000) return vals;
+      for (let r = rs; r <= re; r++) {
+        for (let c = cs; c <= ce; c++) {
+          vals.push(getCellValFn(r, c, seen));
+        }
+      }
+      return vals;
+    };
+
+    function parseComparison() {
+      let left = parseAddSub();
+      skipWs();
+      const two = src.slice(pos, pos + 2);
+      if (two === ">=" || two === "<=" || two === "<>" || two === "!=") {
+        pos += 2;
+        const right = parseAddSub();
+        if (two === ">=") return toNum(left) >= toNum(right);
+        if (two === "<=") return toNum(left) <= toNum(right);
+        return String(left ?? "") !== String(right ?? "");
+      }
+      const one = src[pos];
+      if (one === "=" || one === ">" || one === "<") {
+        pos++;
+        const right = parseAddSub();
+        if (one === "=") return String(left ?? "").toLowerCase() === String(right ?? "").toLowerCase() || (left !== "" && right !== "" && toNum(left) === toNum(right));
+        if (one === ">") return toNum(left) > toNum(right);
+        return toNum(left) < toNum(right);
+      }
+      return left;
+    }
+
+    function parseAddSub() {
+      let left = parseMulDiv();
+      while (true) {
+        const ch = peek();
+        if (ch === "+" || ch === "-") {
+          pos++;
+          const right = parseMulDiv();
+          left = ch === "+" ? toNum(left) + toNum(right) : toNum(left) - toNum(right);
+        } else if (ch === "&") {
+          pos++;
+          const right = parseMulDiv();
+          left = String(left ?? "") + String(right ?? "");
+        } else break;
+      }
+      return left;
+    }
+
+    function parseMulDiv() {
+      let left = parseUnary();
+      while (true) {
+        const ch = peek();
+        if (ch === "*" || ch === "/") {
+          pos++;
+          const right = parseUnary();
+          if (ch === "*") left = toNum(left) * toNum(right);
+          else {
+            const d = toNum(right);
+            if (d === 0) throw new Error("#DIV/0!");
+            left = toNum(left) / d;
+          }
+        } else break;
+      }
+      return left;
+    }
+
+    function parseUnary() {
+      const ch = peek();
+      if (ch === "+") { pos++; return toNum(parseUnary()); }
+      if (ch === "-") { pos++; return -toNum(parseUnary()); }
+      let v = parsePrimary();
+      if (peek() === "%") { pos++; v = toNum(v) / 100; }
+      return v;
+    }
+
+    function parseArgList() {
+      const args = [];
+      skipWs();
+      if (src[pos] === ")") { pos++; return args; }
+      while (pos < src.length) {
+        skipWs();
+        // Check if arg is a direct range A1:B5
+        const rest = src.slice(pos);
+        const rm = rest.match(/^\$?([A-Za-z]{1,3})\$?(\d+)\s*:\s*\$?([A-Za-z]{1,3})\$?(\d+)(?=\s*[,)])/);
+        if (rm) {
+          pos += rm[0].length;
+          args.push({ __isRange: true, vals: expandRange(parseInt(rm[2], 10) - 1, lettersToColIdx(rm[1]), parseInt(rm[4], 10) - 1, lettersToColIdx(rm[3])) });
+        } else {
+          args.push(parseComparison());
+        }
+        skipWs();
+        if (src[pos] === ",") { pos++; continue; }
+        if (src[pos] === ")") { pos++; break; }
+        break;
+      }
+      return args;
+    }
+
+    function flattenNumbers(args) {
+      const out = [];
+      for (const a of args) {
+        const list = (a && a.__isRange) ? a.vals : [a];
+        for (const item of list) {
+          if (item == null || item === "") continue;
+          const s = String(item).replace(/SAR|SR|,/gi, "").trim();
+          if (s !== "" && !Number.isNaN(Number(s))) out.push(Number(s));
+        }
+      }
+      return out;
+    }
+
+    function parsePrimary() {
+      const ch = peek();
+      if (ch === "(") {
+        pos++;
+        const v = parseComparison();
+        if (peek() === ")") pos++;
+        return v;
+      }
+      if (ch === '"' || ch === "'") {
+        const q = ch;
+        pos++;
+        let out = "";
+        while (pos < src.length && src[pos] !== q) out += src[pos++];
+        if (src[pos] === q) pos++;
+        return out;
+      }
+      const rest = src.slice(pos);
+      const numMatch = rest.match(/^\d+(?:\.\d+)?/);
+      if (numMatch) {
+        pos += numMatch[0].length;
+        return Number(numMatch[0]);
+      }
+      const fnMatch = rest.match(/^([A-Za-z_][A-Za-z0-9_.]*)\s*\(/);
+      if (fnMatch) {
+        const fnName = fnMatch[1].toUpperCase();
+        pos += fnMatch[0].length;
+        const args = parseArgList();
+        if (fnName === "SUM") return flattenNumbers(args).reduce((a, b) => a + b, 0);
+        if (fnName === "AVERAGE" || fnName === "AVG") {
+          const ns = flattenNumbers(args);
+          return ns.length ? ns.reduce((a, b) => a + b, 0) / ns.length : 0;
+        }
+        if (fnName === "COUNT") return flattenNumbers(args).length;
+        if (fnName === "COUNTA") {
+          let c = 0;
+          args.forEach((a) => {
+            const list = (a && a.__isRange) ? a.vals : [a];
+            list.forEach((x) => { if (x != null && String(x).trim() !== "") c++; });
+          });
+          return c;
+        }
+        if (fnName === "MIN") {
+          const ns = flattenNumbers(args);
+          return ns.length ? Math.min(...ns) : 0;
+        }
+        if (fnName === "MAX") {
+          const ns = flattenNumbers(args);
+          return ns.length ? Math.max(...ns) : 0;
+        }
+        if (fnName === "ABS") return Math.abs(toNum(args[0]));
+        if (fnName === "ROUND") {
+          const d = Math.max(0, Math.min(6, Math.round(toNum(args[1] || 0))));
+          const f = Math.pow(10, d);
+          return Math.round(toNum(args[0]) * f) / f;
+        }
+        if (fnName === "LEN") return String(args[0] ?? "").length;
+        if (fnName === "TODAY") return todayISO();
+        if (fnName === "IF") {
+          const cond = Boolean(args[0] && args[0] !== "FALSE" && args[0] !== 0);
+          return cond ? (args[1] ?? "") : (args[2] ?? "");
+        }
+        if (fnName === "COUNTIF" && args.length >= 2) {
+          const list = (args[0] && args[0].__isRange) ? args[0].vals : [args[0]];
+          const crit = String(args[1] ?? "").trim();
+          const cmpMatch = crit.match(/^(>=|<=|<>|!=|>|<|=)\s*(.+)$/);
+          if (cmpMatch) {
+            const op = cmpMatch[1];
+            const rhsRaw = cmpMatch[2].trim();
+            const rhsNum = Number(rhsRaw.replace(/,/g, ""));
+            const isNumRhs = rhsRaw !== "" && Number.isFinite(rhsNum);
+            return list.filter((x) => {
+              const s = String(x ?? "").trim();
+              if (s === "" && (op === ">" || op === ">=" || op === "<" || op === "<=")) return false;
+              const lhsNum = Number(s.replace(/,/g, ""));
+              if (isNumRhs && s !== "" && Number.isFinite(lhsNum)) {
+                if (op === ">") return lhsNum > rhsNum;
+                if (op === ">=") return lhsNum >= rhsNum;
+                if (op === "<") return lhsNum < rhsNum;
+                if (op === "<=") return lhsNum <= rhsNum;
+                if (op === "=") return lhsNum === rhsNum;
+                if (op === "<>" || op === "!=") return lhsNum !== rhsNum;
+              }
+              if (op === "=") return s.toLowerCase() === rhsRaw.toLowerCase();
+              if (op === "<>" || op === "!=") return s.toLowerCase() !== rhsRaw.toLowerCase();
+              return false;
+            }).length;
+          }
+          return list.filter((x) => String(x ?? "").trim().toLowerCase() === crit.toLowerCase()).length;
+        }
+        return "#NAME?";
+      }
+      const refMatch = rest.match(/^\$?([A-Za-z]{1,3})\$?(\d+)/);
+      if (refMatch) {
+        pos += refMatch[0].length;
+        const c = lettersToColIdx(refMatch[1]);
+        const r = parseInt(refMatch[2], 10) - 1;
+        return getCellValFn(r, c, seen);
+      }
+      const ident = rest.match(/^[A-Za-z_]+/);
+      if (ident) {
+        pos += ident[0].length;
+        const up = ident[0].toUpperCase();
+        if (up === "TRUE") return true;
+        if (up === "FALSE") return false;
+        return up;
+      }
+      pos++;
+      return 0;
+    }
+
+    try {
+      const res = parseComparison();
+      if (typeof res === "number") {
+        if (!Number.isFinite(res)) return "#ERR!";
+        return Math.round(res * 10000) / 10000;
+      }
+      return res;
+    } catch (err) {
+      return (err && err.message && err.message.startsWith("#")) ? err.message : "#ERR!";
+    }
+  }
+
   function formatRichCellHTML(rawVal, recId, colKey, colType, sec, ro) {
-    const str = rawVal == null ? "" : String(rawVal);
+    let str = rawVal == null ? "" : String(rawVal);
+
+    // 0. Live Cell Formula Evaluation (=SUM, =A1+B1, etc.) in Accounting Tables
+    if (str.trim().startsWith("=") && sec) {
+      const visCols = getVisibleSheetCols(sec);
+      const secRecs = sortRecords(getYearRecords().filter((r) => r.section === sec.key));
+      const evaluated = evalExcelFormula(str.trim(), (rIdx, cIdx) => {
+        const rr = secRecs[rIdx];
+        const vc = visCols[cIdx];
+        if (!rr || !vc) return 0;
+        const v = getRecordCellRawValue(rr, vc.colKey, sec);
+        if (String(v || "").trim().startsWith("=")) return 0;
+        return v;
+      });
+      str = evaluated == null ? "" : String(evaluated);
+    }
+
+    // 1. Visual Shape Pill (__SHP__::key::color::label)
+    if (str.startsWith("__SHP__::")) {
+      return renderInlineShapeHTML(str);
+    }
 
     // 1. Interactive Checkbox (either explicit checkbox column or __CHK__: token)
     if (colType === "checkbox" || str.startsWith("__CHK__:")) {
@@ -2328,15 +2663,7 @@
             <button type="button" class="excel-rib-btn excel-rib-sm" id="insImageUrlBtn" title="Insert Image from web URL into cell">🌐 Image URL</button>
           </div>
           <div class="excel-rib-row">
-            <select id="insShapeBadgeSelect" class="excel-ribbon-select" title="Insert Shape / Status Badge into active cell">
-              <option value="">🔷 Shapes / Icons ▾</option>
-              <option value="🟢 Approved">🟢 Approved Badge</option>
-              <option value="🟡 Pending">🟡 Pending Badge</option>
-              <option value="🔴 Urgent">🔴 Urgent Badge</option>
-              <option value="⭐ VIP">⭐ VIP Star</option>
-              <option value="✅ Verified">✅ Verified Stamp</option>
-              <option value="📌 Follow Up">📌 Follow Up Pin</option>
-            </select>
+            <button type="button" class="excel-rib-btn excel-rib-sm" id="insShapesGalleryBtn" title="Insert Shape / Badge into cell">🔷 Shapes ▾</button>
           </div>
         </div>
         <div class="excel-rib-group-label">Illustrations</div>
@@ -2413,11 +2740,13 @@
         <div class="excel-rib-rows">
           <div class="excel-rib-row">
             <button type="button" class="excel-rib-btn excel-rib-sm${st.tableTheme === "default" ? " active" : ""}" data-page-theme="default">Default</button>
-            <button type="button" class="excel-rib-btn excel-rib-sm${st.tableTheme === "excel-green" ? " active" : ""}" data-page-theme="excel-green">Excel Green</button>
+            <button type="button" class="excel-rib-btn excel-rib-sm${st.tableTheme === "excel-green" ? " active" : ""}" data-page-theme="excel-green">Green</button>
+            <button type="button" class="excel-rib-btn excel-rib-sm${st.tableTheme === "excel-blue" ? " active" : ""}" data-page-theme="excel-blue">Blue</button>
           </div>
           <div class="excel-rib-row">
-            <button type="button" class="excel-rib-btn excel-rib-sm${st.tableTheme === "excel-blue" ? " active" : ""}" data-page-theme="excel-blue">Ocean Blue</button>
-            <button type="button" class="excel-rib-btn excel-rib-sm${st.tableTheme === "excel-slate" ? " active" : ""}" data-page-theme="excel-slate">Slate Dark</button>
+            <button type="button" class="excel-rib-btn excel-rib-sm${st.tableTheme === "excel-slate" ? " active" : ""}" data-page-theme="excel-slate">Slate</button>
+            <button type="button" class="excel-rib-btn excel-rib-sm${st.tableTheme === "excel-purple" ? " active" : ""}" data-page-theme="excel-purple">Purple</button>
+            <button type="button" class="excel-rib-btn excel-rib-sm${st.tableTheme === "excel-crimson" ? " active" : ""}" data-page-theme="excel-crimson">Crimson</button>
           </div>
         </div>
         <div class="excel-rib-group-label">Themes</div>
@@ -2674,7 +3003,7 @@
       homeBody;
 
     return `
-      <div class="excel-ribbon-shell o365-shell" id="excelRibbonShell">
+      <div class="excel-ribbon-shell o365-shell${st.tableTheme && st.tableTheme !== "default" ? ` wb-shell-theme-${st.tableTheme}` : ""}" id="excelRibbonShell">
         <div class="o365-topbar">
           <div class="o365-topbar-left">
             <button type="button" class="o365-icon-btn" id="o365WaffleBtn" title="Apps & File Menu" aria-label="Apps menu">
@@ -3092,6 +3421,278 @@
             <input type="range" class="excel-sz-slider js-sheet-zoom-slider" min="50" max="200" step="10" value="${sheetSt.zoom}" aria-label="Sheet zoom" />
             <button type="button" class="excel-sz-btn js-sheet-zoom-in" title="Zoom In (+10%)" aria-label="Zoom in">+</button>
             <button type="button" class="excel-sz-pct js-sheet-zoom-reset" title="Reset Zoom to 100%">${sheetSt.zoom}%</button>
+          </div>
+        </div>
+      </section>
+    `;
+  }
+
+  // ==================== EXACT EXCEL WORKBOOK ENGINE (LAYOUT, MERGES, TABS & FORMULAS) ====================
+  function isWorkbookSheet(sec) {
+    return Boolean(
+      sec &&
+      sec.sheetLayout === "excel-workbook" &&
+      sec.workbookData &&
+      Array.isArray(sec.workbookData.sheets) &&
+      sec.workbookData.sheets.length > 0
+    );
+  }
+
+  function createBlankWorkbookData(sheetName) {
+    const id = `wb_0_${Date.now().toString(36)}`;
+    return {
+      fileName: sheetName || "Workbook.xlsx",
+      activeSheetId: id,
+      sheets: [{
+        id,
+        name: String(sheetName || "Sheet1").slice(0, 32),
+        rowCount: 30,
+        colCount: 15,
+        cells: {},
+        merges: [],
+        colWidths: {},
+        rowHeights: {},
+      }],
+    };
+  }
+
+  function getActiveWbSheet(sec) {
+    if (!isWorkbookSheet(sec)) return null;
+    const wb = sec.workbookData;
+    const found = wb.sheets.find((s) => s.id === wb.activeSheetId) || wb.sheets[0];
+    if (found) wb.activeSheetId = found.id;
+    return found;
+  }
+
+  function wbEvalCell(wbSheet, r, c, visited) {
+    if (!wbSheet || !wbSheet.cells) return "";
+    const key = `${r},${c}`;
+    const cell = wbSheet.cells[key];
+    if (!cell) return "";
+    if (!cell.f) return cell.v != null ? cell.v : "";
+    const seen = visited || new Set();
+    if (seen.has(key)) return "#CIRC!";
+    const nextSeen = new Set(seen);
+    nextSeen.add(key);
+    return evalExcelFormula(cell.f, (rr, cc, vis) => wbEvalCell(wbSheet, rr, cc, vis), nextSeen);
+  }
+
+  function wbFormatCellDisplay(wbSheet, r, c, cell, evaluatedVal, sec) {
+    if (evaluatedVal == null || evaluatedVal === "") return "";
+    const s = String(evaluatedVal);
+    if (s.startsWith("__SHP__::")) return renderInlineShapeHTML(s);
+    if (s.startsWith("__CHK__:")) {
+      const checked = s === "__CHK__:1";
+      return `<button type="button" class="excel-cell-checkbox${checked ? " checked" : ""}" data-wb-chk="${r},${c}">${checked ? "✓" : ""}</button>`;
+    }
+    if (s.startsWith("__IMG__::")) {
+      const src = s.slice(9).trim();
+      return src ? `<span class="excel-cell-img-wrap"><img src="${escapeHtml(src)}" class="excel-cell-img" data-preview-img="${escapeHtml(src)}" /></span>` : "";
+    }
+    if (s.startsWith("__LINK__::")) {
+      const parts = s.slice(10).split("::");
+      const url = (parts[0] || "").trim();
+      const lbl = (parts.slice(1).join("::") || url).trim();
+      return `<a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer" class="excel-cell-link" data-excel-link="1">🔗 ${escapeHtml(lbl)}</a>`;
+    }
+    if (typeof evaluatedVal === "number" && Number.isFinite(evaluatedVal)) {
+      const nf = String((cell && cell.nf) || "").toLowerCase();
+      const dec = (cell && typeof cell.dec === "number") ? cell.dec : (nf.includes("0.00") || nf === "currency" ? 2 : 0);
+      const cur = (sec && state.config.currency) || "SAR";
+      if (nf === "currency" || nf.includes("sar")) {
+        return `${evaluatedVal.toLocaleString("en-US", { minimumFractionDigits: dec, maximumFractionDigits: dec })} ${escapeHtml(cur)}`;
+      }
+      if (nf === "percent" || nf.includes("%")) {
+        const pct = Math.abs(evaluatedVal) <= 1 ? evaluatedVal * 100 : evaluatedVal;
+        return `${pct.toLocaleString("en-US", { minimumFractionDigits: dec, maximumFractionDigits: dec })}%`;
+      }
+      if (nf === "number" || nf.includes(",")) {
+        return evaluatedVal.toLocaleString("en-US", { minimumFractionDigits: dec, maximumFractionDigits: dec });
+      }
+      if (nf) {
+        return evaluatedVal.toLocaleString("en-US", { maximumFractionDigits: 2 });
+      }
+      return Math.abs(evaluatedVal) % 1 === 0
+        ? evaluatedVal.toLocaleString("en-US")
+        : evaluatedVal.toLocaleString("en-US", { maximumFractionDigits: 4 });
+    }
+    return escapeHtml(s);
+  }
+
+  function wbCellStyleAttr(cell, baseHeight) {
+    const rules = [];
+    if (baseHeight) rules.push(`height:${baseHeight}px`);
+    if (cell) {
+      if (cell.bg) rules.push(`background:${cell.bg} !important`);
+      if (cell.color) rules.push(`color:${cell.color} !important`);
+      if (cell.b) rules.push("font-weight:800 !important");
+      if (cell.i) rules.push("font-style:italic !important");
+      if (cell.u) rules.push("text-decoration:underline !important");
+      if (cell.sz) rules.push(`font-size:${Number(cell.sz)}px !important`);
+      if (cell.al) rules.push(`text-align:${cell.al} !important`);
+      if (cell.va) rules.push(`vertical-align:${cell.va} !important`);
+      if (cell.wr) rules.push("white-space:normal !important;word-break:break-word !important");
+      if (cell.brd === "thick") rules.push("border:2px solid #0f172a !important");
+      else if (cell.brd === "all") rules.push("border:1px solid #475569 !important");
+      else if (cell.brd === "bottom") rules.push("border-bottom:2px solid #0f172a !important");
+      else if (cell.brd === "double-bottom") rules.push("border-top:1px solid #4472c4 !important;border-bottom:3px double #4472c4 !important");
+      else if (cell.brd === "box-gray") rules.push("border:1px solid #7f7f7f !important");
+      else if (cell.brd === "box-double") rules.push("border:3px double #3f3f3f !important");
+      else if (cell.brd === "heading-1") rules.push("border-bottom:2px solid #4472c4 !important");
+      else if (cell.brd === "heading-2") rules.push("border-bottom:1.5px solid #8faadc !important");
+      else if (cell.brd === "heading-3") rules.push("border-bottom:1px solid #b4c6e7 !important");
+      else if (cell.brd === "linked") rules.push("border-bottom:3px double #fa7d00 !important");
+      else if (cell.brd === "none") rules.push("border-color:transparent !important");
+    }
+    return rules.length ? ` style="${rules.join(";")}"` : "";
+  }
+
+  const wbSel = { r1: 0, c1: 0, r2: 0, c2: 0 };
+  function wbNormalizedRange() {
+    return {
+      rs: Math.min(wbSel.r1, wbSel.r2),
+      re: Math.max(wbSel.r1, wbSel.r2),
+      cs: Math.min(wbSel.c1, wbSel.c2),
+      ce: Math.max(wbSel.c1, wbSel.c2),
+    };
+  }
+
+  function renderWorkbookSheetHTML(sec) {
+    const ro = isViewerMode();
+    const st = getSheetStyle(sec);
+    const wb = sec.workbookData;
+    const sheet = getActiveWbSheet(sec);
+    const scale = (Number(st.zoom) || 100) / 100;
+    const rowCount = Math.max(10, Number(sheet.rowCount) || 30);
+    const colCount = Math.max(6, Number(sheet.colCount) || 15);
+    const merges = Array.isArray(sheet.merges) ? sheet.merges : [];
+    const mergeStart = new Map();
+    const covered = new Set();
+    merges.forEach((m) => {
+      if (!m || (m.rs <= 1 && m.cs <= 1)) return;
+      mergeStart.set(`${m.r},${m.c}`, m);
+      for (let rr = m.r; rr < m.r + (m.rs || 1); rr++) {
+        for (let cc = m.c; cc < m.c + (m.cs || 1); cc++) {
+          if (rr !== m.r || cc !== m.c) covered.add(`${rr},${cc}`);
+        }
+      }
+    });
+
+    const q = (state.search || "").trim().toLowerCase();
+    const range = wbNormalizedRange();
+    const themeClass = st.tableTheme && st.tableTheme !== "default" ? ` theme-${st.tableTheme}` : "";
+    const gridClass = st.showGridlines ? "" : " no-gridlines";
+    const wrapClass = st.wrapText ? " wrap-text-on" : "";
+    const headClass = st.showHeadings ? "" : " no-headings";
+    const numColW = st.showHeadings ? Math.round(42 * scale) : 0;
+
+    const colGroupHTML = `
+      <colgroup>
+        <col class="excel-col-rownum" style="width:${numColW}px;" />
+        ${Array.from({ length: colCount }, (_, c) => {
+          const baseW = (sheet.colWidths && sheet.colWidths[c]) || 100;
+          const w = Math.max(32, Math.round(baseW * scale));
+          return `<col data-wb-col="${c}" style="width:${w}px;" />`;
+        }).join("")}
+      </colgroup>
+    `;
+
+    const colLettersHTML = Array.from({ length: colCount }, (_, c) => {
+      const selCol = c >= range.cs && c <= range.ce;
+      return `<th class="excel-col-letter has-resizer${selCol ? " col-selected" : ""}" data-wb-colhdr="${c}">${colIndexToLetter(c)}${ro ? "" : `<span class="col-resize-handle" data-wb-resize-col="${c}"></span>`}</th>`;
+    }).join("");
+
+    const rowsHTML = [];
+    for (let r = 0; r < rowCount; r++) {
+      const rowH = sheet.rowHeights && sheet.rowHeights[r] ? Math.round(sheet.rowHeights[r] * scale) : Math.round(25 * scale);
+      const selRow = r >= range.rs && r <= range.re;
+      const tds = [`<td class="excel-row-num${selRow ? " row-selected" : ""}" data-wb-rowhdr="${r}">${r + 1}</td>`];
+      for (let c = 0; c < colCount; c++) {
+        const key = `${r},${c}`;
+        if (covered.has(key)) continue;
+        const m = mergeStart.get(key);
+        const rs = m ? Math.max(1, m.rs || 1) : 1;
+        const cs = m ? Math.max(1, m.cs || 1) : 1;
+        const cell = (sheet.cells && sheet.cells[key]) || null;
+        const evalVal = wbEvalCell(sheet, r, c);
+        if (q && evalVal != null && !String(evalVal).toLowerCase().includes(q) && !(cell && cell.f && cell.f.toLowerCase().includes(q))) {
+          // still keep grid shape intact; highlight matching cells cleanly
+        }
+        const isPrimary = r === wbSel.r1 && c === wbSel.c1;
+        const inRange = !isPrimary && r >= range.rs && r <= range.re && c >= range.cs && c <= range.ce;
+        const searchHit = q && evalVal != null && String(evalVal).toLowerCase().includes(q);
+        const cls = [
+          "wb-cell",
+          isPrimary ? "wb-selected" : "",
+          inRange ? "wb-in-range" : "",
+          cell && cell.f ? "wb-has-formula" : "",
+          searchHit ? "search-hit-cell" : "",
+        ].filter(Boolean).join(" ");
+        const spanAttr = (rs > 1 ? ` rowspan="${rs}"` : "") + (cs > 1 ? ` colspan="${cs}"` : "");
+        const displayHTML = wbFormatCellDisplay(sheet, r, c, cell, evalVal, sec);
+        tds.push(`<td class="${cls}" data-wb-r="${r}" data-wb-c="${c}"${spanAttr}${wbCellStyleAttr(cell, rs === 1 ? rowH : null)} title="${cell && cell.f ? escapeHtml(cell.f) : ""}">${displayHTML}</td>`);
+      }
+      rowsHTML.push(`<tr>${tds.join("")}</tr>`);
+    }
+
+    const activeTabIdx = wb.sheets.findIndex((s) => s.id === sheet.id);
+    const allTabsHTML = wb.sheets.map((s, idx) => {
+      const act = idx === activeTabIdx;
+      const tc = s.tabColor ? ` style="border-bottom-color:${escapeHtml(s.tabColor)};${act ? `color:${escapeHtml(s.tabColor)};` : ""}"` : "";
+      return `<button type="button" class="wb-sheet-tab${act ? " active" : ""}" data-wb-tab="${escapeHtml(s.id)}"${tc} title="Click to switch sheet (Double-click to rename)">${escapeHtml(s.name)}</button>`;
+    }).join("");
+
+    return `
+      <section class="card">
+        <div class="tracker-toolbar">
+          <div class="toolbar-left">
+            <div class="search-box">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+              <input type="text" id="wbSearchInput" value="${escapeHtml(state.search)}" placeholder="Search cells or formulas in ${escapeHtml(sheet.name)}..." />
+            </div>
+            <span class="hp-chip live" title="Live Excel Worksheet Grid with Formulas & Tabs">📊 Excel Worksheet</span>
+          </div>
+          <div class="toolbar-right">
+            ${ro ? "" : `<button id="sheetImportBtn" class="btn btn-excel-replace btn-sm" title="Upload another Excel file">📥 Import .xlsx</button>`}
+            ${ro ? "" : `<button type="button" id="wbSwitchAccountingBtn" class="btn btn-sheet-quick btn-sm" title="Switch back to standard Accounting Table">🧾 Accounting Mode</button>`}
+            ${ro ? "" : `<button type="button" class="btn btn-sheet-lock btn-sm${isSheetPasswordProtected(sec) ? " protected" : ""}" data-sheet-lock-btn="1">${isSheetPasswordProtected(sec) ? "🔒 Lock / Pass" : "🔒 Lock"}</button>`}
+            ${ro ? "" : `<button type="button" class="btn btn-sheet-hide btn-sm js-sheet-manage-menu-btn">✕ Hide / Delete ▾</button>`}
+            <button id="printSheetBtn" class="btn btn-secondary btn-sm">Print</button>
+          </div>
+        </div>
+
+        ${renderExcelRibbonAndFormulaHTML(sec, ro)}
+
+        <div class="table-scroll${st.freezeHeader ? " freeze-header-on" : ""}${st.rtl ? " excel-rtl" : ""}${st.pageLayoutView ? " excel-page-layout-view" : ""}" id="excelTableScroll">
+          <table class="excel-table wb-grid-table excel-resizable${themeClass}${gridClass}${wrapClass}${headClass}" id="activeExcelTable" dir="${st.rtl ? "rtl" : "ltr"}"${buildTableFontStyleAttr(sec)}>
+            ${colGroupHTML}
+            <thead>
+              <tr class="excel-col-letters">
+                <th class="excel-corner" id="wbCornerSelectAll" title="Select whole worksheet"><div class="excel-corner-triangle"></div></th>
+                ${colLettersHTML}
+              </tr>
+            </thead>
+            <tbody>
+              ${rowsHTML.join("")}
+            </tbody>
+          </table>
+        </div>
+
+        <div class="wb-footer-bar">
+          <div class="wb-tabs-strip">
+            ${allTabsHTML}
+            ${ro ? "" : `<button type="button" class="wb-sheet-add-tab" id="wbAddTabBtn" title="Add new worksheet tab">+</button>`}
+            ${ro ? "" : `
+              <button type="button" class="btn-xs-sheet" id="wbAddRowBtn" title="Add 5 more rows">+ Rows</button>
+              <button type="button" class="btn-xs-sheet" id="wbAddColBtn" title="Add 2 more columns">+ Cols</button>
+              <button type="button" class="btn-xs-sheet danger js-delete-this-sheet" title="Delete sheet">🗑 Del</button>
+            `}
+          </div>
+          <div class="excel-status-zoom-controls">
+            <button type="button" class="excel-sz-btn js-sheet-zoom-out" title="Zoom Out (−10%)">−</button>
+            <input type="range" class="excel-sz-slider js-sheet-zoom-slider" min="50" max="200" step="10" value="${st.zoom}" />
+            <button type="button" class="excel-sz-btn js-sheet-zoom-in" title="Zoom In (+10%)">+</button>
+            <button type="button" class="excel-sz-pct js-sheet-zoom-reset" title="Reset Zoom">${st.zoom}%</button>
           </div>
         </div>
       </section>
@@ -3992,6 +4593,44 @@
 
   function applyExcelFormatChange(sec, patchFn) {
     if (isViewerMode() || !sec) return;
+    if (isWorkbookSheet(sec)) {
+      const sheet = getActiveWbSheet(sec);
+      if (!sheet) return;
+      if (!sheet.cells) sheet.cells = {};
+      const range = wbNormalizedRange();
+      const mapStdToWb = {
+        bold: "b", italic: "i", underline: "u", fontSize: "sz",
+        align: "al", vAlign: "va", borderStyle: "brd", wrapText: "wr",
+        numFmt: "nf", decimals: "dec", bg: "bg", color: "color",
+      };
+      const mapWbToStd = Object.fromEntries(Object.entries(mapStdToWb).map(([k, v]) => [v, k]));
+      for (let r = range.rs; r <= range.re; r++) {
+        for (let c = range.cs; c <= range.ce; c++) {
+          const k = `${r},${c}`;
+          const cur = sheet.cells[k] ? { ...sheet.cells[k] } : { v: "" };
+          const stdPrev = {};
+          for (const [wk, sk] of Object.entries(mapWbToStd)) {
+            if (cur[wk] !== undefined) stdPrev[sk] = cur[wk];
+          }
+          const nextStd = patchFn(stdPrev) || {};
+          for (const [sk, wk] of Object.entries(mapStdToWb)) {
+            if (nextStd[sk] !== undefined && nextStd[sk] !== "" && nextStd[sk] !== false) {
+              cur[wk] = nextStd[sk];
+            } else {
+              delete cur[wk];
+            }
+          }
+          if (cur.v === "" && !cur.f && Object.keys(cur).length === 1) delete sheet.cells[k];
+          else sheet.cells[k] = cur;
+        }
+      }
+      commitActiveSubSheet(sec);
+      saveJSON(STORAGE_KEY_SECTIONS, state.sections);
+      syncWorkspaceToCloud();
+      renderPreservingTableScroll(null);
+      return;
+    }
+
     const st = getSheetStyle(sec);
     const hasHeader = Boolean(excelSel.headerSelected);
     const hasCols = excelSel.cols.size > 0;
@@ -4212,7 +4851,7 @@
     tbl.classList.toggle("wrap-text-on", Boolean(st.wrapText));
     tbl.classList.toggle("density-compact", st.rowDensity === "compact");
     tbl.classList.toggle("density-tall", st.rowDensity === "tall");
-    tbl.classList.remove("theme-excel-green", "theme-excel-blue", "theme-excel-slate");
+    tbl.classList.remove("theme-excel-green", "theme-excel-blue", "theme-excel-slate", "theme-excel-purple", "theme-excel-crimson");
     if (st.tableTheme && st.tableTheme !== "default") {
       tbl.classList.add("theme-" + st.tableTheme);
     }
@@ -4848,8 +5487,67 @@
     openExcelToolModal(`Column Chart — ${sec.label}`, `Amount breakdown by Status`, `<div style="padding:8px 4px;">${barsHTML}</div>`);
   }
 
+  function wbInferAboveNumericRange(sheet, r, c) {
+    let top = r - 1;
+    let found = false;
+    while (top >= 0) {
+      const val = wbEvalCell(sheet, top, c);
+      const isNum = val !== "" && val != null && !Number.isNaN(Number(String(val).replace(/,/g, "")));
+      if (isNum) { found = true; top--; }
+      else break;
+    }
+    const L = colIndexToLetter(c);
+    if (found) return `${L}${top + 2}:${L}${r}`;
+    return `${L}1:${L}${Math.max(1, r)}`;
+  }
+
+  function wbSetCellFormula(sec, sheet, r, c, formula) {
+    if (isViewerMode() || !sheet) return;
+    if (!sheet.cells) sheet.cells = {};
+    const key = `${r},${c}`;
+    const prev = sheet.cells[key] || {};
+    const trimmed = String(formula || "").trim();
+    if (!trimmed) {
+      delete prev.f;
+      prev.v = "";
+    } else if (trimmed.startsWith("=")) {
+      prev.f = trimmed;
+      delete prev.v;
+    } else {
+      delete prev.f;
+      const num = Number(trimmed.replace(/,/g, ""));
+      prev.v = (/^-?\d+(\.\d+)?$/.test(trimmed.replace(/,/g, "")) && Number.isFinite(num)) ? num : trimmed;
+    }
+    if ((prev.v === "" || prev.v == null) && !prev.f && Object.keys(prev).filter((k) => k !== "v" && k !== "f").length === 0) {
+      delete sheet.cells[key];
+    } else {
+      sheet.cells[key] = prev;
+    }
+    commitActiveSubSheet(sec);
+    saveJSON(STORAGE_KEY_SECTIONS, state.sections);
+    syncWorkspaceToCloud();
+  }
+
   function runExcelFormulaFunction(sec, fnName) {
     if (!sec) return;
+    if (isWorkbookSheet(sec)) {
+      const sheet = getActiveWbSheet(sec);
+      if (!sheet) return;
+      const { r1, c1 } = wbSel;
+      const rangeRef = wbInferAboveNumericRange(sheet, r1, c1);
+      let formula = `=${fnName}(${rangeRef})`;
+      if (fnName === "IF_DUE") formula = `=IF(${colIndexToLetter(c1)}${Math.max(1, r1)}>0,"Unpaid","Paid")`;
+      else if (fnName === "COUNT") formula = `=COUNT(${rangeRef})`;
+      else if (fnName === "TODAY") formula = `=TODAY()`;
+      const fxInput = document.getElementById("excelFormulaInput");
+      if (fxInput) fxInput.value = formula;
+      if (!isViewerMode()) {
+        wbSetCellFormula(sec, sheet, r1, c1, formula);
+        renderPreservingTableScroll(null);
+      }
+      showToast(`Inserted formula ${formula} at ${colIndexToLetter(c1)}${r1 + 1}`);
+      return;
+    }
     const visCols = getVisibleSheetCols(sec);
     const secRecs = getYearRecords().filter((r) => r.section === sec.key);
     const fxInput = document.getElementById("excelFormulaInput");
@@ -4910,6 +5608,10 @@
 
   function runExcelAutoSum(sec) {
     if (!sec) return;
+    if (isWorkbookSheet(sec)) {
+      runExcelFormulaFunction(sec, "SUM");
+      return;
+    }
     const visCols = getVisibleSheetCols(sec);
     const cur = state.config.currency || "SAR";
     const secRecs = getYearRecords().filter((r) => r.section === sec.key);
@@ -5784,7 +6486,7 @@
     const tblThemeBtn = document.getElementById("ribbonTableThemeBtn");
     if (tblThemeBtn) {
       tblThemeBtn.addEventListener("click", () => {
-        const themes = ["default", "excel-green", "excel-blue", "excel-slate"];
+        const themes = ["default", "excel-green", "excel-blue", "excel-slate", "excel-purple", "excel-crimson"];
         const curT = getSheetStyle(sec).tableTheme || "default";
         const nextT = themes[(themes.indexOf(curT) + 1) % themes.length];
         updateSheetViewSetting(sec, (st) => { st.tableTheme = nextT; }, `Table Theme: ${nextT}`);
@@ -6008,20 +6710,12 @@
       });
     }
 
-    const insShapeSel = document.getElementById("insShapeBadgeSelect");
-    if (insShapeSel) {
-      insShapeSel.addEventListener("change", (e) => {
-        const badge = e.target.value;
-        e.target.value = "";
-        if (!badge) return;
-        if (!excelSel.activeCell) { showToast("Click any cell first to insert a Shape / Badge"); return; }
-        const rec = state.records.find((r) => r.id === excelSel.activeCell.recId);
-        if (rec && setRecordCellRawValue(rec, excelSel.activeCell.colKey, badge, sec)) {
-          saveJSON(STORAGE_KEY_RECORDS, state.records);
-          syncRecordToCloud(rec);
-          showToast(`Inserted "${badge}"`);
-          renderPreservingTableScroll(null);
-        }
+    const insShapesBtn = document.getElementById("insShapesGalleryBtn");
+    if (insShapesBtn) {
+      insShapesBtn.addEventListener("mousedown", (e) => e.preventDefault());
+      insShapesBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        openO365ShapesGallery(insShapesBtn, sec);
       });
     }
 
@@ -6683,6 +7377,7 @@
     if (state.view === "home") return;
     const sec = getSection(state.view);
     if (!sec) return;
+    if (isWorkbookSheet(sec)) return;
     if (e.key === "Delete" || e.key === "Backspace") {
       if (excelSel.cols.size > 0) {
         e.preventDefault();
@@ -6829,14 +7524,14 @@
     let pending = null;
     try { pending = JSON.parse(pendingRaw); } catch (_) {}
 
-    // Clean OAuth params from URL bar while preserving v=41 and hash
+    // Clean OAuth params from URL bar while preserving v=42 and hash
     sp.delete("code");
     sp.delete("state");
     sp.delete("session_state");
     sp.delete("error");
     sp.delete("error_description");
     const cleanSearch = sp.toString();
-    history.replaceState(null, "", window.location.pathname + (cleanSearch ? "?" + cleanSearch : "?v=41") + window.location.hash);
+    history.replaceState(null, "", window.location.pathname + (cleanSearch ? "?" + cleanSearch : "?v=42") + window.location.hash);
 
     if (errDesc || !code || !pending) {
       showToast("Microsoft sign-in cancelled: " + (errDesc || "unknown error"));
@@ -7313,6 +8008,64 @@
   }
 
   function applyMergeAction(sec, visCols, action) {
+    if (isWorkbookSheet(sec)) {
+      if (isViewerMode()) return;
+      const sheet = getActiveWbSheet(sec);
+      if (!sheet) return;
+      if (!Array.isArray(sheet.merges)) sheet.merges = [];
+      if (!sheet.cells) sheet.cells = {};
+      const { rs, re, cs, ce } = wbNormalizedRange();
+      if (action === "unmerge") {
+        const before = sheet.merges.length;
+        sheet.merges = sheet.merges.filter((m) => {
+          const mr2 = m.r + (m.rs || 1) - 1;
+          const mc2 = m.c + (m.cs || 1) - 1;
+          return mr2 < rs || m.r > re || mc2 < cs || m.c > ce;
+        });
+        if (sheet.merges.length === before) { showToast("No merged cells found in selection"); return; }
+        commitActiveSubSheet(sec);
+        saveJSON(STORAGE_KEY_SECTIONS, state.sections);
+        syncWorkspaceToCloud();
+        renderPreservingTableScroll(null);
+        showToast("⊟ Unmerged cells");
+        return;
+      }
+      if (rs === re && cs === ce) {
+        const maxSpan = Math.max(2, (sheet.colCount || 15) - cs);
+        const rawSpan = prompt(`Merge how many columns across starting at ${colIndexToLetter(cs)}${rs + 1}? (2–${Math.min(16, maxSpan)})`, "2");
+        if (rawSpan === null) return;
+        const span = Math.max(2, Math.min(maxSpan, parseInt(rawSpan, 10) || 2));
+        sheet.merges = sheet.merges.filter((m) => !(m.r === rs && m.c === cs));
+        sheet.merges.push({ r: rs, c: cs, rs: 1, cs: span });
+        if (action === "merge-center") {
+          const k = `${rs},${cs}`;
+          sheet.cells[k] = { ...(sheet.cells[k] || { v: "" }), al: "center", va: "middle" };
+        }
+      } else if (action === "merge-across") {
+        for (let r = rs; r <= re; r++) {
+          sheet.merges = sheet.merges.filter((m) => !(m.r >= r && m.r <= r && m.c <= ce && (m.c + (m.cs || 1) - 1) >= cs));
+          if (ce > cs) sheet.merges.push({ r, c: cs, rs: 1, cs: ce - cs + 1 });
+        }
+      } else {
+        sheet.merges = sheet.merges.filter((m) => {
+          const mr2 = m.r + (m.rs || 1) - 1;
+          const mc2 = m.c + (m.cs || 1) - 1;
+          return mr2 < rs || m.r > re || mc2 < cs || m.c > ce;
+        });
+        sheet.merges.push({ r: rs, c: cs, rs: re - rs + 1, cs: ce - cs + 1 });
+        if (action === "merge-center") {
+          const k = `${rs},${cs}`;
+          sheet.cells[k] = { ...(sheet.cells[k] || { v: "" }), al: "center", va: "middle" };
+        }
+      }
+      commitActiveSubSheet(sec);
+      saveJSON(STORAGE_KEY_SECTIONS, state.sections);
+      syncWorkspaceToCloud();
+      renderPreservingTableScroll(null);
+      showToast(`⊞ Merged ${colIndexToLetter(cs)}${rs + 1}:${colIndexToLetter(ce)}${re + 1}`);
+      return;
+    }
+
     const st = getSheetStyle(sec);
     if (!Array.isArray(st.merges)) st.merges = [];
 
@@ -7499,6 +8252,747 @@
         showToast(`Sorted by ${field} (${dir.toUpperCase()})`);
       });
     });
+  }
+
+  function openO365ShapesGallery(anchorEl, sec) {
+    const tiles = O365_SHAPES_DEF.map((d) => `
+      <button type="button" class="o365-shape-tile" data-pick-shape="${escapeHtml(d.key)}" style="color:${escapeHtml(d.color)};">
+        <svg viewBox="0 0 24 22" width="22" height="20">${d.svg}</svg>
+        <span>${escapeHtml(d.label)}</span>
+      </button>
+    `).join("");
+    const pop = showO365Popover(
+      anchorEl,
+      `
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;">
+          <strong style="font-size:12px;">Insert Shape / Status Badge</strong>
+          <input type="text" id="o365ShapeTextInput" placeholder="Custom label (optional)" style="font-size:11px;padding:3px 6px;border:1px solid #cbd5e1;border-radius:5px;width:130px;" />
+        </div>
+        <div class="o365-shapes-grid">${tiles}</div>
+      `,
+      "o365-popover-styles"
+    );
+    if (!pop) return;
+    pop.querySelectorAll("[data-pick-shape]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const key = btn.dataset.pickShape;
+        const def = O365_SHAPES_DEF.find((s) => s.key === key) || O365_SHAPES_DEF[0];
+        const customLblEl = pop.querySelector("#o365ShapeTextInput");
+        const customLbl = (customLblEl && customLblEl.value.trim()) || def.label;
+        const token = `__SHP__::${def.key}::${def.color}::${customLbl}`;
+        closeO365Popover();
+
+        if (isWorkbookSheet(sec)) {
+          const sheet = getActiveWbSheet(sec);
+          if (!sheet) return;
+          if (!sheet.cells) sheet.cells = {};
+          const k = `${wbSel.r1},${wbSel.c1}`;
+          sheet.cells[k] = { ...(sheet.cells[k] || {}), v: token };
+          delete sheet.cells[k].f;
+          commitActiveSubSheet(sec);
+          saveJSON(STORAGE_KEY_SECTIONS, state.sections);
+          syncWorkspaceToCloud();
+          renderPreservingTableScroll(null);
+          showToast(`🔷 Inserted shape "${customLbl}" at ${colIndexToLetter(wbSel.c1)}${wbSel.r1 + 1}`);
+          return;
+        }
+
+        let targetRec = excelSel.activeCell ? state.records.find((r) => r.id === excelSel.activeCell.recId) : null;
+        let targetColKey = excelSel.activeCell ? excelSel.activeCell.colKey : null;
+        if (!targetRec) {
+          targetRec = getYearRecords().find((r) => r.section === sec.key);
+          if (!targetRec) {
+            addQuickBlankRow(sec, 1);
+            targetRec = getYearRecords().find((r) => r.section === sec.key);
+          }
+          if (targetRec) {
+            const visCols = getVisibleSheetCols(sec);
+            const fallbackCol = visCols.find((v) => v.colKey === "notes" || v.colKey === "status" || v.colKey === "name") || visCols[0];
+            targetColKey = fallbackCol ? fallbackCol.colKey : "notes";
+          }
+        }
+        if (targetRec && targetColKey && setRecordCellRawValue(targetRec, targetColKey, token, sec)) {
+          saveJSON(STORAGE_KEY_RECORDS, state.records);
+          syncRecordToCloud(targetRec);
+          showToast(`🔷 Inserted shape "${customLbl}"`);
+          renderPreservingTableScroll(null);
+        }
+      });
+    });
+  }
+
+  function exportWbSheetCSV(sec) {
+    const sheet = getActiveWbSheet(sec);
+    if (!sheet) return;
+    const rows = [];
+    for (let r = 0; r < (sheet.rowCount || 1); r++) {
+      const vals = [];
+      let anyNonEmpty = false;
+      for (let c = 0; c < (sheet.colCount || 1); c++) {
+        const v = wbEvalCell(sheet, r, c);
+        const s = v == null ? "" : String(v);
+        if (s !== "") anyNonEmpty = true;
+        vals.push(/"|,|\n/.test(s) ? `"${s.replace(/"/g, '""')}"` : s);
+      }
+      if (anyNonEmpty || rows.length > 0) rows.push(vals.join(","));
+    }
+    const blob = new Blob(["\uFEFF" + rows.join("\r\n")], { type: "text/csv;charset=utf-8;" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `${(sec.label || "sheet").replace(/[^a-z0-9_-]+/gi, "_")}_${(sheet.name || "tab").replace(/[^a-z0-9_-]+/gi, "_")}.csv`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    showToast(`⬇ Exported "${sheet.name}" as CSV`);
+  }
+
+  function bindWorkbookEvents(sec) {
+    const tbl = document.getElementById("activeExcelTable");
+    const sheet = getActiveWbSheet(sec);
+    if (!tbl || !sheet) return;
+    const ro = isViewerMode();
+    if (!sheet.cells) sheet.cells = {};
+    if (!Array.isArray(sheet.merges)) sheet.merges = [];
+    if (!sheet.colWidths) sheet.colWidths = {};
+    if (!sheet.rowHeights) sheet.rowHeights = {};
+
+    const wb = sec.workbookData;
+    const maxR = Math.max(1, Number(sheet.rowCount) || 30) - 1;
+    const maxC = Math.max(1, Number(sheet.colCount) || 15) - 1;
+    wbSel.r1 = Math.max(0, Math.min(maxR, wbSel.r1));
+    wbSel.c1 = Math.max(0, Math.min(maxC, wbSel.c1));
+    wbSel.r2 = Math.max(0, Math.min(maxR, wbSel.r2));
+    wbSel.c2 = Math.max(0, Math.min(maxC, wbSel.c2));
+
+    const refreshWbUI = () => {
+      const rng = wbNormalizedRange();
+      tbl.querySelectorAll("td.wb-cell").forEach((td) => {
+        const r = Number(td.dataset.wbR);
+        const c = Number(td.dataset.wbC);
+        const rs = Number(td.getAttribute("rowspan")) || 1;
+        const cs = Number(td.getAttribute("colspan")) || 1;
+        const isPrimary = wbSel.r1 >= r && wbSel.r1 < r + rs && wbSel.c1 >= c && wbSel.c1 < c + cs;
+        const overlaps = !(r + rs - 1 < rng.rs || r > rng.re || c + cs - 1 < rng.cs || c > rng.ce);
+        td.classList.toggle("wb-selected", isPrimary);
+        td.classList.toggle("wb-in-range", !isPrimary && overlaps);
+      });
+      tbl.querySelectorAll("[data-wb-colhdr]").forEach((th) => {
+        const c = Number(th.dataset.wbColhdr);
+        th.classList.toggle("col-selected", c >= rng.cs && c <= rng.ce);
+      });
+      tbl.querySelectorAll("[data-wb-rowhdr]").forEach((td) => {
+        const r = Number(td.dataset.wbRowhdr);
+        td.classList.toggle("row-selected", r >= rng.rs && r <= rng.re);
+      });
+      const nameBox = document.getElementById("excelNameBox");
+      if (nameBox) {
+        const a1 = `${colIndexToLetter(wbSel.c1)}${wbSel.r1 + 1}`;
+        nameBox.textContent = (rng.rs === rng.re && rng.cs === rng.ce)
+          ? a1
+          : `${colIndexToLetter(rng.cs)}${rng.rs + 1}:${colIndexToLetter(rng.ce)}${rng.re + 1}`;
+      }
+      const fx = document.getElementById("excelFormulaInput");
+      if (fx && document.activeElement !== fx) {
+        const cell = sheet.cells[`${wbSel.r1},${wbSel.c1}`];
+        fx.value = cell ? (cell.f ? cell.f : (cell.v != null ? String(cell.v) : "")) : "";
+      }
+      const delColsBtn = document.getElementById("ribbonDelColsBtn");
+      if (delColsBtn) delColsBtn.disabled = ro;
+      const delRowsBtn = document.getElementById("ribbonDelRowsBtn");
+      if (delRowsBtn) delRowsBtn.disabled = ro;
+    };
+
+    const startCellEdit = (td, initialChar) => {
+      if (ro || !td || td.querySelector(".wb-cell-editor")) return;
+      const r = Number(td.dataset.wbR);
+      const c = Number(td.dataset.wbC);
+      const key = `${r},${c}`;
+      const cell = sheet.cells[key];
+      const existing = cell ? (cell.f ? cell.f : (cell.v != null ? String(cell.v) : "")) : "";
+      const inp = document.createElement("input");
+      inp.type = "text";
+      inp.className = "wb-cell-editor";
+      inp.value = initialChar !== undefined ? initialChar : existing;
+      td.style.position = "relative";
+      td.appendChild(inp);
+      inp.focus();
+      if (initialChar === undefined) inp.select();
+      let done = false;
+      const finish = (commit, moveRow, moveCol) => {
+        if (done) return;
+        done = true;
+        const val = inp.value;
+        inp.remove();
+        if (commit && val !== existing) {
+          wbSetCellFormula(sec, sheet, r, c, val);
+        }
+        if (moveRow || moveCol) {
+          wbSel.r1 = wbSel.r2 = Math.max(0, Math.min(maxR, r + (moveRow || 0)));
+          wbSel.c1 = wbSel.c2 = Math.max(0, Math.min(maxC, c + (moveCol || 0)));
+        }
+        renderPreservingTableScroll(null);
+      };
+      inp.addEventListener("keydown", (e) => {
+        e.stopPropagation();
+        if (e.key === "Enter") { e.preventDefault(); finish(true, e.shiftKey ? -1 : 1, 0); }
+        else if (e.key === "Tab") { e.preventDefault(); finish(true, 0, e.shiftKey ? -1 : 1); }
+        else if (e.key === "Escape") { e.preventDefault(); finish(false, 0, 0); }
+      });
+      inp.addEventListener("blur", () => finish(true, 0, 0));
+    };
+
+    const wbClearRange = () => {
+      if (ro) return;
+      const rng = wbNormalizedRange();
+      for (let r = rng.rs; r <= rng.re; r++) {
+        for (let c = rng.cs; c <= rng.ce; c++) {
+          const k = `${r},${c}`;
+          if (sheet.cells[k]) {
+            delete sheet.cells[k].f;
+            sheet.cells[k].v = "";
+          }
+        }
+      }
+      commitActiveSubSheet(sec);
+      saveJSON(STORAGE_KEY_SECTIONS, state.sections);
+      syncWorkspaceToCloud();
+      renderPreservingTableScroll(null);
+      showToast("Cleared cell contents");
+    };
+
+    const wbCopyRange = (isCut) => {
+      const rng = wbNormalizedRange();
+      const lines = [];
+      for (let r = rng.rs; r <= rng.re; r++) {
+        const cols = [];
+        for (let c = rng.cs; c <= rng.ce; c++) {
+          const cell = sheet.cells[`${r},${c}`];
+          cols.push(cell ? (cell.f || (cell.v != null ? String(cell.v) : "")) : "");
+        }
+        lines.push(cols.join("\t"));
+      }
+      const txt = lines.join("\n");
+      excelClip.text = txt;
+      excelClip.isCut = Boolean(isCut);
+      excelClip.wbSrc = isCut ? { rs: rng.rs, re: rng.re, cs: rng.cs, ce: rng.ce } : null;
+      copyToClipboard(txt, `${isCut ? "✂ Cut" : "📋 Copied"} ${colIndexToLetter(rng.cs)}${rng.rs + 1}`);
+    };
+
+    const wbPasteRange = async () => {
+      if (ro) return;
+      let txt = excelClip.text;
+      if (!txt && navigator.clipboard && navigator.clipboard.readText) {
+        try { txt = await navigator.clipboard.readText(); } catch (_) {}
+      }
+      if (!txt) { showToast("Nothing copied yet"); return; }
+      const rows = txt.split(/\r?\n/);
+      rows.forEach((line, dr) => {
+        const parts = line.split("\t");
+        parts.forEach((val, dc) => {
+          const rr = wbSel.r1 + dr;
+          const cc = wbSel.c1 + dc;
+          if (rr >= sheet.rowCount) sheet.rowCount = rr + 1;
+          if (cc >= sheet.colCount) sheet.colCount = cc + 1;
+          const k = `${rr},${cc}`;
+          const prev = sheet.cells[k] || {};
+          if (val.startsWith("=")) { prev.f = val; delete prev.v; }
+          else { delete prev.f; prev.v = val !== "" && /^-?\d+(\.\d+)?$/.test(val) ? Number(val) : val; }
+          sheet.cells[k] = prev;
+        });
+      });
+      if (excelClip.isCut && excelClip.wbSrc) {
+        for (let r = excelClip.wbSrc.rs; r <= excelClip.wbSrc.re; r++) {
+          for (let c = excelClip.wbSrc.cs; c <= excelClip.wbSrc.ce; c++) {
+            const insideTarget = r >= wbSel.r1 && r < wbSel.r1 + rows.length && c >= wbSel.c1 && c < wbSel.c1 + (rows[0] || "").split("\t").length;
+            if (!insideTarget && sheet.cells[`${r},${c}`]) {
+              delete sheet.cells[`${r},${c}`].f;
+              sheet.cells[`${r},${c}`].v = "";
+            }
+          }
+        }
+        excelClip.isCut = false;
+        excelClip.wbSrc = null;
+      }
+      commitActiveSubSheet(sec);
+      saveJSON(STORAGE_KEY_SECTIONS, state.sections);
+      syncWorkspaceToCloud();
+      renderPreservingTableScroll(null);
+      showToast(`📋 Pasted at ${colIndexToLetter(wbSel.c1)}${wbSel.r1 + 1}`);
+    };
+
+    const wbDeleteRows = () => {
+      if (ro) return;
+      const rng = wbNormalizedRange();
+      const count = rng.re - rng.rs + 1;
+      if (sheet.rowCount - count < 1) { showToast("Must keep at least 1 row"); return; }
+      if (!confirm(`Delete row(s) ${rng.rs + 1}–${rng.re + 1}?`)) return;
+      const nextCells = {};
+      for (const [k, v] of Object.entries(sheet.cells)) {
+        const [rr, cc] = k.split(",").map(Number);
+        if (rr >= rng.rs && rr <= rng.re) continue;
+        nextCells[`${rr > rng.re ? rr - count : rr},${cc}`] = v;
+      }
+      sheet.cells = nextCells;
+      sheet.merges = sheet.merges.filter((m) => (m.r + (m.rs || 1) - 1) < rng.rs || m.r > rng.re).map((m) => m.r > rng.re ? { ...m, r: m.r - count } : m);
+      sheet.rowCount = Math.max(10, sheet.rowCount - count);
+      wbSel.r1 = wbSel.r2 = Math.min(sheet.rowCount - 1, rng.rs);
+      commitActiveSubSheet(sec);
+      saveJSON(STORAGE_KEY_SECTIONS, state.sections);
+      syncWorkspaceToCloud();
+      renderPreservingTableScroll(null);
+      showToast(`🗑 Deleted ${count} row(s)`);
+    };
+
+    const wbDeleteCols = () => {
+      if (ro) return;
+      const rng = wbNormalizedRange();
+      const count = rng.ce - rng.cs + 1;
+      if (sheet.colCount - count < 1) { showToast("Must keep at least 1 column"); return; }
+      if (!confirm(`Delete column(s) ${colIndexToLetter(rng.cs)}–${colIndexToLetter(rng.ce)}?`)) return;
+      const nextCells = {};
+      for (const [k, v] of Object.entries(sheet.cells)) {
+        const [rr, cc] = k.split(",").map(Number);
+        if (cc >= rng.cs && cc <= rng.ce) continue;
+        nextCells[`${rr},${cc > rng.ce ? cc - count : cc}`] = v;
+      }
+      sheet.cells = nextCells;
+      sheet.merges = sheet.merges.filter((m) => (m.c + (m.cs || 1) - 1) < rng.cs || m.c > rng.ce).map((m) => m.c > rng.ce ? { ...m, c: m.c - count } : m);
+      sheet.colCount = Math.max(5, sheet.colCount - count);
+      wbSel.c1 = wbSel.c2 = Math.min(sheet.colCount - 1, rng.cs);
+      commitActiveSubSheet(sec);
+      saveJSON(STORAGE_KEY_SECTIONS, state.sections);
+      syncWorkspaceToCloud();
+      renderPreservingTableScroll(null);
+      showToast(`🗑 Deleted ${count} column(s)`);
+    };
+
+    // Cell Selection & Drag Range
+    let wbDragging = false;
+    tbl.querySelectorAll("td.wb-cell").forEach((td) => {
+      td.addEventListener("mousedown", (e) => {
+        if (e.button !== 0 || e.target.closest("button,a,input")) return;
+        const r = Number(td.dataset.wbR);
+        const c = Number(td.dataset.wbC);
+        if (e.shiftKey) {
+          wbSel.r2 = r;
+          wbSel.c2 = c;
+        } else {
+          wbSel.r1 = wbSel.r2 = r;
+          wbSel.c1 = wbSel.c2 = c;
+          wbDragging = true;
+        }
+        refreshWbUI();
+      });
+      td.addEventListener("mouseenter", () => {
+        if (!wbDragging) return;
+        wbSel.r2 = Number(td.dataset.wbR);
+        wbSel.c2 = Number(td.dataset.wbC);
+        refreshWbUI();
+      });
+      td.addEventListener("dblclick", (e) => {
+        if (ro || e.target.closest("button,a")) return;
+        startCellEdit(td);
+      });
+    });
+    if (window._wbStopDrag) window.removeEventListener("mouseup", window._wbStopDrag);
+    window._wbStopDrag = () => { wbDragging = false; };
+    window.addEventListener("mouseup", window._wbStopDrag);
+
+    // Checkbox toggle inside workbook cells
+    tbl.querySelectorAll("[data-wb-chk]").forEach((btn) => {
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        if (ro) return;
+        const key = btn.dataset.wbChk;
+        const cur = sheet.cells[key] && String(sheet.cells[key].v) === "__CHK__:1";
+        sheet.cells[key] = { ...(sheet.cells[key] || {}), v: cur ? "__CHK__:0" : "__CHK__:1" };
+        delete sheet.cells[key].f;
+        commitActiveSubSheet(sec);
+        saveJSON(STORAGE_KEY_SECTIONS, state.sections);
+        syncWorkspaceToCloud();
+        renderPreservingTableScroll(null);
+      });
+    });
+
+    // Column Header & Row Header & Corner Selection
+    tbl.querySelectorAll("[data-wb-colhdr]").forEach((th) => {
+      th.addEventListener("mousedown", (e) => {
+        if (e.button !== 0 || e.target.closest(".col-resize-handle")) return;
+        const c = Number(th.dataset.wbColhdr);
+        if (e.shiftKey) { wbSel.c2 = c; wbSel.r1 = 0; wbSel.r2 = maxR; }
+        else { wbSel.c1 = wbSel.c2 = c; wbSel.r1 = 0; wbSel.r2 = maxR; }
+        refreshWbUI();
+      });
+    });
+    tbl.querySelectorAll("[data-wb-rowhdr]").forEach((td) => {
+      td.addEventListener("mousedown", (e) => {
+        if (e.button !== 0) return;
+        const r = Number(td.dataset.wbRowhdr);
+        if (e.shiftKey) { wbSel.r2 = r; wbSel.c1 = 0; wbSel.c2 = maxC; }
+        else { wbSel.r1 = wbSel.r2 = r; wbSel.c1 = 0; wbSel.c2 = maxC; }
+        refreshWbUI();
+      });
+    });
+    const wbCorner = document.getElementById("wbCornerSelectAll");
+    if (wbCorner) {
+      wbCorner.addEventListener("click", () => {
+        wbSel.r1 = 0; wbSel.c1 = 0; wbSel.r2 = maxR; wbSel.c2 = maxC;
+        refreshWbUI();
+        showToast("Whole worksheet selected");
+      });
+    }
+
+    // Column Resize Handles
+    tbl.querySelectorAll("[data-wb-resize-col]").forEach((handle) => {
+      handle.addEventListener("pointerdown", (e) => {
+        if (ro) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const c = Number(handle.dataset.wbResizeCol);
+        const colEl = tbl.querySelector(`colgroup col[data-wb-col="${c}"]`);
+        const startX = e.clientX;
+        const startW = colEl ? colEl.getBoundingClientRect().width : 100;
+        const scale = (Number(getSheetStyle(sec).zoom) || 100) / 100;
+        const onMove = (ev) => {
+          const next = Math.max(32, Math.min(600, Math.round(startW + (ev.clientX - startX))));
+          if (colEl) colEl.style.width = next + "px";
+          sheet.colWidths[c] = Math.round(next / scale);
+        };
+        const onUp = () => {
+          window.removeEventListener("pointermove", onMove);
+          window.removeEventListener("pointerup", onUp);
+          commitActiveSubSheet(sec);
+          saveJSON(STORAGE_KEY_SECTIONS, state.sections);
+          syncWorkspaceToCloud();
+        };
+        window.addEventListener("pointermove", onMove);
+        window.addEventListener("pointerup", onUp);
+      });
+    });
+
+    // Keyboard navigation when viewing workbook (replaces previous listener via reference on window)
+    if (window._wbKeyHandler) document.removeEventListener("keydown", window._wbKeyHandler);
+    window._wbKeyHandler = (e) => {
+      if (!isWorkbookSheet(getSection(state.view))) return;
+      const tag = (document.activeElement && document.activeElement.tagName) || "";
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+      if (e.key === "ArrowDown") { e.preventDefault(); wbSel.r1 = wbSel.r2 = Math.min(maxR, wbSel.r1 + 1); refreshWbUI(); }
+      else if (e.key === "ArrowUp") { e.preventDefault(); wbSel.r1 = wbSel.r2 = Math.max(0, wbSel.r1 - 1); refreshWbUI(); }
+      else if (e.key === "ArrowRight" || e.key === "Tab") { e.preventDefault(); wbSel.c1 = wbSel.c2 = Math.min(maxC, wbSel.c1 + 1); refreshWbUI(); }
+      else if (e.key === "ArrowLeft") { e.preventDefault(); wbSel.c1 = wbSel.c2 = Math.max(0, wbSel.c1 - 1); refreshWbUI(); }
+      else if ((e.key === "Delete" || e.key === "Backspace") && !ro) { e.preventDefault(); wbClearRange(); }
+      else if ((e.key === "Enter" || e.key === "F2") && !ro) {
+        e.preventDefault();
+        const activeTd = tbl.querySelector(`td.wb-cell[data-wb-r="${wbSel.r1}"][data-wb-c="${wbSel.c1}"]`);
+        startCellEdit(activeTd);
+      } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "c") { e.preventDefault(); wbCopyRange(false); }
+      else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "x" && !ro) { e.preventDefault(); wbCopyRange(true); }
+      else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "v" && !ro) { e.preventDefault(); wbPasteRange(); }
+      else if (!ro && !e.metaKey && !e.ctrlKey && !e.altKey && e.key.length === 1) {
+        const activeTd = tbl.querySelector(`td.wb-cell[data-wb-r="${wbSel.r1}"][data-wb-c="${wbSel.c1}"]`);
+        if (activeTd) { e.preventDefault(); startCellEdit(activeTd, e.key); }
+      }
+    };
+    document.addEventListener("keydown", window._wbKeyHandler);
+
+    // Formula Bar Commit / Cancel
+    const fxInput = document.getElementById("excelFormulaInput");
+    if (fxInput) {
+      fxInput.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" && !ro) {
+          e.preventDefault();
+          wbSetCellFormula(sec, sheet, wbSel.r1, wbSel.c1, fxInput.value);
+          renderPreservingTableScroll(null);
+        }
+      });
+    }
+    const fxCancel = document.getElementById("o365FxCancelBtn");
+    if (fxCancel) fxCancel.addEventListener("click", () => { refreshWbUI(); if (fxInput) fxInput.blur(); });
+    const fxCommit = document.getElementById("o365FxCommitBtn");
+    if (fxCommit && !ro) fxCommit.addEventListener("click", () => {
+      if (fxInput) { wbSetCellFormula(sec, sheet, wbSel.r1, wbSel.c1, fxInput.value); renderPreservingTableScroll(null); }
+    });
+
+    // Shared Top Header & Ribbon Tabs / Controls
+    document.querySelectorAll("[data-ribbon-tab]").forEach((tabBtn) => {
+      tabBtn.addEventListener("click", () => {
+        const nextTab = tabBtn.dataset.ribbonTab;
+        if (ro && nextTab === "insert") return;
+        state.ribbonTab = nextTab;
+        state.ribbonCollapsed = false;
+        renderPreservingTableScroll(null);
+      });
+    });
+    const colBtn = document.getElementById("ribbonCollapseBtn");
+    if (colBtn) colBtn.addEventListener("click", () => { state.ribbonCollapsed = !state.ribbonCollapsed; renderPreservingTableScroll(null); });
+    const fileBtn = document.getElementById("excelFileTabBtn");
+    if (fileBtn) fileBtn.addEventListener("click", () => openExcelFileBackstage(sec, "info"));
+    const waffle = document.getElementById("o365WaffleBtn");
+    if (waffle) waffle.addEventListener("click", () => openExcelFileBackstage(sec, "info"));
+    const shareBtn = document.getElementById("excelShareDropdownBtn");
+    const shareMenu = document.getElementById("excelShareDropdown");
+    if (shareBtn && shareMenu) {
+      shareBtn.addEventListener("click", (e) => { e.stopPropagation(); shareMenu.classList.toggle("hidden"); });
+      if (window._wbShareDocClick) document.removeEventListener("click", window._wbShareDocClick);
+      window._wbShareDocClick = (e) => {
+        const curMenu = document.getElementById("excelShareDropdown");
+        if (curMenu && !e.target.closest("#excelShareMenuWrap")) curMenu.classList.add("hidden");
+      };
+      document.addEventListener("click", window._wbShareDocClick);
+    }
+    const o365Share = document.getElementById("o365ShareTabBtn");
+    if (o365Share && shareBtn) o365Share.addEventListener("click", (e) => { e.stopPropagation(); shareBtn.click(); });
+    const sdOpen = document.getElementById("shareDropOpenModalBtn");
+    if (sdOpen && !ro) sdOpen.addEventListener("click", () => { if (shareMenu) shareMenu.classList.add("hidden"); openShareModal(); });
+    const sdLink = document.getElementById("shareDropCopyLinkBtn");
+    if (sdLink) sdLink.addEventListener("click", async () => { if (shareMenu) shareMenu.classList.add("hidden"); copyToClipboard(await buildViewerShareUrl("Shared Viewer"), "🔗 Read-Only link copied!"); });
+    const sdSheet = document.getElementById("shareDropLinkSheetBtn");
+    if (sdSheet) sdSheet.addEventListener("click", async () => { if (shareMenu) shareMenu.classList.add("hidden"); copyToClipboard(await buildViewerShareUrl("Sheet Viewer", sec.key), `📌 Direct link copied!`); });
+    const sdCopy = document.getElementById("shareDropCopyTableBtn");
+    if (sdCopy) sdCopy.addEventListener("click", () => { if (shareMenu) shareMenu.classList.add("hidden"); exportWbSheetCSV(sec); });
+    const o365Catch = document.getElementById("o365CatchUpBtn");
+    if (o365Catch) o365Catch.addEventListener("click", () => { const s = document.getElementById("syncNowBtn"); if (s) s.click(); });
+    const o365Comments = document.getElementById("o365CommentsBtn");
+    if (o365Comments) o365Comments.addEventListener("click", () => { state.ribbonTab = "review"; state.ribbonCollapsed = false; renderPreservingTableScroll(null); });
+    const o365Search = document.getElementById("o365SearchInput");
+    const wbSearch = document.getElementById("wbSearchInput");
+    [o365Search, wbSearch].filter(Boolean).forEach((inp) => {
+      inp.addEventListener("input", (e) => {
+        state.search = e.target.value;
+        const id = inp.id;
+        render();
+        const nxt = document.getElementById(id);
+        if (nxt) { nxt.focus(); nxt.setSelectionRange(nxt.value.length, nxt.value.length); }
+      });
+    });
+
+    // Home Formatting, Clipboard, Alignment, Borders, Merge, Styles, Formulas, Themes
+    const bPaste = document.getElementById("ribbonPasteBtn");
+    if (bPaste && !ro) bPaste.addEventListener("click", wbPasteRange);
+    const bCut = document.getElementById("ribbonCutBtn");
+    if (bCut && !ro) bCut.addEventListener("click", () => wbCopyRange(true));
+    const bCopy = document.getElementById("ribbonCopyCellBtn");
+    if (bCopy) bCopy.addEventListener("click", () => wbCopyRange(false));
+    const bClear = document.getElementById("ribbonClearCellsBtn");
+    if (bClear && !ro) bClear.addEventListener("click", wbClearRange);
+    const bFontSel = document.getElementById("ribbonFontFamily");
+    if (bFontSel && !ro) bFontSel.addEventListener("change", (e) => updateSheetViewSetting(sec, (st) => { st.fontFamily = e.target.value; }));
+    const bSizeSel = document.getElementById("ribbonFontSize");
+    if (bSizeSel && !ro) bSizeSel.addEventListener("change", (e) => applyExcelFormatChange(sec, (p) => ({ ...p, fontSize: Number(e.target.value) || 12 })));
+    const bFInc = document.getElementById("ribbonFontIncBtn");
+    if (bFInc && !ro) bFInc.addEventListener("click", () => applyExcelFormatChange(sec, (p) => ({ ...p, fontSize: Math.min(36, (Number(p.fontSize) || 12) + 1) })));
+    const bFDec = document.getElementById("ribbonFontDecBtn");
+    if (bFDec && !ro) bFDec.addEventListener("click", () => applyExcelFormatChange(sec, (p) => ({ ...p, fontSize: Math.max(8, (Number(p.fontSize) || 12) - 1) })));
+    document.querySelectorAll("[data-fmt-toggle]").forEach((btn) => {
+      btn.addEventListener("mousedown", (e) => e.preventDefault());
+      btn.addEventListener("click", () => applyExcelFormatChange(sec, (p) => ({ ...p, [btn.dataset.fmtToggle]: !p[btn.dataset.fmtToggle] })));
+    });
+    document.querySelectorAll("[data-quick-fill]").forEach((btn) => {
+      btn.addEventListener("mousedown", (e) => e.preventDefault());
+      btn.addEventListener("click", () => applyExcelFormatChange(sec, (p) => { const n = { ...p }; if (btn.dataset.quickFill) n.bg = btn.dataset.quickFill; else delete n.bg; return n; }));
+    });
+    const fillP = document.getElementById("ribbonFillColor");
+    if (fillP && !ro) fillP.addEventListener("change", (e) => applyExcelFormatChange(sec, (p) => ({ ...p, bg: e.target.value })));
+    const textP = document.getElementById("ribbonTextColor");
+    if (textP && !ro) textP.addEventListener("change", (e) => applyExcelFormatChange(sec, (p) => ({ ...p, color: e.target.value })));
+    document.querySelectorAll("[data-fmt-align]").forEach((btn) => {
+      btn.addEventListener("mousedown", (e) => e.preventDefault());
+      btn.addEventListener("click", () => applyExcelFormatChange(sec, (p) => ({ ...p, align: btn.dataset.fmtAlign })));
+    });
+    document.querySelectorAll("[data-fmt-valign]").forEach((btn) => {
+      btn.addEventListener("mousedown", (e) => e.preventDefault());
+      btn.addEventListener("click", () => applyExcelFormatChange(sec, (p) => ({ ...p, vAlign: btn.dataset.fmtValign })));
+    });
+    const wrapB = document.getElementById("ribbonWrapTextBtn");
+    if (wrapB && !ro) wrapB.addEventListener("click", () => applyExcelFormatChange(sec, (p) => ({ ...p, wrapText: !p.wrapText })));
+    const borderB = document.getElementById("ribbonBorderCycleBtn");
+    if (borderB && !ro) borderB.addEventListener("click", () => applyExcelFormatChange(sec, (p) => { const ord = ["", "all", "thick", "bottom", "none"]; const nx = ord[(ord.indexOf(p.borderStyle || "") + 1) % ord.length]; const c = { ...p }; if (nx) c.borderStyle = nx; else delete c.borderStyle; return c; }));
+    const borderDrop = document.getElementById("o365BordersDropBtn");
+    if (borderDrop && !ro) borderDrop.addEventListener("click", (e) => { e.stopPropagation(); openO365BordersMenu(borderDrop, sec); });
+    const mergeBtn = document.getElementById("ribbonMergeCenterBtn");
+    if (mergeBtn && !ro) mergeBtn.addEventListener("click", () => applyMergeAction(sec, [], "merge-center"));
+    const mergeDrop = document.getElementById("o365MergeDropBtn");
+    if (mergeDrop && !ro) mergeDrop.addEventListener("click", (e) => { e.stopPropagation(); openO365MergeMenu(mergeDrop, sec, []); });
+    const stylesB = document.getElementById("o365CellStylesBtn");
+    if (stylesB && !ro) stylesB.addEventListener("click", (e) => { e.stopPropagation(); openO365CellStylesGallery(stylesB, sec); });
+    const sumB = document.getElementById("ribbonAutoSumBtn");
+    if (sumB) sumB.addEventListener("click", () => runExcelAutoSum(sec));
+    const sumDrop = document.getElementById("o365AutoSumDropBtn");
+    if (sumDrop) sumDrop.addEventListener("click", (e) => { e.stopPropagation(); openO365AutoSumMenu(sumDrop, sec); });
+    const numFmtS = document.getElementById("ribbonNumFmtSelect");
+    if (numFmtS && !ro) numFmtS.addEventListener("change", (e) => applyExcelFormatChange(sec, (p) => { const n = { ...p }; if (e.target.value) n.numFmt = e.target.value; else delete n.numFmt; return n; }));
+    document.querySelectorAll("[data-num-fmt]").forEach((btn) => btn.addEventListener("click", () => applyExcelFormatChange(sec, (p) => ({ ...p, numFmt: btn.dataset.numFmt }))));
+    const decInc = document.getElementById("ribbonDecIncBtn");
+    if (decInc && !ro) decInc.addEventListener("click", () => applyExcelFormatChange(sec, (p) => ({ ...p, numFmt: p.numFmt || "number", decimals: Math.min(4, (typeof p.decimals === "number" ? p.decimals : 1) + 1) })));
+    const decDec = document.getElementById("ribbonDecDecBtn");
+    if (decDec && !ro) decDec.addEventListener("click", () => applyExcelFormatChange(sec, (p) => ({ ...p, numFmt: p.numFmt || "number", decimals: Math.max(0, (typeof p.decimals === "number" ? p.decimals : 2) - 1) })));
+    const tblThemeB = document.getElementById("ribbonTableThemeBtn");
+    if (tblThemeB) tblThemeB.addEventListener("click", () => {
+      const themes = ["default", "excel-green", "excel-blue", "excel-slate", "excel-purple", "excel-crimson"];
+      const curT = getSheetStyle(sec).tableTheme || "default";
+      const nextT = themes[(themes.indexOf(curT) + 1) % themes.length];
+      updateSheetViewSetting(sec, (st) => { st.tableTheme = nextT; }, `Theme: ${nextT}`);
+    });
+    const addRowsHelper = (n) => { sheet.rowCount = (Number(sheet.rowCount) || 30) + n; commitActiveSubSheet(sec); saveJSON(STORAGE_KEY_SECTIONS, state.sections); syncWorkspaceToCloud(); renderPreservingTableScroll(null); showToast(`+${n} rows added`); };
+    const addColsHelper = (n) => { sheet.colCount = (Number(sheet.colCount) || 15) + n; commitActiveSubSheet(sec); saveJSON(STORAGE_KEY_SECTIONS, state.sections); syncWorkspaceToCloud(); renderPreservingTableScroll(null); showToast(`+${n} columns added`); };
+    const rAddRow = document.getElementById("ribbonAddRowBtn"); if (rAddRow && !ro) rAddRow.addEventListener("click", () => addRowsHelper(1));
+    const rAddCol = document.getElementById("ribbonAddColBtn"); if (rAddCol && !ro) rAddCol.addEventListener("click", () => addColsHelper(1));
+    const rDelCol = document.getElementById("ribbonDelColsBtn"); if (rDelCol && !ro) rDelCol.addEventListener("click", wbDeleteCols);
+    const rDelRow = document.getElementById("ribbonDelRowsBtn"); if (rDelRow && !ro) rDelRow.addEventListener("click", wbDeleteRows);
+
+    // Insert / Page Layout / Formulas / Data / Review / View
+    const insShapes = document.getElementById("insShapesGalleryBtn");
+    if (insShapes && !ro) insShapes.addEventListener("click", (e) => { e.stopPropagation(); openO365ShapesGallery(insShapes, sec); });
+    const insChk = document.getElementById("insCheckboxCellBtn");
+    if (insChk && !ro) insChk.addEventListener("click", () => { sheet.cells[`${wbSel.r1},${wbSel.c1}`] = { ...(sheet.cells[`${wbSel.r1},${wbSel.c1}`] || {}), v: "__CHK__:0" }; commitActiveSubSheet(sec); saveJSON(STORAGE_KEY_SECTIONS, state.sections); syncWorkspaceToCloud(); renderPreservingTableScroll(null); showToast("☑ Checkbox inserted"); });
+    const insSym = document.getElementById("insSymbolSelect");
+    if (insSym && !ro) insSym.addEventListener("change", (e) => { const sym = e.target.value; e.target.value = ""; if (!sym) return; const k = `${wbSel.r1},${wbSel.c1}`; const prev = (sheet.cells[k] && sheet.cells[k].v != null) ? String(sheet.cells[k].v) : ""; wbSetCellFormula(sec, sheet, wbSel.r1, wbSel.c1, prev ? `${prev} ${sym}` : sym); renderPreservingTableScroll(null); });
+    const ins1 = document.getElementById("insAdd1RowBtn"); if (ins1 && !ro) ins1.addEventListener("click", () => addRowsHelper(1));
+    const ins5 = document.getElementById("insAdd5RowsBtn"); if (ins5 && !ro) ins5.addEventListener("click", () => addRowsHelper(5));
+    const ins10 = document.getElementById("insAdd10RowsBtn"); if (ins10 && !ro) ins10.addEventListener("click", () => addRowsHelper(10));
+    const insC1 = document.getElementById("insAddColBtn"); if (insC1 && !ro) insC1.addEventListener("click", () => addColsHelper(1));
+    const insC3 = document.getElementById("insAdd3ColsBtn"); if (insC3 && !ro) insC3.addEventListener("click", () => addColsHelper(3));
+    const insImpX = document.getElementById("insImportExcelBtn"); if (insImpX && !ro) insImpX.addEventListener("click", () => openImportModal(sec.key));
+    const insImpP = document.getElementById("insImportPdfBtn"); if (insImpP && !ro) insImpP.addEventListener("click", () => openImportModal(sec.key));
+    const insLnk = document.getElementById("insLinkBtn");
+    if (insLnk && !ro) insLnk.addEventListener("click", () => { const u = prompt("Paste URL (https://...):"); if (!u) return; const lbl = prompt("Display text:", u) || u; wbSetCellFormula(sec, sheet, wbSel.r1, wbSel.c1, `__LINK__::${u.trim()}::${lbl.trim()}`); renderPreservingTableScroll(null); });
+    const insImgUrl = document.getElementById("insImageUrlBtn");
+    if (insImgUrl && !ro) insImgUrl.addEventListener("click", () => { const u = prompt("Paste Image URL (https://...):"); if (!u) return; wbSetCellFormula(sec, sheet, wbSel.r1, wbSel.c1, `__IMG__::${u.trim()}`); renderPreservingTableScroll(null); });
+    const insPrn = document.getElementById("insPrintBtn"); if (insPrn) insPrn.addEventListener("click", () => window.print());
+    document.querySelectorAll("[data-page-theme]").forEach((btn) => btn.addEventListener("click", () => updateSheetViewSetting(sec, (st) => { st.tableTheme = btn.dataset.pageTheme; }, `Theme: ${btn.textContent.trim()}`)));
+    const plRtl = document.getElementById("plRtlBtn"); if (plRtl) plRtl.addEventListener("click", () => updateSheetViewSetting(sec, (st) => { st.rtl = !st.rtl; }));
+    const plVG = document.getElementById("plViewGridBtn"); if (plVG) plVG.addEventListener("click", () => updateSheetViewSetting(sec, (st) => { st.showGridlines = !st.showGridlines; }));
+    const plVH = document.getElementById("plViewHeadBtn"); if (plVH) plVH.addEventListener("click", () => updateSheetViewSetting(sec, (st) => { st.showHeadings = !st.showHeadings; }));
+    const plPrn = document.getElementById("plPrintNowBtn"); if (plPrn) plPrn.addEventListener("click", () => window.print());
+    document.querySelectorAll("[data-excel-fn]").forEach((btn) => btn.addEventListener("click", () => runExcelFormulaFunction(sec, btn.dataset.excelFn)));
+    const fnRecalc = document.getElementById("fnRecalcBtn"); if (fnRecalc) fnRecalc.addEventListener("click", () => { renderPreservingTableScroll(null); showToast("🔄 Formulas recalculated"); });
+    const fnFx = document.getElementById("fnToggleFormulaBarBtn"); if (fnFx) fnFx.addEventListener("click", () => updateSheetViewSetting(sec, (st) => { st.showFormulaBar = !st.showFormulaBar; }));
+    const dImp = document.getElementById("dataImportBtn"); if (dImp && !ro) dImp.addEventListener("click", () => openImportModal(sec.key));
+    const dExp = document.getElementById("dataExportCsvBtn"); if (dExp) dExp.addEventListener("click", () => exportWbSheetCSV(sec));
+    const dSync = document.getElementById("dataSyncCloudBtn"); if (dSync) dSync.addEventListener("click", () => { const s = document.getElementById("syncNowBtn"); if (s) s.click(); });
+    const vGrid = document.getElementById("viewToggleGridlinesBtn"); if (vGrid) vGrid.addEventListener("click", () => updateSheetViewSetting(sec, (st) => { st.showGridlines = !st.showGridlines; }));
+    const vHead = document.getElementById("viewToggleHeadingsBtn"); if (vHead) vHead.addEventListener("click", () => updateSheetViewSetting(sec, (st) => { st.showHeadings = !st.showHeadings; }));
+    const vFx = document.getElementById("viewToggleFormulaBtn"); if (vFx) vFx.addEventListener("click", () => updateSheetViewSetting(sec, (st) => { st.showFormulaBar = !st.showFormulaBar; }));
+    const vFzH = document.getElementById("viewFreezeHeaderBtn"); if (vFzH) vFzH.addEventListener("click", () => updateSheetViewSetting(sec, (st) => { st.freezeHeader = !st.freezeHeader; }));
+    const vFs = document.getElementById("viewFullScreenBtn"); if (vFs) vFs.addEventListener("click", () => { state.fullScreenSheet = !state.fullScreenSheet; renderPreservingTableScroll(null); });
+    const tFs = document.getElementById("ribbonTabFullScreenBtn"); if (tFs) tFs.addEventListener("click", () => { state.fullScreenSheet = !state.fullScreenSheet; renderPreservingTableScroll(null); });
+    const vNorm = document.getElementById("viewNormalBtn"); if (vNorm) vNorm.addEventListener("click", () => { state.fullScreenSheet = false; updateSheetViewSetting(sec, (st) => { st.pageLayoutView = false; }); });
+    const vPL = document.getElementById("viewPageLayoutBtn"); if (vPL) vPL.addEventListener("click", () => updateSheetViewSetting(sec, (st) => { st.pageLayoutView = !st.pageLayoutView; }));
+    const rStats = document.getElementById("revStatsBtn"); if (rStats) rStats.addEventListener("click", () => showToast(`Sheet "${sheet.name}": ${Object.keys(sheet.cells).length} cells, ${sheet.merges.length} merges, ${wb.sheets.length} tab(s)`));
+    const rProtect = document.getElementById("revProtectSheetBtn"); if (rProtect && !ro) rProtect.addEventListener("click", () => openSheetLockModal(sec));
+    const rShare = document.getElementById("revShareViewersBtn"); if (rShare && !ro) rShare.addEventListener("click", () => openShareModal());
+    const hUpd = document.getElementById("o365HelpCheckUpdatesBtn"); if (hUpd) hUpd.addEventListener("click", () => { const u = document.getElementById("checkUpdatesBtn"); if (u) u.click(); });
+    const hSync = document.getElementById("o365HelpSyncBtn"); if (hSync) hSync.addEventListener("click", () => { const s = document.getElementById("syncNowBtn"); if (s) s.click(); });
+
+    // Top Toolbar Buttons
+    const impBtn = document.getElementById("sheetImportBtn");
+    if (impBtn && !ro) impBtn.addEventListener("click", () => openImportModal(sec.key));
+    const prnBtn = document.getElementById("printSheetBtn");
+    if (prnBtn) prnBtn.addEventListener("click", () => window.print());
+    const swAccBtn = document.getElementById("wbSwitchAccountingBtn");
+    if (swAccBtn && !ro) {
+      swAccBtn.addEventListener("click", () => {
+        sec.sheetLayout = "";
+        sec.sheetDisplayMode = "builtin";
+        commitActiveSubSheet(sec);
+        saveJSON(STORAGE_KEY_SECTIONS, state.sections);
+        syncWorkspaceToCloud();
+        render();
+        showToast("Switched to Accounting Table (your Excel worksheet stays saved!)");
+      });
+    }
+    document.querySelectorAll("[data-sheet-lock-btn]").forEach((btn) => btn.addEventListener("click", () => openSheetLockModal(sec)));
+    document.querySelectorAll(".js-sheet-manage-menu-btn").forEach((btn) => {
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        openO365SheetManageMenu(
+          btn,
+          sec,
+          false,
+          () => { sec.sheetDisplayMode = "hidden"; commitActiveSubSheet(sec); saveJSON(STORAGE_KEY_SECTIONS, state.sections); syncWorkspaceToCloud(); render(); },
+          () => {
+            if (!confirm(`Delete Excel worksheet "${wb.fileName || sec.label}" from ${sec.label}?`)) return;
+            delete sec.workbookData;
+            sec.sheetLayout = "";
+            sec.sheetDisplayMode = "deleted";
+            commitActiveSubSheet(sec);
+            saveJSON(STORAGE_KEY_SECTIONS, state.sections);
+            syncWorkspaceToCloud();
+            render();
+            showToast("🗑 Excel worksheet deleted — add a new one anytime");
+          }
+        );
+      });
+    });
+
+    // Bottom Workbook Tabs Strip & Controls
+    tbl.closest("section").querySelectorAll("[data-wb-tab]").forEach((tab) => {
+      tab.addEventListener("click", () => {
+        wb.activeSheetId = tab.dataset.wbTab;
+        wbSel.r1 = wbSel.r2 = 0; wbSel.c1 = wbSel.c2 = 0;
+        commitActiveSubSheet(sec);
+        saveJSON(STORAGE_KEY_SECTIONS, state.sections);
+        render();
+      });
+      tab.addEventListener("dblclick", () => {
+        if (ro) return;
+        const target = wb.sheets.find((s) => s.id === tab.dataset.wbTab);
+        if (!target) return;
+        const nextName = prompt("Rename sheet tab:", target.name);
+        if (!nextName || !nextName.trim()) return;
+        target.name = nextName.trim().slice(0, 32);
+        commitActiveSubSheet(sec);
+        saveJSON(STORAGE_KEY_SECTIONS, state.sections);
+        syncWorkspaceToCloud();
+        render();
+      });
+    });
+    const addTabB = document.getElementById("wbAddTabBtn");
+    if (addTabB && !ro) {
+      addTabB.addEventListener("click", () => {
+        const nextNum = wb.sheets.length + 1;
+        const name = prompt("New sheet tab name:", `Sheet${nextNum}`);
+        if (!name || !name.trim()) return;
+        const id = `wb_${Date.now().toString(36)}_${nextNum}`;
+        wb.sheets.push({ id, name: name.trim().slice(0, 32), rowCount: 30, colCount: 15, cells: {}, merges: [], colWidths: {}, rowHeights: {} });
+        wb.activeSheetId = id;
+        wbSel.r1 = wbSel.r2 = 0; wbSel.c1 = wbSel.c2 = 0;
+        commitActiveSubSheet(sec);
+        saveJSON(STORAGE_KEY_SECTIONS, state.sections);
+        syncWorkspaceToCloud();
+        render();
+        showToast(`✓ Added tab "${name.trim()}"`);
+      });
+    }
+    const wbAddR = document.getElementById("wbAddRowBtn"); if (wbAddR && !ro) wbAddR.addEventListener("click", () => addRowsHelper(5));
+    const wbAddC = document.getElementById("wbAddColBtn"); if (wbAddC && !ro) wbAddC.addEventListener("click", () => addColsHelper(2));
+    document.querySelectorAll(".js-delete-this-sheet").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        if (wb.sheets.length > 1) {
+          if (!confirm(`Delete sheet tab "${sheet.name}"?`)) return;
+          const idx = wb.sheets.findIndex((s) => s.id === sheet.id);
+          wb.sheets.splice(idx, 1);
+          wb.activeSheetId = wb.sheets[Math.max(0, idx - 1)].id;
+        } else {
+          if (!confirm(`Delete entire Excel worksheet from ${sec.label}?`)) return;
+          delete sec.workbookData;
+          sec.sheetLayout = "";
+          sec.sheetDisplayMode = "deleted";
+        }
+        commitActiveSubSheet(sec);
+        saveJSON(STORAGE_KEY_SECTIONS, state.sections);
+        syncWorkspaceToCloud();
+        render();
+      });
+    });
+
+    // Zoom Controls (bottom-right)
+    const setZoom = (z) => updateSheetViewSetting(sec, (st) => { st.zoom = Math.min(200, Math.max(50, Math.round(Number(z) || 100))); });
+    document.querySelectorAll(".js-sheet-zoom-out").forEach((b) => b.addEventListener("click", () => setZoom((Number(getSheetStyle(sec).zoom) || 100) - 10)));
+    document.querySelectorAll(".js-sheet-zoom-in").forEach((b) => b.addEventListener("click", () => setZoom((Number(getSheetStyle(sec).zoom) || 100) + 10)));
+    document.querySelectorAll(".js-sheet-zoom-reset").forEach((b) => b.addEventListener("click", () => setZoom(100)));
+    document.querySelectorAll(".js-sheet-zoom-slider").forEach((sl) => sl.addEventListener("change", () => setZoom(Number(sl.value))));
+
+    refreshWbUI();
   }
 
   function openO365SheetManageMenu(anchorEl, sec, isEmbedView, onHide, onDelete) {
@@ -7888,6 +9382,7 @@
         <p class="sheet-deleted-sub">The previous sheet has been removed. Choose any option below to add a brand-new Excel sheet right here anytime.</p>
         <div class="sheet-deleted-actions">
           ${ro ? "" : `<button type="button" id="sheetAddNewBlankBtn" class="btn btn-primary btn-sm">📄 + New Blank Excel Sheet</button>`}
+          ${ro ? "" : `<button type="button" id="sheetAddNewWbBtn" class="btn btn-sheet-quick btn-sm">📊 + Blank Excel Grid (Formulas)</button>`}
           ${ro ? "" : `<button type="button" id="sheetAddNewExcelLinkBtn" class="btn btn-excel-replace btn-sm">📗 + Link OneDrive / Google Excel</button>`}
           ${ro ? "" : `<button type="button" id="sheetAddNewImportBtn" class="btn btn-secondary btn-sm">📥 + Upload .xlsx / CSV / PDF</button>`}
           ${ro ? "" : `<button type="button" class="btn btn-sheet-lock btn-sm${isSheetPasswordProtected(sec) ? " protected" : ""}" data-sheet-lock-btn="1">${isSheetPasswordProtected(sec) ? "🔒 Lock / Pass" : "🔒 Lock Sheet"}</button>`}
@@ -8453,6 +9948,14 @@
       addNewBlankBtn.addEventListener("click", () => {
         sec.sheetLayout = "";
         setModeAndRender("builtin", `📄 Created fresh blank sheet in ${sec.label}`);
+      });
+    }
+    const addNewWbBtn = document.getElementById("sheetAddNewWbBtn");
+    if (addNewWbBtn) {
+      addNewWbBtn.addEventListener("click", () => {
+        sec.workbookData = createBlankWorkbookData(sec.label);
+        sec.sheetLayout = "excel-workbook";
+        setModeAndRender("builtin", `📊 Created Excel Worksheet with Formulas in ${sec.label}`);
       });
     }
     document.querySelectorAll(".js-sheet-manage-menu-btn").forEach((btn) => {
@@ -9314,6 +10817,7 @@
       sheetDisplayMode: (chosenDisplayMode === "excel-embed" || chosenDisplayMode === "hidden" || chosenDisplayMode === "deleted") ? chosenDisplayMode : "builtin",
       ...(nextLinkedExcel ? { linkedExcel: nextLinkedExcel } : {}),
       ...(prevSec && prevSec.sheetLayout ? { sheetLayout: prevSec.sheetLayout } : {}),
+      ...(prevSec && prevSec.workbookData ? { workbookData: prevSec.workbookData } : {}),
       ...(prevSec && prevSec.bannerTitle ? { bannerTitle: prevSec.bannerTitle } : {}),
       ...(prevSec && prevSec.ivLabels ? { ivLabels: prevSec.ivLabels } : {}),
       ...(prevSec && Array.isArray(prevSec.hiddenCols) ? { hiddenCols: prevSec.hiddenCols } : {}),
@@ -10122,6 +11626,8 @@
 
   let importDraftRows = [];
   let importDetectedColsBySec = {};
+  let importMode = "workbook"; // "workbook" | "rows"
+  let importWorkbookDraft = null;
 
   function getPreviewExtraCols() {
     const seen = new Map();
@@ -10144,6 +11650,43 @@
   }
 
   function renderImportPreview() {
+    const tableScrollEl = importPreviewWrap ? importPreviewWrap.querySelector(".table-scroll") : null;
+    const oldWbCard = document.getElementById("wbPreviewCardBox");
+    if (oldWbCard) oldWbCard.remove();
+
+    if (importMode === "workbook") {
+      if (tableScrollEl) tableScrollEl.classList.add("hidden");
+      if (!importWorkbookDraft || !Array.isArray(importWorkbookDraft.sheets) || !importWorkbookDraft.sheets.length) {
+        importPreviewWrap.classList.add("hidden");
+        confirmImportBtn.disabled = true;
+        confirmImportBtn.textContent = "✓ Load Excel Worksheet";
+        return;
+      }
+      importPreviewWrap.classList.remove("hidden");
+      let totalCells = 0, totalFormulas = 0, totalMerges = 0;
+      const tabChips = importWorkbookDraft.sheets.map((s) => {
+        const cCount = Object.keys(s.cells || {}).length;
+        const fCount = Object.values(s.cells || {}).filter((x) => x && x.f).length;
+        const mCount = (s.merges || []).length;
+        totalCells += cCount; totalFormulas += fCount; totalMerges += mCount;
+        return `<span class="wb-preview-tab-chip"${s.tabColor ? ` style="border-bottom:3px solid ${escapeHtml(s.tabColor)};"` : ""}>${escapeHtml(s.name)} (${cCount} cells${fCount ? `, ${fCount}ƒ` : ""})</span>`;
+      }).join("");
+      importPreviewCount.textContent = `${importWorkbookDraft.fileName} • ${importWorkbookDraft.sheets.length} tab(s), ${totalCells} cells, ${totalFormulas} formulas, ${totalMerges} merges`;
+      const card = document.createElement("div");
+      card.id = "wbPreviewCardBox";
+      card.className = "wb-preview-card";
+      card.innerHTML = `
+        <div style="font-size:13px;font-weight:700;color:#065f46;">✓ Exact Excel Worksheet Ready — Colors, Merges, Tabs &amp; Formulas Preserved</div>
+        <div class="wb-preview-tabs">${tabChips}</div>
+        <div style="font-size:11.5px;color:#475569;margin-top:8px;">All formulas (=SUM, =IF, arithmetic, etc.) stay live and editable inside your app just like Microsoft Excel.</div>
+      `;
+      importPreviewWrap.appendChild(card);
+      confirmImportBtn.disabled = false;
+      confirmImportBtn.textContent = `✓ Load Exact Worksheet (${importWorkbookDraft.sheets.length} tab${importWorkbookDraft.sheets.length > 1 ? "s" : ""})`;
+      return;
+    }
+
+    if (tableScrollEl) tableScrollEl.classList.remove("hidden");
     if (!importDraftRows.length) {
       importPreviewWrap.classList.add("hidden");
       confirmImportBtn.disabled = true;
@@ -10263,6 +11806,11 @@
     if (isViewerMode()) return;
     importDraftRows = [];
     importDetectedColsBySec = {};
+    importWorkbookDraft = null;
+    importMode = "workbook";
+    document.querySelectorAll(".import-mode-pill").forEach((p) => {
+      p.classList.toggle("active", p.dataset.impMode === importMode);
+    });
     setImportStatus("", "");
     importFileInput.value = "";
 
@@ -10292,6 +11840,24 @@
     }
     setImportStatus(`Reading ${fileList.length} file(s)... Please wait...`, "");
     try {
+      const firstFile = fileList[0];
+      const ext = (firstFile && firstFile.name ? firstFile.name.split(".").pop().toLowerCase() : "");
+      if (importMode === "workbook" && (ext === "xlsx" || ext === "xls" || ext === "csv")) {
+        if (typeof window.ZFImporter.parseWorkbookExact !== "function") {
+          setImportStatus("Workbook engine not loaded — please hard-refresh (Cmd+Shift+R).", "error");
+          return;
+        }
+        const wbData = await window.ZFImporter.parseWorkbookExact(firstFile);
+        if (!wbData || !Array.isArray(wbData.sheets) || !wbData.sheets.length) {
+          setImportStatus("Could not read any sheets from this Excel file.", "warn");
+          return;
+        }
+        importWorkbookDraft = wbData;
+        const fCount = wbData.sheets.reduce((sum, s) => sum + Object.values(s.cells || {}).filter((x) => x && x.f).length, 0);
+        setImportStatus(`Loaded "${wbData.fileName}" — ${wbData.sheets.length} tab(s), ${fCount} live formula(s) ready!`, "ok");
+        renderImportPreview();
+        return;
+      }
       const targetMode = importTargetSection.value || "auto";
       const fallbackSec = (state.view !== "home" && getSection(state.view) ? state.view : (state.sections[0] && state.sections[0].key)) || "transfer";
       const res = await window.ZFImporter.parseFiles(fileList, state.sections, targetMode, fallbackSec);
@@ -10370,12 +11936,49 @@
   document.getElementById("importClearPreviewBtn").addEventListener("click", () => {
     importDraftRows = [];
     importDetectedColsBySec = {};
+    importWorkbookDraft = null;
     setImportStatus("", "");
     renderImportPreview();
   });
 
+  document.querySelectorAll(".import-mode-pill").forEach((pill) => {
+    pill.addEventListener("click", () => {
+      const next = pill.dataset.impMode === "rows" ? "rows" : "workbook";
+      if (importMode === next) return;
+      importMode = next;
+      document.querySelectorAll(".import-mode-pill").forEach((p) => p.classList.toggle("active", p.dataset.impMode === importMode));
+      setImportStatus("", "");
+      renderImportPreview();
+    });
+  });
+
   confirmImportBtn.addEventListener("click", () => {
     if (isViewerMode()) return;
+    if (importMode === "workbook") {
+      if (!importWorkbookDraft || !Array.isArray(importWorkbookDraft.sheets) || !importWorkbookDraft.sheets.length) {
+        showToast("Please drop or choose an .xlsx / .xls / .csv file first");
+        return;
+      }
+      const chosenKey = (importTargetSection.value && importTargetSection.value !== "auto")
+        ? importTargetSection.value
+        : (state.view !== "home" && getSection(state.view) ? state.view : (state.sections[0] && state.sections[0].key));
+      const sec = getSection(chosenKey) || state.sections[0];
+      if (!sec) return;
+      sec.workbookData = importWorkbookDraft;
+      sec.sheetLayout = "excel-workbook";
+      sec.sheetDisplayMode = "builtin";
+      commitActiveSubSheet(sec);
+      saveJSON(STORAGE_KEY_SECTIONS, state.sections);
+      syncWorkspaceToCloud();
+      wbSel.r1 = wbSel.r2 = 0; wbSel.c1 = wbSel.c2 = 0;
+      const loadedName = importWorkbookDraft.fileName;
+      const tabCnt = importWorkbookDraft.sheets.length;
+      importWorkbookDraft = null;
+      closeImportModal();
+      switchView(sec.key);
+      showToast(`✓ Loaded "${loadedName}" (${tabCnt} tab${tabCnt > 1 ? "s" : ""}) with formulas & merges!`);
+      return;
+    }
     const chosen = importDraftRows.filter((r) => {
       if (!r.selected) return false;
       const hasExtra = r.extra && Object.values(r.extra).some((v) => v != null && String(v).trim() !== "");
@@ -10532,7 +12135,7 @@
   const installAppBtn = document.getElementById("installAppBtn");
 
   if ("serviceWorker" in navigator && window.location.protocol.startsWith("http")) {
-    navigator.serviceWorker.register("./sw.js?v=41").catch(() => {});
+    navigator.serviceWorker.register("./sw.js?v=42").catch(() => {});
   }
 
   window.addEventListener("beforeinstallprompt", (e) => {

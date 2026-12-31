@@ -1,6 +1,6 @@
 {
-  "version": "3.13.0",
-  "releasedAt": "2026-12-30",
-  "title": "Classic Grouped Home Ribbon, Combined Hide/Delete, Bottom-Right Zoom & Formula Audit",
-  "notes": "Rebuilt the Home tab into the classic 2-row grouped ribbon matching Insert; tightened top chrome for extra sheet space; combined Hide & Delete into a single 'Hide / Delete ▾' menu; shrunk bottom row/col/delete buttons; added Microsoft Excel-style bottom-right Zoom In/Out controls (− slider + %) for built-in sheets; and fixed calcStats() row-level due/pending/numeric parsing so Home dashboard summaries match every sheet 100%."
+  "version": "4.0.0",
+  "releasedAt": "2026-12-31",
+  "title": "Exact Excel Workbook Engine: Formulas, Multi-Tabs, Merges, Shapes & Office Themes",
+  "notes": "Uploaded .xlsx/.xls workbooks now preserve exact Microsoft Excel layout, multi-sheet bottom tabs, 2D merged cells, colors, widths, AND live formulas (=SUM, =AVERAGE, =COUNT, =MIN, =MAX, =IF, =ROUND, cell arithmetic). Fixed Insert -> Shapes with a 12-shape visual SVG gallery and upgraded Page Layout -> Office Themes across all sheets."
 }
