@@ -1,6 +1,6 @@
 {
-  "version": "4.2.0",
+  "version": "4.2.1",
   "releasedAt": "2027-01-02",
-  "title": "Exact Microsoft 365 Fill/Font Colour Picker & 1-to-1 Styled .xlsx Import",
-  "notes": "Upgraded Excel import to xlsx-js-style preserving per-side borders + border colors, exact fonts, strikethrough, exact fills/text colors, pt-to-px row heights, column widths, formatted dates/numbers, RTL & tab colors. Added exact Microsoft 365 Fill Colour & Font Colour popovers (Theme Colours 6x10, Standard Colours, Recent Colours, No Fill / Automatic, Highlight when..., More Colours...)."
+  "title": "New Fluent 3D ZF Excel App Logo & Icons",
+  "notes": "Updated sidebar logo, login screen logo, Excel ribbon topbar logo, favicons, Apple touch icon, and PWA app icons to the new Microsoft 365 Fluent 3D green ribbon icon featuring the custom diagonal-swoosh ZF monogram."
 }

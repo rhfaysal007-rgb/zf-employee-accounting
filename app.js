@@ -4,13 +4,13 @@
 
   // Self-heal if CDN/browser served a stale cached index.html alongside the updated app.js
   if (!document.getElementById("sectionForm") || !document.getElementById("sidebarNav") || !document.getElementById("shareModal") || !document.getElementById("notifBtn") || !document.getElementById("authOverlay") || !document.getElementById("importModal") || !document.getElementById("addColModal")) {
-    if (window.location.protocol.startsWith("http") && !window.location.search.includes("v=44")) {
-      window.location.replace(window.location.pathname + "?v=44" + window.location.hash);
+    if (window.location.protocol.startsWith("http") && !window.location.search.includes("v=45")) {
+      window.location.replace(window.location.pathname + "?v=45" + window.location.hash);
     }
     return;
   }
 
-  const CURRENT_APP_VERSION  = "4.2.0";
+  const CURRENT_APP_VERSION  = "4.2.1";
   const STORAGE_KEY_RECORDS  = "zf_employee_accounting_v1";
   const STORAGE_KEY_SECTIONS = "zf_employee_accounting_sections_v2";
   const STORAGE_KEY_CONFIG   = "zf_employee_accounting_config_v2";
@@ -543,10 +543,10 @@
         writer.close();
         const buf = await new Response(cs.readable).arrayBuffer();
         const token = bytesToBase64Url(new Uint8Array(buf));
-        return `${baseUrl}?v=44#vz=${token}`;
+        return `${baseUrl}?v=45#vz=${token}`;
       } catch (_) {}
     }
-    return `${baseUrl}?v=44#view=${bytesToBase64Url(jsonBytes)}`;
+    return `${baseUrl}?v=45#view=${bytesToBase64Url(jsonBytes)}`;
   }
 
   async function tryLoadSharedViewerHash() {
@@ -3016,7 +3016,7 @@
               <svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor"><circle cx="3" cy="3" r="1.4"/><circle cx="8" cy="3" r="1.4"/><circle cx="13" cy="3" r="1.4"/><circle cx="3" cy="8" r="1.4"/><circle cx="8" cy="8" r="1.4"/><circle cx="13" cy="8" r="1.4"/><circle cx="3" cy="13" r="1.4"/><circle cx="8" cy="13" r="1.4"/><circle cx="13" cy="13" r="1.4"/></svg>
             </button>
             <div class="o365-excel-logo" aria-hidden="true">
-              <svg viewBox="0 0 24 24" width="22" height="22"><rect x="3" y="3" width="18" height="18" rx="3" fill="#107c41"/><path d="M8.5 7.5h2.3l1.7 3.1 1.7-3.1h2.2l-2.7 4.4 2.8 4.6h-2.3l-1.8-3.2-1.8 3.2H8.4l2.8-4.6-2.7-4.4z" fill="#fff"/></svg>
+              <img src="icons/zf-icon-192.png?v=10" width="24" height="24" alt="ZF Excel" style="border-radius:6px;display:block;object-fit:contain;" />
             </div>
             <span class="o365-wb-title" title="${escapeHtml(wbTitle)}">${escapeHtml(wbTitle)}</span>
             <span class="o365-cloud-ok" title="Saved & synced to Firebase Cloud">
@@ -7673,14 +7673,14 @@
     let pending = null;
     try { pending = JSON.parse(pendingRaw); } catch (_) {}
 
-    // Clean OAuth params from URL bar while preserving v=44 and hash
+    // Clean OAuth params from URL bar while preserving v=45 and hash
     sp.delete("code");
     sp.delete("state");
     sp.delete("session_state");
     sp.delete("error");
     sp.delete("error_description");
     const cleanSearch = sp.toString();
-    history.replaceState(null, "", window.location.pathname + (cleanSearch ? "?" + cleanSearch : "?v=44") + window.location.hash);
+    history.replaceState(null, "", window.location.pathname + (cleanSearch ? "?" + cleanSearch : "?v=45") + window.location.hash);
 
     if (errDesc || !code || !pending) {
       showToast("Microsoft sign-in cancelled: " + (errDesc || "unknown error"));
@@ -13308,7 +13308,7 @@
   const installAppBtn = document.getElementById("installAppBtn");
 
   if ("serviceWorker" in navigator && window.location.protocol.startsWith("http")) {
-    navigator.serviceWorker.register("./sw.js?v=44").catch(() => {});
+    navigator.serviceWorker.register("./sw.js?v=45").catch(() => {});
   }
 
   window.addEventListener("beforeinstallprompt", (e) => {
