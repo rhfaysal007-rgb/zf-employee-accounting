@@ -1,6 +1,6 @@
 {
-  "version": "4.0.0",
-  "releasedAt": "2026-12-31",
-  "title": "Exact Excel Workbook Engine: Formulas, Multi-Tabs, Merges, Shapes & Office Themes",
-  "notes": "Uploaded .xlsx/.xls workbooks now preserve exact Microsoft Excel layout, multi-sheet bottom tabs, 2D merged cells, colors, widths, AND live formulas (=SUM, =AVERAGE, =COUNT, =MIN, =MAX, =IF, =ROUND, cell arithmetic). Fixed Insert -> Shapes with a 12-shape visual SVG gallery and upgraded Page Layout -> Office Themes across all sheets."
+  "version": "4.1.0",
+  "releasedAt": "2027-01-02",
+  "title": "Excel 365 Table Design Gallery, Conditional Formatting, Freeze Panes, Focus Cell & Tab Bar",
+  "notes": "Added full Light/Medium/Dark Format as Table gallery, Microsoft 365 Conditional Formatting (Highlight Rules, Top/Bottom, Data Bars, 12 Colour Scales, Icon Sets, Manage Rules), interactive Freeze Panes (Freeze at selection / Top Row / Up to Row N / First Column / Up to Column X), Focus Cell crosshair highlight with Theme & Standard colour matrix, colored bottom Sheet Tabs with list/nav/tab-color, and Workbook Statistics status bar with Zoom dropdown & Fullscreen."
 }

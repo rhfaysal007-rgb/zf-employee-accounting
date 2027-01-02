@@ -4,13 +4,13 @@
 
   // Self-heal if CDN/browser served a stale cached index.html alongside the updated app.js
   if (!document.getElementById("sectionForm") || !document.getElementById("sidebarNav") || !document.getElementById("shareModal") || !document.getElementById("notifBtn") || !document.getElementById("authOverlay") || !document.getElementById("importModal") || !document.getElementById("addColModal")) {
-    if (window.location.protocol.startsWith("http") && !window.location.search.includes("v=42")) {
-      window.location.replace(window.location.pathname + "?v=42" + window.location.hash);
+    if (window.location.protocol.startsWith("http") && !window.location.search.includes("v=43")) {
+      window.location.replace(window.location.pathname + "?v=43" + window.location.hash);
     }
     return;
   }
 
-  const CURRENT_APP_VERSION  = "4.0.0";
+  const CURRENT_APP_VERSION  = "4.1.0";
   const STORAGE_KEY_RECORDS  = "zf_employee_accounting_v1";
   const STORAGE_KEY_SECTIONS = "zf_employee_accounting_sections_v2";
   const STORAGE_KEY_CONFIG   = "zf_employee_accounting_config_v2";
@@ -543,10 +543,10 @@
         writer.close();
         const buf = await new Response(cs.readable).arrayBuffer();
         const token = bytesToBase64Url(new Uint8Array(buf));
-        return `${baseUrl}?v=42#vz=${token}`;
+        return `${baseUrl}?v=43#vz=${token}`;
       } catch (_) {}
     }
-    return `${baseUrl}?v=42#view=${bytesToBase64Url(jsonBytes)}`;
+    return `${baseUrl}?v=43#view=${bytesToBase64Url(jsonBytes)}`;
   }
 
   async function tryLoadSharedViewerHash() {
@@ -1865,6 +1865,11 @@
       printArea: null,
       tableTheme: "default",
       condFmt: false,
+      focusCell: false,
+      focusColor: "#d9ead3",
+      recentFocusColors: ["#d9ead3", "#fff200"],
+      wbFreezeRows: 0,
+      wbFreezeCols: 0,
       showSlicer: false,
       showSparklines: false,
       pageLayoutView: false,
@@ -2587,8 +2592,8 @@
       <div class="excel-ribbon-group">
         <div class="excel-rib-rows">
           <div class="excel-rib-row">
-            <button type="button" class="excel-rib-btn excel-rib-sm${st.condFmt ? " active" : ""}" id="ribbonCondFmtBtn" title="Conditional Formatting">🎨 Cond</button>
-            <button type="button" class="excel-rib-btn excel-rib-sm${st.tableTheme !== "default" ? " active" : ""}" id="ribbonTableThemeBtn" title="Format as Table">▦ Theme</button>
+            <button type="button" class="excel-rib-btn excel-rib-sm${st.condFmt ? " active" : ""}" id="ribbonCondFmtBtn" title="Conditional Formatting">🎨 Cond ▾</button>
+            <button type="button" class="excel-rib-btn excel-rib-sm${st.tableTheme !== "default" ? " active" : ""}" id="ribbonTableThemeBtn" title="Format as Table Gallery (Light / Medium / Dark)">▦ Table ▾</button>
           </div>
           <div class="excel-rib-row">
             <button type="button" class="excel-rib-btn excel-rib-sm o365-styles-trigger" id="o365CellStylesBtn" title="Cell Styles Gallery">
@@ -2929,12 +2934,12 @@
       <div class="excel-ribbon-group">
         <div class="excel-rib-rows">
           <div class="excel-rib-row">
-            <button type="button" class="excel-rib-btn excel-rib-sm${st.freezeHeader && st.freezeCols === 0 ? " active" : (st.freezeHeader ? " freeze-partial" : "")}" id="viewFreezeHeaderBtn" title="Freeze top column letters (A–Z), header rows & bottom Total row">❄️ Freeze Top Header</button>
-            <button type="button" class="excel-rib-btn excel-rib-sm${st.freezeCols === 1 ? " active" : ""}" id="viewFreezeCol1Btn" title="Freeze First Column (# + Col A)">❄️ Freeze First Col</button>
+            <button type="button" class="excel-rib-btn excel-rib-sm${(st.freezeHeader || st.freezeCols > 0 || st.wbFreezeRows > 0 || st.wbFreezeCols > 0) ? " active" : ""}" id="o365FreezeMenuBtn" title="Freeze Panes (Freeze at selection, Top Row, Up to Row N, First Column, Up to Col X)">❄️ Freeze Panes ▾</button>
+            <button type="button" class="excel-rib-btn excel-rib-sm${st.freezeCols === 1 ? " active" : ""}" id="viewFreezeCol1Btn" title="Freeze First Column (# + Col A)">First Col</button>
           </div>
           <div class="excel-rib-row">
-            <button type="button" class="excel-rib-btn excel-rib-sm${st.freezeHeader && st.freezeCols === 2 ? " active" : ""}" id="viewFreezeHeader2ColsBtn" title="Freeze Top Header + First 2 Columns (A & B)">❄️ Header + 2 Cols</button>
-            <button type="button" class="excel-rib-btn excel-rib-sm${!st.freezeHeader && st.freezeCols === 0 ? " active" : ""}" id="viewUnfreezeAllBtn" title="Unfreeze all rows & columns">🔓 Unfreeze All</button>
+            <button type="button" class="excel-rib-btn excel-rib-sm${st.freezeHeader && st.freezeCols === 2 ? " active" : ""}" id="viewFreezeHeader2ColsBtn" title="Freeze Top Header + First 2 Columns">Hdr + 2 Cols</button>
+            <button type="button" class="excel-rib-btn excel-rib-sm${!st.freezeHeader && !st.freezeCols && !st.wbFreezeRows && !st.wbFreezeCols ? " active" : ""}" id="viewUnfreezeAllBtn" title="Unfreeze all rows & columns">🔓 Unfreeze</button>
           </div>
         </div>
         <div class="excel-rib-group-label">Freeze Panes</div>
@@ -2943,15 +2948,19 @@
       <div class="excel-ribbon-group">
         <div class="excel-rib-rows">
           <div class="excel-rib-row">
-            <button type="button" class="excel-rib-btn excel-rib-sm excel-check-btn${st.showGridlines ? " active" : ""}" id="viewToggleGridlinesBtn">${st.showGridlines ? "☑" : "☐"} Gridlines</button>
+            <span class="o365-focus-split">
+              <button type="button" class="excel-rib-btn excel-rib-sm${st.focusCell ? " active" : ""}" id="viewFocusCellToggleBtn" title="Highlight active row & column (Focus Cell)">╋ Focus Cell</button>
+              <button type="button" class="excel-rib-btn excel-rib-sm${st.focusCell ? " active" : ""}" id="viewFocusCellDropBtn" title="Focus Cell Colour Options" style="padding:2px 5px;border-left:1px solid #cbd5e1;">▾</button>
+            </span>
             <button type="button" class="excel-rib-btn excel-rib-sm excel-check-btn${st.showHeadings ? " active" : ""}" id="viewToggleHeadingsBtn">${st.showHeadings ? "☑" : "☐"} Headings</button>
           </div>
           <div class="excel-rib-row">
+            <button type="button" class="excel-rib-btn excel-rib-sm excel-check-btn${st.showGridlines ? " active" : ""}" id="viewToggleGridlinesBtn">${st.showGridlines ? "☑" : "☐"} Gridlines</button>
             <button type="button" class="excel-rib-btn excel-rib-sm excel-check-btn${st.showFormulaBar ? " active" : ""}" id="viewToggleFormulaBtn">${st.showFormulaBar ? "☑" : "☐"} Formula Bar</button>
-            <button type="button" class="excel-rib-btn excel-rib-sm excel-check-btn${st.showBanner ? " active" : ""}" id="viewToggleBannerBtn">${st.showBanner ? "☑" : "☐"} Summary Cards</button>
+            <button type="button" class="excel-rib-btn excel-rib-sm excel-check-btn${st.showBanner ? " active" : ""}" id="viewToggleBannerBtn">${st.showBanner ? "☑" : "☐"} Cards</button>
           </div>
         </div>
-        <div class="excel-rib-group-label">Show</div>
+        <div class="excel-rib-group-label">Show &amp; Focus</div>
       </div>
 
       <div class="excel-ribbon-group">
@@ -3519,12 +3528,14 @@
     return escapeHtml(s);
   }
 
-  function wbCellStyleAttr(cell, baseHeight) {
+  function wbCellStyleAttr(cell, baseHeight, cfDec, freezeStyleExtra) {
     const rules = [];
     if (baseHeight) rules.push(`height:${baseHeight}px`);
+    const bg = (cfDec && cfDec.bg) || (cell && cell.bg) || "";
+    const color = (cfDec && cfDec.color) || (cell && cell.color) || "";
+    if (bg) rules.push(`background:${bg} !important`);
+    if (color) rules.push(`color:${color} !important`);
     if (cell) {
-      if (cell.bg) rules.push(`background:${cell.bg} !important`);
-      if (cell.color) rules.push(`color:${cell.color} !important`);
       if (cell.b) rules.push("font-weight:800 !important");
       if (cell.i) rules.push("font-style:italic !important");
       if (cell.u) rules.push("text-decoration:underline !important");
@@ -3544,6 +3555,7 @@
       else if (cell.brd === "linked") rules.push("border-bottom:3px double #fa7d00 !important");
       else if (cell.brd === "none") rules.push("border-color:transparent !important");
     }
+    if (freezeStyleExtra) rules.push(freezeStyleExtra);
     return rules.length ? ` style="${rules.join(";")}"` : "";
   }
 
@@ -3555,6 +3567,15 @@
       cs: Math.min(wbSel.c1, wbSel.c2),
       ce: Math.max(wbSel.c1, wbSel.c2),
     };
+  }
+
+  function hexToRgba(hex, alpha) {
+    const h = String(hex || "#d9ead3").replace("#", "").trim();
+    const full = h.length === 3 ? h.split("").map((x) => x + x).join("") : h;
+    const r = parseInt(full.slice(0, 2), 16) || 217;
+    const g = parseInt(full.slice(2, 4), 16) || 234;
+    const b = parseInt(full.slice(4, 6), 16) || 211;
+    return `rgba(${r},${g},${b},${alpha})`;
   }
 
   function renderWorkbookSheetHTML(sec) {
@@ -3585,28 +3606,55 @@
     const wrapClass = st.wrapText ? " wrap-text-on" : "";
     const headClass = st.showHeadings ? "" : " no-headings";
     const numColW = st.showHeadings ? Math.round(42 * scale) : 0;
+    const colHdrH = st.showHeadings ? Math.round(24 * scale) : 0;
+
+    // Precompute scaled column widths + cumulative left offsets for Freeze Panes
+    const colWidthsScaled = Array.from({ length: colCount }, (_, c) => {
+      const baseW = (sheet.colWidths && sheet.colWidths[c]) || 100;
+      return Math.max(32, Math.round(baseW * scale));
+    });
+    const colLeftOffset = [numColW];
+    for (let c = 0; c < colCount; c++) colLeftOffset.push(colLeftOffset[c] + colWidthsScaled[c]);
+
+    const fzRows = Math.max(0, Math.min(rowCount - 1, Number(st.wbFreezeRows) || 0));
+    const fzCols = Math.max(0, Math.min(colCount - 1, Number(st.wbFreezeCols) || 0));
+    const rowHeightsScaled = Array.from({ length: rowCount }, (_, r) =>
+      sheet.rowHeights && sheet.rowHeights[r] ? Math.round(sheet.rowHeights[r] * scale) : Math.round(25 * scale)
+    );
+    const rowTopOffset = [colHdrH];
+    for (let r = 0; r < rowCount; r++) rowTopOffset.push(rowTopOffset[r] + rowHeightsScaled[r]);
+
+    // Compute live Conditional Formatting decorations (Highlight Rules, Top/Bottom, Data Bars, Colour Scales, Icon Sets)
+    const cfMap = wbComputeCfDecorations(sheet);
 
     const colGroupHTML = `
       <colgroup>
         <col class="excel-col-rownum" style="width:${numColW}px;" />
-        ${Array.from({ length: colCount }, (_, c) => {
-          const baseW = (sheet.colWidths && sheet.colWidths[c]) || 100;
-          const w = Math.max(32, Math.round(baseW * scale));
-          return `<col data-wb-col="${c}" style="width:${w}px;" />`;
-        }).join("")}
+        ${colWidthsScaled.map((w, c) => `<col data-wb-col="${c}" style="width:${w}px;" />`).join("")}
       </colgroup>
     `;
 
     const colLettersHTML = Array.from({ length: colCount }, (_, c) => {
       const selCol = c >= range.cs && c <= range.ce;
-      return `<th class="excel-col-letter has-resizer${selCol ? " col-selected" : ""}" data-wb-colhdr="${c}">${colIndexToLetter(c)}${ro ? "" : `<span class="col-resize-handle" data-wb-resize-col="${c}"></span>`}</th>`;
+      const isFzC = c < fzCols;
+      const isEdgeC = fzCols > 0 && c === fzCols - 1;
+      const hdrExtra = isFzC ? ` style="left:${colLeftOffset[c]}px;z-index:22;"` : "";
+      const fzCls = (isFzC ? " wb-frozen-hdr" : "") + (isEdgeC ? " wb-frozen-col-edge" : "");
+      return `<th class="excel-col-letter has-resizer${selCol ? " col-selected" : ""}${fzCls}" data-wb-colhdr="${c}"${hdrExtra}>${colIndexToLetter(c)}${ro ? "" : `<span class="col-resize-handle" data-wb-resize-col="${c}"></span>`}</th>`;
     }).join("");
 
     const rowsHTML = [];
     for (let r = 0; r < rowCount; r++) {
-      const rowH = sheet.rowHeights && sheet.rowHeights[r] ? Math.round(sheet.rowHeights[r] * scale) : Math.round(25 * scale);
+      const rowH = rowHeightsScaled[r];
       const selRow = r >= range.rs && r <= range.re;
-      const tds = [`<td class="excel-row-num${selRow ? " row-selected" : ""}" data-wb-rowhdr="${r}">${r + 1}</td>`];
+      const isFzR = r < fzRows;
+      const isEdgeR = fzRows > 0 && r === fzRows - 1;
+      const rowHdrExtra = [];
+      if (isFzR) rowHdrExtra.push(`top:${rowTopOffset[r]}px;left:0;z-index:19`);
+      else if (fzCols > 0) rowHdrExtra.push(`left:0;z-index:12`);
+      const rhStyle = rowHdrExtra.length ? ` style="${rowHdrExtra.join(";")}"` : "";
+      const rhCls = `excel-row-num${selRow ? " row-selected" : ""}${isFzR ? " wb-frozen-colhdr" : ""}${isEdgeR ? " wb-frozen-row-edge" : ""}`;
+      const tds = [`<td class="${rhCls}" data-wb-rowhdr="${r}"${rhStyle}>${r + 1}</td>`];
       for (let c = 0; c < colCount; c++) {
         const key = `${r},${c}`;
         if (covered.has(key)) continue;
@@ -3615,22 +3663,39 @@
         const cs = m ? Math.max(1, m.cs || 1) : 1;
         const cell = (sheet.cells && sheet.cells[key]) || null;
         const evalVal = wbEvalCell(sheet, r, c);
-        if (q && evalVal != null && !String(evalVal).toLowerCase().includes(q) && !(cell && cell.f && cell.f.toLowerCase().includes(q))) {
-          // still keep grid shape intact; highlight matching cells cleanly
-        }
         const isPrimary = r === wbSel.r1 && c === wbSel.c1;
         const inRange = !isPrimary && r >= range.rs && r <= range.re && c >= range.cs && c <= range.ce;
         const searchHit = q && evalVal != null && String(evalVal).toLowerCase().includes(q);
+        const isFzC = c < fzCols;
+        const isEdgeC = fzCols > 0 && (c + cs - 1) === fzCols - 1;
+        const isEdgeRC = fzRows > 0 && (r + rs - 1) === fzRows - 1;
+        const isFocusAxis = Boolean(st.focusCell) && (r === wbSel.r1 || c === wbSel.c1);
+        const isFocusCross = Boolean(st.focusCell) && isPrimary;
+        const cfDec = cfMap.get(key) || null;
+
         const cls = [
           "wb-cell",
           isPrimary ? "wb-selected" : "",
           inRange ? "wb-in-range" : "",
           cell && cell.f ? "wb-has-formula" : "",
           searchHit ? "search-hit-cell" : "",
+          (isFzR || isFzC) ? "wb-frozen-cell" : "",
+          (isFzR && isFzC) ? "wb-frozen-both" : "",
+          isEdgeRC ? "wb-frozen-row-edge" : "",
+          isEdgeC ? "wb-frozen-col-edge" : "",
+          isFocusAxis ? "wb-focus-axis" : "",
+          isFocusCross ? "wb-focus-cross" : "",
         ].filter(Boolean).join(" ");
+
+        const fzStyleParts = [];
+        if (isFzR) fzStyleParts.push(`top:${rowTopOffset[r]}px`);
+        if (isFzC) fzStyleParts.push(`left:${colLeftOffset[c]}px`);
         const spanAttr = (rs > 1 ? ` rowspan="${rs}"` : "") + (cs > 1 ? ` colspan="${cs}"` : "");
-        const displayHTML = wbFormatCellDisplay(sheet, r, c, cell, evalVal, sec);
-        tds.push(`<td class="${cls}" data-wb-r="${r}" data-wb-c="${c}"${spanAttr}${wbCellStyleAttr(cell, rs === 1 ? rowH : null)} title="${cell && cell.f ? escapeHtml(cell.f) : ""}">${displayHTML}</td>`);
+        const baseDisplayHTML = wbFormatCellDisplay(sheet, r, c, cell, evalVal, sec);
+        const displayHTML = (cfDec && (cfDec.dataBar || cfDec.icon))
+          ? `<div class="wb-cell-inner">${cfDec.dataBar ? `<span class="wb-databar-fill" style="width:${cfDec.dataBar.pct}%;background:${cfDec.dataBar.color};"></span>` : ""}${cfDec.icon ? `<span class="wb-icon-badge">${cfDec.icon}</span>` : ""}<span class="wb-cell-txt">${baseDisplayHTML}</span></div>`
+          : baseDisplayHTML;
+        tds.push(`<td class="${cls}" data-wb-r="${r}" data-wb-c="${c}"${spanAttr}${wbCellStyleAttr(cell, rs === 1 ? rowH : null, cfDec, fzStyleParts.join(";"))} title="${cell && cell.f ? escapeHtml(cell.f) : ""}">${displayHTML}</td>`);
       }
       rowsHTML.push(`<tr>${tds.join("")}</tr>`);
     }
@@ -3638,12 +3703,24 @@
     const activeTabIdx = wb.sheets.findIndex((s) => s.id === sheet.id);
     const allTabsHTML = wb.sheets.map((s, idx) => {
       const act = idx === activeTabIdx;
-      const tc = s.tabColor ? ` style="border-bottom-color:${escapeHtml(s.tabColor)};${act ? `color:${escapeHtml(s.tabColor)};` : ""}"` : "";
-      return `<button type="button" class="wb-sheet-tab${act ? " active" : ""}" data-wb-tab="${escapeHtml(s.id)}"${tc} title="Click to switch sheet (Double-click to rename)">${escapeHtml(s.name)}</button>`;
+      const hasBg = Boolean(s.tabColor);
+      const tc = hasBg
+        ? (act
+            ? ` style="background:${escapeHtml(s.tabColor)}33;border-bottom-color:${escapeHtml(s.tabColor)} !important;"`
+            : ` style="background:${escapeHtml(s.tabColor)};color:${isDarkHexColor(s.tabColor) ? "#ffffff" : "#0f172a"};"`)
+        : "";
+      return `<button type="button" class="wb-sheet-tab${act ? " active" : ""}${hasBg ? " has-tab-bg" : ""}" data-wb-tab="${escapeHtml(s.id)}"${tc} title="Click to switch • Double-click to rename • Use ≡ menu for tab colors">${escapeHtml(s.name)}</button>`;
     }).join("");
 
+    const focusTint = hexToRgba(st.focusColor || "#d9ead3", 0.55);
+    const focusRing = st.focusColor && st.focusColor !== "#ffffff" ? st.focusColor : "#107c41";
+    const tblStyleAttr = buildTableFontStyleAttr(sec);
+    const combinedTblStyle = tblStyleAttr
+      ? tblStyleAttr.slice(0, -1) + `;--wb-focus-tint:${focusTint};--wb-focus-ring:${focusRing};"`
+      : ` style="--wb-focus-tint:${focusTint};--wb-focus-ring:${focusRing};"`;
+
     return `
-      <section class="card">
+      <section class="card" style="padding-bottom:0;overflow:visible;">
         <div class="tracker-toolbar">
           <div class="toolbar-left">
             <div class="search-box">
@@ -3651,6 +3728,7 @@
               <input type="text" id="wbSearchInput" value="${escapeHtml(state.search)}" placeholder="Search cells or formulas in ${escapeHtml(sheet.name)}..." />
             </div>
             <span class="hp-chip live" title="Live Excel Worksheet Grid with Formulas & Tabs">📊 Excel Worksheet</span>
+            ${(fzRows || fzCols) ? `<span class="hp-chip" title="Frozen panes active">❄️ Frozen ${fzRows ? `R${fzRows}` : ""}${fzRows && fzCols ? " · " : ""}${fzCols ? `C${colIndexToLetter(fzCols - 1)}` : ""}</span>` : ""}
           </div>
           <div class="toolbar-right">
             ${ro ? "" : `<button id="sheetImportBtn" class="btn btn-excel-replace btn-sm" title="Upload another Excel file">📥 Import .xlsx</button>`}
@@ -3663,12 +3741,12 @@
 
         ${renderExcelRibbonAndFormulaHTML(sec, ro)}
 
-        <div class="table-scroll${st.freezeHeader ? " freeze-header-on" : ""}${st.rtl ? " excel-rtl" : ""}${st.pageLayoutView ? " excel-page-layout-view" : ""}" id="excelTableScroll">
-          <table class="excel-table wb-grid-table excel-resizable${themeClass}${gridClass}${wrapClass}${headClass}" id="activeExcelTable" dir="${st.rtl ? "rtl" : "ltr"}"${buildTableFontStyleAttr(sec)}>
+        <div class="table-scroll wb-scroll-pane${st.freezeHeader ? " freeze-header-on" : ""}${st.rtl ? " excel-rtl" : ""}${st.pageLayoutView ? " excel-page-layout-view" : ""}" id="excelTableScroll">
+          <table class="excel-table wb-grid-table excel-resizable${themeClass}${gridClass}${wrapClass}${headClass}" id="activeExcelTable" dir="${st.rtl ? "rtl" : "ltr"}"${combinedTblStyle}>
             ${colGroupHTML}
             <thead>
               <tr class="excel-col-letters">
-                <th class="excel-corner" id="wbCornerSelectAll" title="Select whole worksheet"><div class="excel-corner-triangle"></div></th>
+                <th class="excel-corner wb-frozen-hdr" id="wbCornerSelectAll" style="left:0;top:0;z-index:26;" title="Select whole worksheet"><div class="excel-corner-triangle"></div></th>
                 ${colLettersHTML}
               </tr>
             </thead>
@@ -3678,21 +3756,39 @@
           </table>
         </div>
 
-        <div class="wb-footer-bar">
-          <div class="wb-tabs-strip">
-            ${allTabsHTML}
-            ${ro ? "" : `<button type="button" class="wb-sheet-add-tab" id="wbAddTabBtn" title="Add new worksheet tab">+</button>`}
+        <div class="wb-footer-shell">
+          <div class="wb-tabs-row">
+            <div class="wb-tabs-left-controls">
+              <button type="button" class="wb-tab-nav-btn" id="wbTabScrollLeft" title="Scroll tabs left">‹</button>
+              <button type="button" class="wb-tab-nav-btn" id="wbTabScrollRight" title="Scroll tabs right">›</button>
+              <button type="button" class="wb-tab-list-btn" id="wbAllTabsBtn" title="All sheets list, tab colors & rename">≡</button>
+            </div>
+            <div class="wb-tabs-scroll" id="wbTabsScrollStrip">
+              ${allTabsHTML}
+              ${ro ? "" : `<button type="button" class="wb-sheet-add-tab" id="wbAddTabBtn" title="Add new worksheet tab">+</button>`}
+            </div>
             ${ro ? "" : `
-              <button type="button" class="btn-xs-sheet" id="wbAddRowBtn" title="Add 5 more rows">+ Rows</button>
-              <button type="button" class="btn-xs-sheet" id="wbAddColBtn" title="Add 2 more columns">+ Cols</button>
-              <button type="button" class="btn-xs-sheet danger js-delete-this-sheet" title="Delete sheet">🗑 Del</button>
+              <div class="wb-tabs-right-mini">
+                <button type="button" class="btn-xs-sheet" id="wbAddRowBtn" title="Add 5 more rows">+ Rows</button>
+                <button type="button" class="btn-xs-sheet" id="wbAddColBtn" title="Add 2 more columns">+ Cols</button>
+                <button type="button" class="btn-xs-sheet danger js-delete-this-sheet" title="Delete sheet">🗑 Del</button>
+              </div>
             `}
           </div>
-          <div class="excel-status-zoom-controls">
-            <button type="button" class="excel-sz-btn js-sheet-zoom-out" title="Zoom Out (−10%)">−</button>
-            <input type="range" class="excel-sz-slider js-sheet-zoom-slider" min="50" max="200" step="10" value="${st.zoom}" />
-            <button type="button" class="excel-sz-btn js-sheet-zoom-in" title="Zoom In (+10%)">+</button>
-            <button type="button" class="excel-sz-pct js-sheet-zoom-reset" title="Reset Zoom">${st.zoom}%</button>
+          <div class="wb-status-bar">
+            <div class="wb-status-left">
+              <button type="button" class="wb-stats-trigger" id="wbStatsBarBtn" title="View Workbook Statistics">Workbook Statistics</button>
+            </div>
+            <div class="wb-status-mid" id="wbLiveSelStats"></div>
+            <div class="wb-status-right">
+              <button type="button" class="wb-status-icon-btn" id="wbShortcutsBtn" title="Keyboard shortcuts">⌨</button>
+              <button type="button" class="wb-status-icon-btn" id="wbHelpStatusBtn" title="App version & sync">?</button>
+              <button type="button" class="wb-status-icon-btn" id="wbExportStatusBtn" title="Export active tab as CSV">↗</button>
+              <button type="button" class="excel-sz-btn js-sheet-zoom-out" title="Zoom Out (−10%)">−</button>
+              <button type="button" class="wb-zoom-pct-btn" id="wbZoomPresetBtn" title="Choose Zoom %">${st.zoom}% ▾</button>
+              <button type="button" class="excel-sz-btn js-sheet-zoom-in" title="Zoom In (+10%)">+</button>
+              <button type="button" class="wb-status-icon-btn" id="wbFullScreenStatusBtn" title="Toggle Full Screen">⛶</button>
+            </div>
           </div>
         </div>
       </section>
@@ -6134,6 +6230,29 @@
         }, getSheetStyle(sec).freezeHeader ? "Top header unfrozen" : "❄️ Top Header & Total row frozen!");
       });
     }
+    const o365FzBtn = document.getElementById("o365FreezeMenuBtn");
+    if (o365FzBtn) {
+      o365FzBtn.addEventListener("mousedown", (e) => e.preventDefault());
+      o365FzBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        openO365FreezePanesMenu(o365FzBtn, sec);
+      });
+    }
+    const vFocusTog = document.getElementById("viewFocusCellToggleBtn");
+    if (vFocusTog) {
+      vFocusTog.addEventListener("click", () => {
+        const next = !getSheetStyle(sec).focusCell;
+        updateSheetViewSetting(sec, (st) => { st.focusCell = next; }, next ? "╋ Focus Cell ON" : "Focus Cell OFF");
+      });
+    }
+    const vFocusDrop = document.getElementById("viewFocusCellDropBtn");
+    if (vFocusDrop) {
+      vFocusDrop.addEventListener("mousedown", (e) => e.preventDefault());
+      vFocusDrop.addEventListener("click", (e) => {
+        e.stopPropagation();
+        openO365FocusCellMenu(vFocusDrop, sec);
+      });
+    }
 
     const vfCol1 = document.getElementById("viewFreezeCol1Btn");
     if (vfCol1) {
@@ -6478,18 +6597,18 @@
 
     const condFmtBtn = document.getElementById("ribbonCondFmtBtn");
     if (condFmtBtn) {
-      condFmtBtn.addEventListener("click", () => {
-        const next = !getSheetStyle(sec).condFmt;
-        updateSheetViewSetting(sec, (st) => { st.condFmt = next; }, next ? "🎨 Conditional Formatting ON (Due = Red, Paid = Green)" : "Conditional Formatting OFF");
+      condFmtBtn.addEventListener("mousedown", (e) => e.preventDefault());
+      condFmtBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        openO365ConditionalFormattingMenu(condFmtBtn, sec);
       });
     }
     const tblThemeBtn = document.getElementById("ribbonTableThemeBtn");
     if (tblThemeBtn) {
-      tblThemeBtn.addEventListener("click", () => {
-        const themes = ["default", "excel-green", "excel-blue", "excel-slate", "excel-purple", "excel-crimson"];
-        const curT = getSheetStyle(sec).tableTheme || "default";
-        const nextT = themes[(themes.indexOf(curT) + 1) % themes.length];
-        updateSheetViewSetting(sec, (st) => { st.tableTheme = nextT; }, `Table Theme: ${nextT}`);
+      tblThemeBtn.addEventListener("mousedown", (e) => e.preventDefault());
+      tblThemeBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        openO365TableDesignGallery(tblThemeBtn, sec);
       });
     }
     const cellStyleSel = document.getElementById("ribbonCellStyleSelect");
@@ -7524,14 +7643,14 @@
     let pending = null;
     try { pending = JSON.parse(pendingRaw); } catch (_) {}
 
-    // Clean OAuth params from URL bar while preserving v=42 and hash
+    // Clean OAuth params from URL bar while preserving v=43 and hash
     sp.delete("code");
     sp.delete("state");
     sp.delete("session_state");
     sp.delete("error");
     sp.delete("error_description");
     const cleanSearch = sp.toString();
-    history.replaceState(null, "", window.location.pathname + (cleanSearch ? "?" + cleanSearch : "?v=42") + window.location.hash);
+    history.replaceState(null, "", window.location.pathname + (cleanSearch ? "?" + cleanSearch : "?v=43") + window.location.hash);
 
     if (errDesc || !code || !pending) {
       showToast("Microsoft sign-in cancelled: " + (errDesc || "unknown error"));
@@ -8345,6 +8464,843 @@
     showToast(`⬇ Exported "${sheet.name}" as CSV`);
   }
 
+  // ==================== v4.1.0: EXCEL 365 TABLE DESIGN, CONDITIONAL FORMATTING, FREEZE PANES, FOCUS CELL & TABS ====================
+  function isDarkHexColor(hex) {
+    const h = String(hex || "").replace("#", "").trim();
+    if (h.length !== 6 && h.length !== 3) return false;
+    const f = h.length === 3 ? h.split("").map((x) => x + x).join("") : h;
+    const r = parseInt(f.slice(0, 2), 16) || 0;
+    const g = parseInt(f.slice(2, 4), 16) || 0;
+    const b = parseInt(f.slice(4, 6), 16) || 0;
+    return (r * 0.299 + g * 0.587 + b * 0.114) < 145;
+  }
+
+  // 1. Format as Table Gallery (Light / Medium / Dark — 7-column palette matching Microsoft 365 Web Excel)
+  const O365_TABLE_BASE_PALETTES = [
+    { key: "gray",   name: "Slate",  dark: "#1f2937", mid: "#6b7280", soft: "#e5e7eb", light: "#f3f4f6", theme: "excel-slate" },
+    { key: "blue",   name: "Blue",   dark: "#1e4e8c", mid: "#4472c4", soft: "#d9e1f2", light: "#eef2f9", theme: "excel-blue" },
+    { key: "red",    name: "Red",    dark: "#991b1b", mid: "#c0504d", soft: "#f2dcdb", light: "#faeceb", theme: "excel-crimson" },
+    { key: "green",  name: "Green",  dark: "#107c41", mid: "#70ad47", soft: "#e2efda", light: "#f1f7ed", theme: "excel-green" },
+    { key: "purple", name: "Purple", dark: "#5b21b6", mid: "#8064a2", soft: "#e4dfec", light: "#f3f0f8", theme: "excel-purple" },
+    { key: "teal",   name: "Teal",   dark: "#0e7490", mid: "#4bacc6", soft: "#daeef3", light: "#eef8fa", theme: "excel-blue" },
+    { key: "orange", name: "Orange", dark: "#c2410c", mid: "#ed7d31", soft: "#fce4d6", light: "#fdf2eb", theme: "excel-crimson" },
+  ];
+
+  function buildO365TableDesigns() {
+    const out = { Light: [], Medium: [], Dark: [] };
+    // Light: 3 rows × 7 cols
+    O365_TABLE_BASE_PALETTES.forEach((p) => {
+      out.Light.push({ id: `light_1_${p.key}`, label: `Light ${p.name} 1`, headBg: p.light, headFg: "#0f172a", row1: "#ffffff", row2: p.light, brd: p.mid, theme: p.theme });
+    });
+    O365_TABLE_BASE_PALETTES.forEach((p) => {
+      out.Light.push({ id: `light_2_${p.key}`, label: `Light ${p.name} 2`, headBg: p.dark, headFg: "#ffffff", row1: "#ffffff", row2: "#f8fafc", brd: p.dark, theme: p.theme });
+    });
+    O365_TABLE_BASE_PALETTES.forEach((p) => {
+      out.Light.push({ id: `light_3_${p.key}`, label: `Light ${p.name} 3`, headBg: p.soft, headFg: "#0f172a", row1: "#ffffff", row2: p.soft, brd: p.mid, theme: p.theme, grid: true });
+    });
+    // Medium: 4 rows × 7 cols
+    O365_TABLE_BASE_PALETTES.forEach((p) => {
+      out.Medium.push({ id: `med_1_${p.key}`, label: `Medium ${p.name} 1`, headBg: p.mid, headFg: "#ffffff", row1: "#ffffff", row2: p.soft, brd: p.mid, theme: p.theme });
+    });
+    O365_TABLE_BASE_PALETTES.forEach((p) => {
+      out.Medium.push({ id: `med_2_${p.key}`, label: `Medium ${p.name} 2`, headBg: p.mid, headFg: "#ffffff", row1: p.light, row2: p.soft, brd: p.mid, theme: p.theme, grid: true });
+    });
+    O365_TABLE_BASE_PALETTES.forEach((p) => {
+      out.Medium.push({ id: `med_3_${p.key}`, label: `Medium ${p.name} 3`, headBg: p.dark, headFg: "#ffffff", row1: "#ffffff", row2: "#e5e7eb", brd: p.dark, theme: p.theme });
+    });
+    O365_TABLE_BASE_PALETTES.forEach((p) => {
+      out.Medium.push({ id: `med_4_${p.key}`, label: `Medium ${p.name} 4`, headBg: p.soft, headFg: "#0f172a", row1: p.soft, row2: p.light, brd: p.mid, theme: p.theme, grid: true });
+    });
+    // Dark: 7 + 4
+    O365_TABLE_BASE_PALETTES.forEach((p) => {
+      out.Dark.push({ id: `dark_1_${p.key}`, label: `Dark ${p.name} 1`, headBg: "#0f172a", headFg: "#ffffff", row1: p.dark, row2: p.mid, rowFg: "#ffffff", brd: "#ffffff", theme: p.theme });
+    });
+    [O365_TABLE_BASE_PALETTES[0], O365_TABLE_BASE_PALETTES[2], O365_TABLE_BASE_PALETTES[4], O365_TABLE_BASE_PALETTES[6]].forEach((p) => {
+      out.Dark.push({ id: `dark_2_${p.key}`, label: `Dark ${p.name} 2`, headBg: p.mid, headFg: "#ffffff", row1: p.soft, row2: p.light, brd: p.dark, theme: p.theme });
+    });
+    return out;
+  }
+  const O365_TABLE_DESIGNS = buildO365TableDesigns();
+
+  function applyTableDesignToSelection(sec, design) {
+    if (!sec || !design) return;
+    if (isWorkbookSheet(sec)) {
+      const sheet = getActiveWbSheet(sec);
+      if (!sheet) return;
+      if (!sheet.cells) sheet.cells = {};
+      let { rs, re, cs, ce } = wbNormalizedRange();
+      // If a single cell is clicked, auto-expand around non-empty block or use 6×5
+      if (rs === re && cs === ce) {
+        let minR = rs, maxR = rs, minC = cs, maxC = cs;
+        const hasAny = Object.keys(sheet.cells).some((k) => {
+          const cell = sheet.cells[k];
+          return cell && ((cell.v !== "" && cell.v != null) || cell.f);
+        });
+        if (hasAny) {
+          for (const k of Object.keys(sheet.cells)) {
+            const cell = sheet.cells[k];
+            if (!cell || ((cell.v === "" || cell.v == null) && !cell.f)) continue;
+            const [rr, cc] = k.split(",").map(Number);
+            if (rr >= rs && Math.abs(rr - rs) <= 40 && Math.abs(cc - cs) <= 20) {
+              minR = Math.min(minR, rr); maxR = Math.max(maxR, rr);
+              minC = Math.min(minC, cc); maxC = Math.max(maxC, cc);
+            }
+          }
+        }
+        if (maxR > minR || maxC > minC) {
+          rs = minR; re = maxR; cs = minC; ce = maxC;
+        } else {
+          re = Math.min((sheet.rowCount || 30) - 1, rs + 5);
+          ce = Math.min((sheet.colCount || 15) - 1, cs + 4);
+        }
+      }
+      for (let r = rs; r <= re; r++) {
+        for (let c = cs; c <= ce; c++) {
+          const k = `${r},${c}`;
+          const prev = sheet.cells[k] ? { ...sheet.cells[k] } : { v: "" };
+          if (r === rs) {
+            prev.bg = design.headBg;
+            prev.color = design.headFg;
+            prev.b = true;
+            prev.brd = "bottom";
+          } else {
+            const stripe = (r - rs) % 2 === 1 ? design.row1 : design.row2;
+            prev.bg = stripe;
+            prev.color = design.rowFg || "#0f172a";
+            prev.brd = design.grid ? "all" : "bottom";
+          }
+          sheet.cells[k] = prev;
+        }
+      }
+      const st = getSheetStyle(sec);
+      st.tableTheme = design.theme;
+      commitActiveSubSheet(sec);
+      saveJSON(STORAGE_KEY_SECTIONS, state.sections);
+      syncWorkspaceToCloud();
+      renderPreservingTableScroll(null);
+      showToast(`▦ Applied Table Design "${design.label}" (${colIndexToLetter(cs)}${rs + 1}:${colIndexToLetter(ce)}${re + 1})`);
+      return;
+    }
+    updateSheetViewSetting(sec, (st) => {
+      st.tableTheme = design.theme;
+      st.headerStyle = { ...(st.headerStyle || {}), bg: design.headBg, color: design.headFg, bold: true };
+    }, `▦ Applied Table Design: ${design.label}`);
+  }
+
+  function openO365TableDesignGallery(anchorEl, sec) {
+    const swatchHTML = (d) => `
+      <button type="button" class="o365-tg-swatch" data-tg-id="${escapeHtml(d.id)}" title="${escapeHtml(d.label)}" style="border-color:${d.brd};color:${d.rowFg || d.brd};">
+        <span class="tg-hd" style="background:${d.headBg};"></span>
+        <span class="tg-r" style="background:${d.row1};"><i></i><i></i><i></i></span>
+        <span class="tg-r" style="background:${d.row2};"><i></i><i></i><i></i></span>
+        <span class="tg-r" style="background:${d.row1};"><i></i><i></i><i></i></span>
+      </button>
+    `;
+    const body = Object.entries(O365_TABLE_DESIGNS).map(([group, list]) => `
+      <div class="o365-tg-section">${group}</div>
+      <div class="o365-tg-grid">${list.map(swatchHTML).join("")}</div>
+    `).join("");
+    const pop = showO365Popover(anchorEl, body, "o365-table-gallery-pop");
+    if (!pop) return;
+    const allDesigns = [...O365_TABLE_DESIGNS.Light, ...O365_TABLE_DESIGNS.Medium, ...O365_TABLE_DESIGNS.Dark];
+    pop.querySelectorAll("[data-tg-id]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const d = allDesigns.find((x) => x.id === btn.dataset.tgId);
+        closeO365Popover();
+        if (d) applyTableDesignToSelection(sec, d);
+      });
+    });
+  }
+
+  // 2. Conditional Formatting Engine (12 Colour Scales, Data Bars, Icon Sets, Highlight Rules, Top/Bottom, Manage Rules)
+  const O365_COLOR_SCALES = [
+    { id: "gyr", label: "Green - Yellow - Red", low: "#f8696b", mid: "#ffeb84", high: "#63be7b" },
+    { id: "ryg", label: "Red - Yellow - Green", low: "#63be7b", mid: "#ffeb84", high: "#f8696b" },
+    { id: "gwr", label: "Green - White - Red",  low: "#f8696b", mid: "#ffffff", high: "#63be7b" },
+    { id: "rwg", label: "Red - White - Green",  low: "#63be7b", mid: "#ffffff", high: "#f8696b" },
+    { id: "bwr", label: "Blue - White - Red",   low: "#f8696b", mid: "#ffffff", high: "#5a8ac6" },
+    { id: "rwb", label: "Red - White - Blue",   low: "#5a8ac6", mid: "#ffffff", high: "#f8696b" },
+    { id: "wr",  label: "White - Red",          low: "#f8696b", mid: "#fcb3b5", high: "#ffffff" },
+    { id: "rw",  label: "Red - White",          low: "#ffffff", mid: "#fcb3b5", high: "#f8696b" },
+    { id: "gw",  label: "Green - White",        low: "#ffffff", mid: "#b0ddb8", high: "#63be7b" },
+    { id: "wg",  label: "White - Green",        low: "#63be7b", mid: "#b0ddb8", high: "#ffffff" },
+    { id: "gy",  label: "Green - Yellow",       low: "#ffeb84", mid: "#b1d47f", high: "#63be7b" },
+    { id: "yg",  label: "Yellow - Green",       low: "#63be7b", mid: "#b1d47f", high: "#ffeb84" },
+  ];
+
+  const O365_DATA_BAR_COLORS = [
+    { id: "blue",   label: "Blue Data Bar",   color: "#638ec6" },
+    { id: "green",  label: "Green Data Bar",  color: "#63c384" },
+    { id: "red",    label: "Red Data Bar",    color: "#ff555a" },
+    { id: "orange", label: "Orange Data Bar", color: "#ffb628" },
+    { id: "teal",   label: "Teal Data Bar",   color: "#008aef" },
+    { id: "purple", label: "Purple Data Bar", color: "#d6007b" },
+  ];
+
+  function interpHexColor(hexA, hexB, t) {
+    const clamped = Math.max(0, Math.min(1, t));
+    const parse = (h) => {
+      const s = String(h || "#ffffff").replace("#", "");
+      return [parseInt(s.slice(0, 2), 16) || 0, parseInt(s.slice(2, 4), 16) || 0, parseInt(s.slice(4, 6), 16) || 0];
+    };
+    const a = parse(hexA), b = parse(hexB);
+    const r = Math.round(a[0] + (b[0] - a[0]) * clamped);
+    const g = Math.round(a[1] + (b[1] - a[1]) * clamped);
+    const bl = Math.round(a[2] + (b[2] - a[2]) * clamped);
+    return `#${[r, g, bl].map((v) => v.toString(16).padStart(2, "0")).join("")}`;
+  }
+
+  function wbComputeCfDecorations(sheet) {
+    const map = new Map();
+    const rules = (sheet && Array.isArray(sheet.cfRules)) ? sheet.cfRules : [];
+    if (!rules.length) return map;
+
+    const getDec = (k) => {
+      let d = map.get(k);
+      if (!d) { d = {}; map.set(k, d); }
+      return d;
+    };
+    const toFiniteNum = (v) => {
+      if (v === "" || v == null) return null;
+      const n = Number(String(v).replace(/,/g, "").replace(/[^\d.-]/g, ""));
+      return Number.isFinite(n) && String(v).match(/\d/) ? n : null;
+    };
+
+    rules.forEach((rule) => {
+      if (!rule || !rule.range) return;
+      const { r1, c1, r2, c2 } = rule.range;
+      const cellsInRange = [];
+      for (let r = r1; r <= r2; r++) {
+        for (let c = c1; c <= c2; c++) {
+          const val = wbEvalCell(sheet, r, c);
+          cellsInRange.push({ key: `${r},${c}`, r, c, val, num: toFiniteNum(val), txt: String(val ?? "").trim() });
+        }
+      }
+      const nums = cellsInRange.map((x) => x.num).filter((n) => n !== null);
+      const minN = nums.length ? Math.min(...nums) : 0;
+      const maxN = nums.length ? Math.max(...nums) : 1;
+      const avgN = nums.length ? nums.reduce((a, b) => a + b, 0) / nums.length : 0;
+
+      if (rule.type === "gt" || rule.type === "lt" || rule.type === "eq" || rule.type === "between") {
+        const v1 = Number(rule.v1);
+        const v2 = Number(rule.v2);
+        cellsInRange.forEach((x) => {
+          if (x.num === null) return;
+          const hit = (rule.type === "gt" && x.num > v1)
+            || (rule.type === "lt" && x.num < v1)
+            || (rule.type === "eq" && x.num === v1)
+            || (rule.type === "between" && x.num >= Math.min(v1, v2) && x.num <= Math.max(v1, v2));
+          if (hit) { const d = getDec(x.key); d.bg = rule.bg || "#fecaca"; d.color = rule.color || "#991b1b"; }
+        });
+      } else if (rule.type === "contains") {
+        const q = String(rule.v1 || "").toLowerCase();
+        if (!q) return;
+        cellsInRange.forEach((x) => {
+          if (x.txt.toLowerCase().includes(q)) {
+            const d = getDec(x.key);
+            d.bg = rule.bg || "#fef08a";
+            d.color = rule.color || "#854d0e";
+          }
+        });
+      } else if (rule.type === "duplicate") {
+        const counts = new Map();
+        cellsInRange.forEach((x) => {
+          if (!x.txt) return;
+          const k = x.txt.toLowerCase();
+          counts.set(k, (counts.get(k) || 0) + 1);
+        });
+        cellsInRange.forEach((x) => {
+          if (x.txt && counts.get(x.txt.toLowerCase()) > 1) {
+            const d = getDec(x.key);
+            d.bg = rule.bg || "#fecaca";
+            d.color = rule.color || "#991b1b";
+          }
+        });
+      } else if (rule.type === "topN" || rule.type === "bottomN") {
+        const n = Math.max(1, parseInt(rule.v1, 10) || 10);
+        const sorted = [...nums].sort((a, b) => rule.type === "topN" ? b - a : a - b);
+        const cutoff = sorted[Math.min(n - 1, sorted.length - 1)];
+        cellsInRange.forEach((x) => {
+          if (x.num === null || !sorted.length) return;
+          const hit = rule.type === "topN" ? x.num >= cutoff : x.num <= cutoff;
+          if (hit) { const d = getDec(x.key); d.bg = rule.bg || "#bbf7d0"; d.color = rule.color || "#166534"; }
+        });
+      } else if (rule.type === "aboveAvg" || rule.type === "belowAvg") {
+        cellsInRange.forEach((x) => {
+          if (x.num === null || !nums.length) return;
+          const hit = rule.type === "aboveAvg" ? x.num > avgN : x.num < avgN;
+          if (hit) { const d = getDec(x.key); d.bg = rule.bg || "#bbf7d0"; d.color = rule.color || "#166534"; }
+        });
+      } else if (rule.type === "dataBar") {
+        const span = Math.max(0.0001, maxN - Math.min(0, minN));
+        cellsInRange.forEach((x) => {
+          if (x.num === null) return;
+          const pct = Math.max(4, Math.min(100, Math.round(((x.num - Math.min(0, minN)) / span) * 100)));
+          getDec(x.key).dataBar = { pct, color: rule.barColor || "#638ec6" };
+        });
+      } else if (rule.type === "colorScale") {
+        const sc = O365_COLOR_SCALES.find((s) => s.id === rule.scaleId) || O365_COLOR_SCALES[0];
+        const span = Math.max(0.0001, maxN - minN);
+        cellsInRange.forEach((x) => {
+          if (x.num === null || !nums.length) return;
+          const t = (x.num - minN) / span;
+          const bg = t < 0.5 ? interpHexColor(sc.low, sc.mid, t * 2) : interpHexColor(sc.mid, sc.high, (t - 0.5) * 2);
+          const d = getDec(x.key);
+          d.bg = bg;
+          d.color = isDarkHexColor(bg) ? "#ffffff" : "#0f172a";
+        });
+      } else if (rule.type === "iconSet") {
+        const span = Math.max(0.0001, maxN - minN);
+        const set = rule.iconSet || "traffic";
+        cellsInRange.forEach((x) => {
+          if (x.num === null || !nums.length) return;
+          const t = (x.num - minN) / span;
+          let icon = "●";
+          if (set === "traffic") icon = t >= 0.66 ? "🟢" : t >= 0.33 ? "🟡" : "🔴";
+          else if (set === "arrows") icon = t >= 0.66 ? "⬆️" : t >= 0.33 ? "➡️" : "⬇️";
+          else if (set === "checks") icon = t >= 0.66 ? "✅" : t >= 0.33 ? "⚠️" : "❌";
+          else icon = t >= 0.66 ? "★" : t >= 0.33 ? "◐" : "☆";
+          getDec(x.key).icon = icon;
+        });
+      }
+    });
+    return map;
+  }
+
+  function parseRangeStrToCoords(rangeStr, sheet) {
+    const clean = String(rangeStr || "").trim().toUpperCase().replace(/\$/g, "");
+    const parts = clean.split(":");
+    const parseOne = (tok) => {
+      const m = tok.match(/^([A-Z]{1,3})(\d+)$/);
+      if (!m) return null;
+      return { r: Math.max(0, parseInt(m[2], 10) - 1), c: Math.max(0, lettersToColIdx(m[1])) };
+    };
+    const a = parseOne(parts[0]);
+    if (!a) return { r1: 0, c1: 0, r2: Math.min(20, (sheet.rowCount || 30) - 1), c2: Math.min(10, (sheet.colCount || 15) - 1) };
+    const b = parts[1] ? parseOne(parts[1]) : a;
+    if (!b) return { r1: a.r, c1: a.c, r2: a.r, c2: a.c };
+    return { r1: Math.min(a.r, b.r), c1: Math.min(a.c, b.c), r2: Math.max(a.r, b.r), c2: Math.max(a.c, b.c) };
+  }
+
+  function formatCoordsToRangeStr(rng) {
+    return `${colIndexToLetter(rng.c1)}${rng.r1 + 1}:${colIndexToLetter(rng.c2)}${rng.r2 + 1}`;
+  }
+
+  function describeCfRule(rule) {
+    if (!rule) return "";
+    const map = {
+      gt: `Value > ${rule.v1}`,
+      lt: `Value < ${rule.v1}`,
+      eq: `Value = ${rule.v1}`,
+      between: `Between ${rule.v1} and ${rule.v2}`,
+      contains: `Text contains "${rule.v1}"`,
+      duplicate: "Duplicate Values",
+      topN: `Top ${rule.v1 || 10} Items`,
+      bottomN: `Bottom ${rule.v1 || 10} Items`,
+      aboveAvg: "Above Average",
+      belowAvg: "Below Average",
+      dataBar: `Data Bar (${rule.barColor || "#638ec6"})`,
+      colorScale: `Colour Scale (${(O365_COLOR_SCALES.find((s) => s.id === rule.scaleId) || {}).label || rule.scaleId})`,
+      iconSet: `Icon Set (${rule.iconSet || "traffic"})`,
+    };
+    return map[rule.type] || rule.type;
+  }
+
+  function addWbCfRule(sec, sheet, ruleObj) {
+    if (!sheet) return;
+    if (!Array.isArray(sheet.cfRules)) sheet.cfRules = [];
+    sheet.cfRules.push({ id: `cf_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`, ...ruleObj });
+    commitActiveSubSheet(sec);
+    saveJSON(STORAGE_KEY_SECTIONS, state.sections);
+    syncWorkspaceToCloud();
+    renderPreservingTableScroll(null);
+  }
+
+  function openCfRuleEditorModal(sec, sheet, initialType) {
+    const rng = wbNormalizedRange();
+    const defaultRange = formatCoordsToRangeStr(
+      (rng.rs === rng.re && rng.cs === rng.ce)
+        ? { r1: 0, c1: rng.cs, r2: Math.min(25, (sheet.rowCount || 30) - 1), c2: rng.ce }
+        : { r1: rng.rs, c1: rng.cs, r2: rng.re, c2: rng.ce }
+    );
+    openExcelToolModal(
+      "New Conditional Formatting Rule",
+      "Create any custom rule for your Excel worksheet (highlights, top/bottom, data bars, colour scales, or icon sets)",
+      `
+        <div class="form-field" style="margin-bottom:10px;">
+          <label for="cfRuleTypeSel">Rule Type</label>
+          <select id="cfRuleTypeSel">
+            <option value="gt" ${initialType === "gt" ? "selected" : ""}>Greater Than (&gt;)</option>
+            <option value="lt" ${initialType === "lt" ? "selected" : ""}>Less Than (&lt;)</option>
+            <option value="between" ${initialType === "between" ? "selected" : ""}>Between two values</option>
+            <option value="eq" ${initialType === "eq" ? "selected" : ""}>Equal To (=)</option>
+            <option value="contains" ${initialType === "contains" ? "selected" : ""}>Text that Contains</option>
+            <option value="duplicate" ${initialType === "duplicate" ? "selected" : ""}>Duplicate Values</option>
+            <option value="topN" ${initialType === "topN" ? "selected" : ""}>Top N Items</option>
+            <option value="bottomN" ${initialType === "bottomN" ? "selected" : ""}>Bottom N Items</option>
+            <option value="aboveAvg" ${initialType === "aboveAvg" ? "selected" : ""}>Above Average</option>
+            <option value="belowAvg" ${initialType === "belowAvg" ? "selected" : ""}>Below Average</option>
+            <option value="dataBar" ${initialType === "dataBar" ? "selected" : ""}>Data Bars</option>
+            <option value="colorScale" ${initialType === "colorScale" ? "selected" : ""}>Colour Scale</option>
+            <option value="iconSet" ${initialType === "iconSet" ? "selected" : ""}>Icon Set</option>
+          </select>
+        </div>
+        <div class="form-field" style="margin-bottom:10px;">
+          <label for="cfRuleRangeInp">Applies To Range (e.g., A1:F30)</label>
+          <input type="text" id="cfRuleRangeInp" value="${escapeHtml(defaultRange)}" />
+        </div>
+        <div style="display:flex;gap:8px;margin-bottom:10px;" id="cfRuleValRow">
+          <div class="form-field" style="flex:1;">
+            <label for="cfRuleVal1Inp">Value / Text / N</label>
+            <input type="text" id="cfRuleVal1Inp" placeholder="e.g., 100 or Paid or 10" value="${initialType === "topN" || initialType === "bottomN" ? "10" : ""}" />
+          </div>
+          <div class="form-field" style="flex:1;display:${initialType === "between" ? "block" : "none"};" id="cfRuleVal2Wrap">
+            <label for="cfRuleVal2Inp">Max Value</label>
+            <input type="text" id="cfRuleVal2Inp" placeholder="e.g., 500" />
+          </div>
+        </div>
+        <div style="display:flex;gap:12px;margin-bottom:14px;align-items:center;flex-wrap:wrap;">
+          <label style="font-size:12px;font-weight:600;display:flex;align-items:center;gap:6px;">
+            Fill Color <input type="color" id="cfRuleBgInp" value="#bbf7d0" />
+          </label>
+          <label style="font-size:12px;font-weight:600;display:flex;align-items:center;gap:6px;">
+            Text Color <input type="color" id="cfRuleFgInp" value="#166534" />
+          </label>
+          <select id="cfScalePickSel" style="display:none;font-size:12px;padding:4px 6px;">
+            ${O365_COLOR_SCALES.map((s) => `<option value="${s.id}">${s.label}</option>`).join("")}
+          </select>
+          <select id="cfIconPickSel" style="display:none;font-size:12px;padding:4px 6px;">
+            <option value="traffic">Traffic Lights (🟢🟡🔴)</option>
+            <option value="arrows">Arrows (⬆️➡️⬇️)</option>
+            <option value="checks">Status (✅⚠️❌)</option>
+            <option value="stars">Stars (★◐☆)</option>
+          </select>
+        </div>
+        <div style="display:flex;justify-content:flex-end;gap:8px;">
+          <button type="button" class="btn btn-secondary btn-sm" id="cfCancelBtn">Cancel</button>
+          <button type="button" class="btn btn-primary btn-sm" id="cfSaveRuleBtn">✓ Apply Rule</button>
+        </div>
+      `
+    );
+    const typeSel = document.getElementById("cfRuleTypeSel");
+    const v2Wrap = document.getElementById("cfRuleVal2Wrap");
+    const scaleSel = document.getElementById("cfScalePickSel");
+    const iconSel = document.getElementById("cfIconPickSel");
+    const syncFields = () => {
+      const t = typeSel.value;
+      if (v2Wrap) v2Wrap.style.display = t === "between" ? "block" : "none";
+      if (scaleSel) scaleSel.style.display = t === "colorScale" ? "inline-block" : "none";
+      if (iconSel) iconSel.style.display = t === "iconSet" ? "inline-block" : "none";
+    };
+    typeSel.addEventListener("change", syncFields);
+    syncFields();
+    document.getElementById("cfCancelBtn").addEventListener("click", closeDynamicOverlay);
+    document.getElementById("cfSaveRuleBtn").addEventListener("click", () => {
+      const t = typeSel.value;
+      const range = parseRangeStrToCoords(document.getElementById("cfRuleRangeInp").value, sheet);
+      const v1 = document.getElementById("cfRuleVal1Inp").value.trim();
+      const v2 = document.getElementById("cfRuleVal2Inp").value.trim();
+      const bg = document.getElementById("cfRuleBgInp").value;
+      const color = document.getElementById("cfRuleFgInp").value;
+      closeDynamicOverlay();
+      addWbCfRule(sec, sheet, {
+        type: t,
+        range,
+        v1,
+        v2,
+        bg,
+        color,
+        barColor: bg,
+        scaleId: scaleSel ? scaleSel.value : "gyr",
+        iconSet: iconSel ? iconSel.value : "traffic",
+      });
+      showToast(`🎨 Added Conditional Formatting rule (${describeCfRule({ type: t, v1, v2, barColor: bg, scaleId: scaleSel && scaleSel.value, iconSet: iconSel && iconSel.value })})`);
+    });
+  }
+
+  function openCfManageRulesModal(sec, sheet) {
+    const rules = (sheet && Array.isArray(sheet.cfRules)) ? sheet.cfRules : [];
+    const listHTML = rules.length
+      ? rules.map((r) => `
+          <div class="wb-cf-rule-row">
+            <div>
+              <strong>${escapeHtml(describeCfRule(r))}</strong>
+              <div style="font-size:11px;color:#64748b;">Range: <code>${escapeHtml(formatCoordsToRangeStr(r.range))}</code></div>
+            </div>
+            <div style="display:flex;align-items:center;gap:6px;">
+              <span class="wb-cf-rule-preview" style="background:${escapeHtml(r.bg || "#e2e8f0")};color:${escapeHtml(r.color || "#0f172a")};">Aa</span>
+              <button type="button" class="btn btn-secondary btn-sm" data-cf-del="${escapeHtml(r.id)}" style="color:#dc2626;">🗑 Delete</button>
+            </div>
+          </div>
+        `).join("")
+      : `<p style="font-size:12.5px;color:#64748b;padding:12px 0;">No conditional formatting rules on "${escapeHtml(sheet.name)}" yet. Click <strong>+ New Rule</strong> to add any custom rule!</p>`;
+    openExcelToolModal(
+      `Manage Rules — ${sheet.name}`,
+      "Add, view, or delete any Conditional Formatting rule on this worksheet tab",
+      `
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+          <strong style="font-size:12px;">${rules.length} active rule(s)</strong>
+          <div style="display:flex;gap:6px;">
+            <button type="button" class="btn btn-primary btn-sm" id="cfMgrNewBtn">+ New Rule</button>
+            ${rules.length ? `<button type="button" class="btn btn-secondary btn-sm" id="cfMgrClearAllBtn" style="color:#dc2626;">Clear All</button>` : ""}
+          </div>
+        </div>
+        <div style="max-height:300px;overflow-y:auto;">${listHTML}</div>
+      `
+    );
+    document.getElementById("cfMgrNewBtn").addEventListener("click", () => openCfRuleEditorModal(sec, sheet, "gt"));
+    const clrAll = document.getElementById("cfMgrClearAllBtn");
+    if (clrAll) clrAll.addEventListener("click", () => {
+      sheet.cfRules = [];
+      commitActiveSubSheet(sec);
+      saveJSON(STORAGE_KEY_SECTIONS, state.sections);
+      syncWorkspaceToCloud();
+      closeDynamicOverlay();
+      renderPreservingTableScroll(null);
+      showToast("Cleared all Conditional Formatting rules");
+    });
+    document.querySelectorAll("[data-cf-del]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        sheet.cfRules = sheet.cfRules.filter((r) => r.id !== btn.dataset.cfDel);
+        commitActiveSubSheet(sec);
+        saveJSON(STORAGE_KEY_SECTIONS, state.sections);
+        syncWorkspaceToCloud();
+        openCfManageRulesModal(sec, sheet);
+        renderPreservingTableScroll(null);
+      });
+    });
+  }
+
+  function openO365ConditionalFormattingMenu(anchorEl, sec) {
+    const isWb = isWorkbookSheet(sec);
+    const sheet = isWb ? getActiveWbSheet(sec) : null;
+    const rng = isWb ? wbNormalizedRange() : null;
+    const selRangeObj = isWb
+      ? ((rng.rs === rng.re && rng.cs === rng.ce)
+          ? { r1: 0, c1: rng.cs, r2: Math.min(25, (sheet.rowCount || 30) - 1), c2: rng.ce }
+          : { r1: rng.rs, c1: rng.cs, r2: rng.re, c2: rng.ce })
+      : null;
+
+    const scaleTiles = O365_COLOR_SCALES.map((sc) => `
+      <button type="button" class="o365-cs-scale-tile" data-cf-scale="${sc.id}" title="${sc.label}">
+        <span style="background:${sc.high};"></span>
+        <span style="background:${sc.mid};"></span>
+        <span style="background:${sc.low};"></span>
+      </button>
+    `).join("");
+
+    const dataBarItems = O365_DATA_BAR_COLORS.map((db) => `
+      <button type="button" class="o365-cf-row" data-cf-bar="${db.color}">
+        <span class="cf-ico" style="color:${db.color};">▮</span><span class="cf-lbl">${db.label}</span>
+      </button>
+    `).join("");
+
+    const pop = showO365Popover(
+      anchorEl,
+      `
+        <div class="o365-cf-title">Conditional Formatting</div>
+        <div class="o365-cf-item-wrap">
+          <button type="button" class="o365-cf-row"><span class="cf-ico">📊</span><span class="cf-lbl">Highlight Cell Rules</span><span class="cf-chev">›</span></button>
+          <div class="o365-cf-sub">
+            <button type="button" class="o365-cf-row" data-cf-open="gt"><span class="cf-lbl">Greater Than...</span></button>
+            <button type="button" class="o365-cf-row" data-cf-open="lt"><span class="cf-lbl">Less Than...</span></button>
+            <button type="button" class="o365-cf-row" data-cf-open="between"><span class="cf-lbl">Between...</span></button>
+            <button type="button" class="o365-cf-row" data-cf-open="eq"><span class="cf-lbl">Equal To...</span></button>
+            <button type="button" class="o365-cf-row" data-cf-open="contains"><span class="cf-lbl">Text that Contains...</span></button>
+            <button type="button" class="o365-cf-row" data-cf-quick="duplicate"><span class="cf-lbl">Duplicate Values</span></button>
+          </div>
+        </div>
+        <div class="o365-cf-item-wrap">
+          <button type="button" class="o365-cf-row"><span class="cf-ico">↕️</span><span class="cf-lbl">Top/Bottom Rules</span><span class="cf-chev">›</span></button>
+          <div class="o365-cf-sub">
+            <button type="button" class="o365-cf-row" data-cf-quick="topN"><span class="cf-lbl">Top 10 Items</span></button>
+            <button type="button" class="o365-cf-row" data-cf-quick="bottomN"><span class="cf-lbl">Bottom 10 Items</span></button>
+            <button type="button" class="o365-cf-row" data-cf-quick="aboveAvg"><span class="cf-lbl">Above Average</span></button>
+            <button type="button" class="o365-cf-row" data-cf-quick="belowAvg"><span class="cf-lbl">Below Average</span></button>
+          </div>
+        </div>
+        <div class="o365-cf-item-wrap">
+          <button type="button" class="o365-cf-row"><span class="cf-ico">📶</span><span class="cf-lbl">Data Bars</span><span class="cf-chev">›</span></button>
+          <div class="o365-cf-sub">${dataBarItems}</div>
+        </div>
+        <div class="o365-cf-item-wrap">
+          <button type="button" class="o365-cf-row"><span class="cf-ico">🎨</span><span class="cf-lbl">Colour Scales</span><span class="cf-chev">›</span></button>
+          <div class="o365-cf-sub"><div class="o365-cs-scale-grid">${scaleTiles}</div></div>
+        </div>
+        <div class="o365-cf-item-wrap">
+          <button type="button" class="o365-cf-row"><span class="cf-ico">🔺</span><span class="cf-lbl">Icon Sets</span><span class="cf-chev">›</span></button>
+          <div class="o365-cf-sub">
+            <button type="button" class="o365-cf-row" data-cf-icon="traffic"><span class="cf-lbl">🟢 🟡 🔴 Traffic Lights</span></button>
+            <button type="button" class="o365-cf-row" data-cf-icon="arrows"><span class="cf-lbl">⬆️ ➡️ ⬇️ Arrows</span></button>
+            <button type="button" class="o365-cf-row" data-cf-icon="checks"><span class="cf-lbl">✅ ⚠️ ❌ Indicators</span></button>
+            <button type="button" class="o365-cf-row" data-cf-icon="stars"><span class="cf-lbl">★ ◐ ☆ Stars</span></button>
+          </div>
+        </div>
+        <div class="o365-cf-sep"></div>
+        <button type="button" class="o365-cf-row" data-cf-open="gt"><span class="cf-ico">➕</span><span class="cf-lbl">New Rule</span></button>
+        <div class="o365-cf-item-wrap">
+          <button type="button" class="o365-cf-row"><span class="cf-ico">🧹</span><span class="cf-lbl">Clear Rules</span><span class="cf-chev">›</span></button>
+          <div class="o365-cf-sub">
+            <button type="button" class="o365-cf-row" data-cf-clear="sel"><span class="cf-lbl">Clear from Selected Cells</span></button>
+            <button type="button" class="o365-cf-row" data-cf-clear="all"><span class="cf-lbl">Clear from Entire Sheet</span></button>
+          </div>
+        </div>
+        <button type="button" class="o365-cf-row" data-cf-manage="1"><span class="cf-ico">⚙️</span><span class="cf-lbl">Manage Rules</span></button>
+      `,
+      "o365-cf-pop"
+    );
+    if (!pop) return;
+
+    // Flip submenus left if popover is near right edge of viewport
+    const popRect = pop.getBoundingClientRect();
+    if (popRect.right + 210 > window.innerWidth) {
+      pop.querySelectorAll(".o365-cf-item-wrap").forEach((w) => w.classList.add("flip-left"));
+    }
+
+    const ensureWbOnly = () => {
+      if (isWb) return true;
+      const next = !getSheetStyle(sec).condFmt;
+      updateSheetViewSetting(sec, (st) => { st.condFmt = next; }, next ? "🎨 Accounting Conditional Formatting ON (Due = Red, Paid = Green)" : "Conditional Formatting OFF");
+      return false;
+    };
+
+    pop.querySelectorAll("[data-cf-open]").forEach((btn) => btn.addEventListener("click", () => {
+      const t = btn.dataset.cfOpen; closeO365Popover();
+      if (!ensureWbOnly()) return;
+      openCfRuleEditorModal(sec, sheet, t);
+    }));
+    pop.querySelectorAll("[data-cf-quick]").forEach((btn) => btn.addEventListener("click", () => {
+      const t = btn.dataset.cfQuick; closeO365Popover();
+      if (!ensureWbOnly()) return;
+      addWbCfRule(sec, sheet, { type: t, range: selRangeObj, v1: "10", bg: t === "duplicate" ? "#fecaca" : "#bbf7d0", color: t === "duplicate" ? "#991b1b" : "#166534" });
+      showToast(`🎨 Applied ${describeCfRule({ type: t, v1: "10" })}`);
+    }));
+    pop.querySelectorAll("[data-cf-bar]").forEach((btn) => btn.addEventListener("click", () => {
+      const barColor = btn.dataset.cfBar; closeO365Popover();
+      if (!ensureWbOnly()) return;
+      addWbCfRule(sec, sheet, { type: "dataBar", range: selRangeObj, barColor, bg: barColor, color: "#0f172a" });
+      showToast("📶 Added Data Bar conditional formatting");
+    }));
+    pop.querySelectorAll("[data-cf-scale]").forEach((btn) => btn.addEventListener("click", () => {
+      const scaleId = btn.dataset.cfScale; closeO365Popover();
+      if (!ensureWbOnly()) return;
+      addWbCfRule(sec, sheet, { type: "colorScale", range: selRangeObj, scaleId, bg: "#63be7b", color: "#0f172a" });
+      showToast("🎨 Applied Colour Scale");
+    }));
+    pop.querySelectorAll("[data-cf-icon]").forEach((btn) => btn.addEventListener("click", () => {
+      const iconSet = btn.dataset.cfIcon; closeO365Popover();
+      if (!ensureWbOnly()) return;
+      addWbCfRule(sec, sheet, { type: "iconSet", range: selRangeObj, iconSet, bg: "#f8fafc", color: "#0f172a" });
+      showToast(`🔺 Applied Icon Set (${iconSet})`);
+    }));
+    pop.querySelectorAll("[data-cf-clear]").forEach((btn) => btn.addEventListener("click", () => {
+      const mode = btn.dataset.cfClear; closeO365Popover();
+      if (!isWb) { updateSheetViewSetting(sec, (st) => { st.condFmt = false; }, "Cleared Conditional Formatting"); return; }
+      if (mode === "all") sheet.cfRules = [];
+      else sheet.cfRules = (sheet.cfRules || []).filter((r) => (r.range.r2 < selRangeObj.r1 || r.range.r1 > selRangeObj.r2 || r.range.c2 < selRangeObj.c1 || r.range.c1 > selRangeObj.c2));
+      commitActiveSubSheet(sec); saveJSON(STORAGE_KEY_SECTIONS, state.sections); syncWorkspaceToCloud(); renderPreservingTableScroll(null);
+      showToast("🧹 Cleared Conditional Formatting rules");
+    }));
+    const mgrBtn = pop.querySelector("[data-cf-manage]");
+    if (mgrBtn) mgrBtn.addEventListener("click", () => {
+      closeO365Popover();
+      if (!ensureWbOnly()) return;
+      openCfManageRulesModal(sec, sheet);
+    });
+  }
+
+  // 3. Freeze Panes Dropdown Menu (Exact Microsoft 365 Web Excel options)
+  function openO365FreezePanesMenu(anchorEl, sec) {
+    const isWb = isWorkbookSheet(sec);
+    const st = getSheetStyle(sec);
+    const activeRowNum = isWb ? (wbSel.r1 + 1) : 1;
+    const activeColLetter = isWb ? colIndexToLetter(wbSel.c1) : "A";
+    const isFrozen = isWb ? (st.wbFreezeRows > 0 || st.wbFreezeCols > 0) : (st.freezeHeader || st.freezeCols > 0);
+    const pop = showO365Popover(
+      anchorEl,
+      `
+        <button type="button" class="o365-cf-row" data-fz-act="selection"><span class="cf-ico">🧊</span><span class="cf-lbl">Freeze at selection</span></button>
+        <div class="o365-cf-sep"></div>
+        <button type="button" class="o365-cf-row" data-fz-act="top-row"><span class="cf-ico">▔</span><span class="cf-lbl">Top Row</span></button>
+        <button type="button" class="o365-cf-row o365-fz-sub-row" data-fz-act="up-to-row"><span class="cf-lbl">Up to Row ${activeRowNum}</span></button>
+        <div class="o365-cf-sep"></div>
+        <button type="button" class="o365-cf-row" data-fz-act="first-col"><span class="cf-ico">▏</span><span class="cf-lbl">First Column</span></button>
+        <button type="button" class="o365-cf-row o365-fz-sub-row" data-fz-act="up-to-col"><span class="cf-lbl">Up to Column ${activeColLetter}</span></button>
+        ${isFrozen ? `<div class="o365-cf-sep"></div><button type="button" class="o365-cf-row" data-fz-act="unfreeze"><span class="cf-ico">🔓</span><span class="cf-lbl">Unfreeze Panes</span></button>` : ""}
+      `,
+      "o365-freeze-pop"
+    );
+    if (!pop) return;
+    pop.querySelectorAll("[data-fz-act]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const act = btn.dataset.fzAct;
+        closeO365Popover();
+        if (isWb) {
+          if (act === "selection") updateSheetViewSetting(sec, (s) => { s.wbFreezeRows = wbSel.r1; s.wbFreezeCols = wbSel.c1; }, `❄️ Frozen at ${colIndexToLetter(wbSel.c1)}${wbSel.r1 + 1}`);
+          else if (act === "top-row") updateSheetViewSetting(sec, (s) => { s.wbFreezeRows = 1; }, "❄️ Top Row frozen");
+          else if (act === "up-to-row") updateSheetViewSetting(sec, (s) => { s.wbFreezeRows = wbSel.r1 + 1; }, `❄️ Frozen up to Row ${wbSel.r1 + 1}`);
+          else if (act === "first-col") updateSheetViewSetting(sec, (s) => { s.wbFreezeCols = 1; }, "❄️ First Column frozen");
+          else if (act === "up-to-col") updateSheetViewSetting(sec, (s) => { s.wbFreezeCols = wbSel.c1 + 1; }, `❄️ Frozen up to Column ${colIndexToLetter(wbSel.c1)}`);
+          else if (act === "unfreeze") updateSheetViewSetting(sec, (s) => { s.wbFreezeRows = 0; s.wbFreezeCols = 0; }, "🔓 All panes unfrozen");
+        } else {
+          if (act === "top-row" || act === "up-to-row") updateSheetViewSetting(sec, (s) => { s.freezeHeader = true; }, "❄️ Top Header frozen");
+          else if (act === "first-col") updateSheetViewSetting(sec, (s) => { s.freezeCols = 1; }, "❄️ First Column frozen");
+          else if (act === "up-to-col" || act === "selection") updateSheetViewSetting(sec, (s) => { s.freezeHeader = true; s.freezeCols = Math.max(1, s.freezeCols || 1); }, "❄️ Panes frozen");
+          else if (act === "unfreeze") updateSheetViewSetting(sec, (s) => { s.freezeHeader = false; s.freezeCols = 0; }, "🔓 All panes unfrozen");
+        }
+      });
+    });
+  }
+
+  // 4. Focus Cell Toggle + Theme/Standard Colour Matrix Picker
+  const O365_THEME_COLOR_MATRIX = [
+    ["#ffffff","#000000","#eeece1","#1f497d","#4f81bd","#c0504d","#9bbb59","#8064a2","#4bacc6","#f79646"],
+    ["#f2f2f2","#7f7f7f","#ddd9c3","#c6d9f0","#dbe5f1","#f2dcdb","#ebf1dd","#e5e0ec","#dbeef3","#fdeada"],
+    ["#d8d8d8","#595959","#c4bd97","#8db3e2","#b8cce4","#e5b9b7","#d7e3bc","#ccc1d9","#b7dde8","#fbd5b5"],
+    ["#bfbfbf","#3f3f3f","#938953","#548dd4","#95b3d7","#d99694","#c3d69b","#b2a2c7","#92cddc","#fac08f"],
+    ["#a5a5a5","#262626","#494429","#17365d","#366092","#953734","#76923c","#5f497a","#31859b","#e36c09"],
+    ["#7f7f7f","#0c0c0c","#1d1b10","#0f243e","#244061","#632423","#4f6128","#3f3151","#205867","#974806"],
+  ];
+  const O365_STD_COLORS = ["#c00000","#ff0000","#ffc000","#ffff00","#92d050","#00b050","#00b0f0","#0070c0","#002060","#7030a0"];
+
+  function openO365FocusCellMenu(anchorEl, sec) {
+    const st = getSheetStyle(sec);
+    const curColor = st.focusColor || "#d9ead3";
+    const recent = Array.isArray(st.recentFocusColors) && st.recentFocusColors.length ? st.recentFocusColors : ["#d9ead3", "#fff200"];
+    const dots = (arr) => arr.map((hex) => `<button type="button" class="o365-color-dot${curColor.toLowerCase() === hex.toLowerCase() ? " active" : ""}" data-focus-hex="${hex}" style="background:${hex};" title="${hex}"></button>`).join("");
+    const pop = showO365Popover(
+      anchorEl,
+      `
+        <button type="button" class="o365-cf-row" id="focusToggleMenuBtn">
+          <span class="cf-ico">${st.focusCell ? "☑" : "☐"}</span>
+          <span class="cf-lbl"><strong>Focus Cell</strong></span>
+        </button>
+        <div class="o365-cf-sep"></div>
+        <div class="o365-cp-label">Theme Colours</div>
+        <div class="o365-color-matrix">${O365_THEME_COLOR_MATRIX.flat().map((hex) => `<button type="button" class="o365-color-dot${curColor.toLowerCase() === hex.toLowerCase() ? " active" : ""}" data-focus-hex="${hex}" style="background:${hex};" title="${hex}"></button>`).join("")}</div>
+        <div class="o365-cp-label">Standard Colours</div>
+        <div class="o365-color-matrix">${dots(O365_STD_COLORS)}</div>
+        <div class="o365-cp-label">Recent Colours</div>
+        <div style="display:flex;align-items:center;gap:5px;padding:3px 2px;">
+          ${dots(recent.slice(0, 8))}
+          <input type="color" id="focusCustomColorInp" value="${escapeHtml(curColor)}" title="Custom Focus Colour" style="width:24px;height:20px;border:none;padding:0;cursor:pointer;background:transparent;" />
+        </div>
+      `,
+      "o365-cf-pop"
+    );
+    if (!pop) return;
+    const applyFocusHex = (hex) => {
+      closeO365Popover();
+      updateSheetViewSetting(sec, (s) => {
+        s.focusCell = true;
+        s.focusColor = hex;
+        const prevRec = Array.isArray(s.recentFocusColors) ? s.recentFocusColors : [];
+        s.recentFocusColors = [hex, ...prevRec.filter((x) => x.toLowerCase() !== hex.toLowerCase())].slice(0, 6);
+      }, `╋ Focus Cell ON (${hex})`);
+    };
+    pop.querySelector("#focusToggleMenuBtn").addEventListener("click", () => {
+      closeO365Popover();
+      const next = !getSheetStyle(sec).focusCell;
+      updateSheetViewSetting(sec, (s) => { s.focusCell = next; }, next ? "╋ Focus Cell ON" : "Focus Cell OFF");
+    });
+    pop.querySelectorAll("[data-focus-hex]").forEach((b) => b.addEventListener("click", () => applyFocusHex(b.dataset.focusHex)));
+    const customInp = pop.querySelector("#focusCustomColorInp");
+    if (customInp) customInp.addEventListener("change", (e) => applyFocusHex(e.target.value));
+  }
+
+  // 5. All-Sheets List & Tab Color Popover + Workbook Statistics Modal + Zoom Preset Menu
+  const WB_TAB_COLORS = ["#16a34a", "#f59e0b", "#ef4444", "#2563eb", "#7c3aed", "#0891b2", "#ec4899", "#fb923c", "#64748b", ""];
+
+  function openWbAllTabsPopover(anchorEl, sec) {
+    const wb = sec.workbookData;
+    const ro = isViewerMode();
+    if (!wb || !Array.isArray(wb.sheets)) return;
+    const rows = wb.sheets.map((s) => `
+      <div style="padding:5px 6px;border-bottom:1px solid #e2e8f0;">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+          <button type="button" class="o365-cf-row" data-jump-tab="${escapeHtml(s.id)}" style="padding:3px 4px;font-weight:${s.id === wb.activeSheetId ? "800" : "600"};">
+            <span style="width:12px;height:12px;border-radius:3px;background:${escapeHtml(s.tabColor || "#cbd5e1")};display:inline-block;flex-shrink:0;"></span>
+            <span class="cf-lbl">${escapeHtml(s.name)}</span>
+          </button>
+          ${ro ? "" : `<button type="button" class="btn-xs-sheet" data-ren-tab="${escapeHtml(s.id)}" title="Rename">✎</button>`}
+        </div>
+        ${ro ? "" : `<div class="wb-tab-color-dots">${WB_TAB_COLORS.map((c) => `<button type="button" class="wb-tab-color-dot" data-col-tab="${escapeHtml(s.id)}" data-col-val="${c}" style="background:${c || "#f8fafc"};" title="${c || "Clear color"}"></button>`).join("")}</div>`}
+      </div>
+    `).join("");
+    const pop = showO365Popover(anchorEl, `<div class="o365-cf-title">All Sheets (${wb.sheets.length})</div><div style="max-height:320px;overflow-y:auto;">${rows}</div>`, "o365-cf-pop");
+    if (!pop) return;
+    pop.querySelectorAll("[data-jump-tab]").forEach((b) => b.addEventListener("click", () => {
+      wb.activeSheetId = b.dataset.jumpTab;
+      wbSel.r1 = wbSel.r2 = 0; wbSel.c1 = wbSel.c2 = 0;
+      closeO365Popover();
+      commitActiveSubSheet(sec); saveJSON(STORAGE_KEY_SECTIONS, state.sections); render();
+    }));
+    pop.querySelectorAll("[data-ren-tab]").forEach((b) => b.addEventListener("click", () => {
+      const target = wb.sheets.find((s) => s.id === b.dataset.renTab);
+      if (!target) return;
+      const n = prompt("Rename sheet tab:", target.name);
+      if (!n || !n.trim()) return;
+      target.name = n.trim().slice(0, 32);
+      closeO365Popover(); commitActiveSubSheet(sec); saveJSON(STORAGE_KEY_SECTIONS, state.sections); syncWorkspaceToCloud(); render();
+    }));
+    pop.querySelectorAll("[data-col-tab]").forEach((b) => b.addEventListener("click", () => {
+      const target = wb.sheets.find((s) => s.id === b.dataset.colTab);
+      if (!target) return;
+      if (b.dataset.colVal) target.tabColor = b.dataset.colVal;
+      else delete target.tabColor;
+      closeO365Popover(); commitActiveSubSheet(sec); saveJSON(STORAGE_KEY_SECTIONS, state.sections); syncWorkspaceToCloud(); render();
+    }));
+  }
+
+  function openWbStatsModal(sec) {
+    const wb = sec.workbookData;
+    const sheet = getActiveWbSheet(sec);
+    if (!wb || !sheet) return;
+    const cellEntries = Object.values(sheet.cells || {});
+    const nonEmpty = cellEntries.filter((c) => c && ((c.v !== "" && c.v != null) || c.f)).length;
+    const formulas = cellEntries.filter((c) => c && c.f).length;
+    const totalAllCells = wb.sheets.reduce((sum, s) => sum + Object.keys(s.cells || {}).length, 0);
+    const totalAllFormulas = wb.sheets.reduce((sum, s) => sum + Object.values(s.cells || {}).filter((c) => c && c.f).length, 0);
+    openExcelToolModal(
+      "Workbook Statistics",
+      `Summary for "${wb.fileName || sec.label}"`,
+      `
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;font-size:12.5px;">
+          <div style="padding:10px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;">
+            <strong style="display:block;margin-bottom:6px;">Current Sheet (${escapeHtml(sheet.name)})</strong>
+            <div>Dimensions: <b>${sheet.rowCount} × ${sheet.colCount}</b></div>
+            <div>Non-empty cells: <b>${nonEmpty}</b></div>
+            <div>Formulas: <b>${formulas}</b></div>
+            <div>Merged areas: <b>${(sheet.merges || []).length}</b></div>
+            <div>CF Rules: <b>${(sheet.cfRules || []).length}</b></div>
+          </div>
+          <div style="padding:10px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;">
+            <strong style="display:block;margin-bottom:6px;">Entire Workbook</strong>
+            <div>Total Sheets / Tabs: <b>${wb.sheets.length}</b></div>
+            <div>Total Stored Cells: <b>${totalAllCells}</b></div>
+            <div>Total Live Formulas: <b>${totalAllFormulas}</b></div>
+          </div>
+        </div>
+      `
+    );
+  }
+
+  function openWbZoomPresetMenu(anchorEl, sec) {
+    const presets = [50, 75, 85, 100, 125, 150, 200];
+    const cur = Number(getSheetStyle(sec).zoom) || 100;
+    const pop = showO365Popover(
+      anchorEl,
+      presets.map((z) => `<button type="button" class="o365-cf-row" data-zoom-pick="${z}"><span class="cf-ico">${cur === z ? "●" : ""}</span><span class="cf-lbl"><strong>${z}%</strong></span></button>`).join(""),
+      "o365-freeze-pop"
+    );
+    if (!pop) return;
+    pop.querySelectorAll("[data-zoom-pick]").forEach((b) => b.addEventListener("click", () => {
+      const z = Number(b.dataset.zoomPick);
+      closeO365Popover();
+      updateSheetViewSetting(sec, (s) => { s.zoom = z; });
+    }));
+  }
+
   function bindWorkbookEvents(sec) {
     const tbl = document.getElementById("activeExcelTable");
     const sheet = getActiveWbSheet(sec);
@@ -8365,6 +9321,8 @@
 
     const refreshWbUI = () => {
       const rng = wbNormalizedRange();
+      const stNow = getSheetStyle(sec);
+      const focusOn = Boolean(stNow.focusCell);
       tbl.querySelectorAll("td.wb-cell").forEach((td) => {
         const r = Number(td.dataset.wbR);
         const c = Number(td.dataset.wbC);
@@ -8374,6 +9332,8 @@
         const overlaps = !(r + rs - 1 < rng.rs || r > rng.re || c + cs - 1 < rng.cs || c > rng.ce);
         td.classList.toggle("wb-selected", isPrimary);
         td.classList.toggle("wb-in-range", !isPrimary && overlaps);
+        td.classList.toggle("wb-focus-axis", focusOn && (r === wbSel.r1 || c === wbSel.c1));
+        td.classList.toggle("wb-focus-cross", focusOn && isPrimary);
       });
       tbl.querySelectorAll("[data-wb-colhdr]").forEach((th) => {
         const c = Number(th.dataset.wbColhdr);
@@ -8394,6 +9354,32 @@
       if (fx && document.activeElement !== fx) {
         const cell = sheet.cells[`${wbSel.r1},${wbSel.c1}`];
         fx.value = cell ? (cell.f ? cell.f : (cell.v != null ? String(cell.v) : "")) : "";
+      }
+      // Live selection statistics in sticky bottom status bar
+      const statsEl = document.getElementById("wbLiveSelStats");
+      if (statsEl) {
+        const nums = [];
+        let nonEmpty = 0;
+        const limit = 2500;
+        let checked = 0;
+        for (let r = rng.rs; r <= rng.re && checked < limit; r++) {
+          for (let c = rng.cs; c <= rng.ce && checked < limit; c++, checked++) {
+            const v = wbEvalCell(sheet, r, c);
+            if (v !== "" && v != null) {
+              nonEmpty++;
+              const n = Number(String(v).replace(/,/g, ""));
+              if (Number.isFinite(n) && String(v).match(/\d/)) nums.push(n);
+            }
+          }
+        }
+        if (nums.length >= 2) {
+          const sum = nums.reduce((a, b) => a + b, 0);
+          statsEl.textContent = `Average: ${(sum / nums.length).toLocaleString("en-US", { maximumFractionDigits: 2 })}  •  Count: ${nonEmpty}  •  Sum: ${sum.toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
+        } else if (nonEmpty > 1) {
+          statsEl.textContent = `Count: ${nonEmpty}`;
+        } else {
+          statsEl.textContent = "";
+        }
       }
       const delColsBtn = document.getElementById("ribbonDelColsBtn");
       if (delColsBtn) delColsBtn.disabled = ro;
@@ -8825,13 +9811,22 @@
     if (decInc && !ro) decInc.addEventListener("click", () => applyExcelFormatChange(sec, (p) => ({ ...p, numFmt: p.numFmt || "number", decimals: Math.min(4, (typeof p.decimals === "number" ? p.decimals : 1) + 1) })));
     const decDec = document.getElementById("ribbonDecDecBtn");
     if (decDec && !ro) decDec.addEventListener("click", () => applyExcelFormatChange(sec, (p) => ({ ...p, numFmt: p.numFmt || "number", decimals: Math.max(0, (typeof p.decimals === "number" ? p.decimals : 2) - 1) })));
+    const condFmtB = document.getElementById("ribbonCondFmtBtn");
+    if (condFmtB) {
+      condFmtB.addEventListener("mousedown", (e) => e.preventDefault());
+      condFmtB.addEventListener("click", (e) => {
+        e.stopPropagation();
+        openO365ConditionalFormattingMenu(condFmtB, sec);
+      });
+    }
     const tblThemeB = document.getElementById("ribbonTableThemeBtn");
-    if (tblThemeB) tblThemeB.addEventListener("click", () => {
-      const themes = ["default", "excel-green", "excel-blue", "excel-slate", "excel-purple", "excel-crimson"];
-      const curT = getSheetStyle(sec).tableTheme || "default";
-      const nextT = themes[(themes.indexOf(curT) + 1) % themes.length];
-      updateSheetViewSetting(sec, (st) => { st.tableTheme = nextT; }, `Theme: ${nextT}`);
-    });
+    if (tblThemeB) {
+      tblThemeB.addEventListener("mousedown", (e) => e.preventDefault());
+      tblThemeB.addEventListener("click", (e) => {
+        e.stopPropagation();
+        openO365TableDesignGallery(tblThemeB, sec);
+      });
+    }
     const addRowsHelper = (n) => { sheet.rowCount = (Number(sheet.rowCount) || 30) + n; commitActiveSubSheet(sec); saveJSON(STORAGE_KEY_SECTIONS, state.sections); syncWorkspaceToCloud(); renderPreservingTableScroll(null); showToast(`+${n} rows added`); };
     const addColsHelper = (n) => { sheet.colCount = (Number(sheet.colCount) || 15) + n; commitActiveSubSheet(sec); saveJSON(STORAGE_KEY_SECTIONS, state.sections); syncWorkspaceToCloud(); renderPreservingTableScroll(null); showToast(`+${n} columns added`); };
     const rAddRow = document.getElementById("ribbonAddRowBtn"); if (rAddRow && !ro) rAddRow.addEventListener("click", () => addRowsHelper(1));
@@ -8872,7 +9867,33 @@
     const vGrid = document.getElementById("viewToggleGridlinesBtn"); if (vGrid) vGrid.addEventListener("click", () => updateSheetViewSetting(sec, (st) => { st.showGridlines = !st.showGridlines; }));
     const vHead = document.getElementById("viewToggleHeadingsBtn"); if (vHead) vHead.addEventListener("click", () => updateSheetViewSetting(sec, (st) => { st.showHeadings = !st.showHeadings; }));
     const vFx = document.getElementById("viewToggleFormulaBtn"); if (vFx) vFx.addEventListener("click", () => updateSheetViewSetting(sec, (st) => { st.showFormulaBar = !st.showFormulaBar; }));
-    const vFzH = document.getElementById("viewFreezeHeaderBtn"); if (vFzH) vFzH.addEventListener("click", () => updateSheetViewSetting(sec, (st) => { st.freezeHeader = !st.freezeHeader; }));
+    const vFzMenu = document.getElementById("o365FreezeMenuBtn");
+    if (vFzMenu) {
+      vFzMenu.addEventListener("mousedown", (e) => e.preventDefault());
+      vFzMenu.addEventListener("click", (e) => { e.stopPropagation(); openO365FreezePanesMenu(vFzMenu, sec); });
+    }
+    const vFzCol1 = document.getElementById("viewFreezeCol1Btn");
+    if (vFzCol1) vFzCol1.addEventListener("click", () => updateSheetViewSetting(sec, (st) => { st.wbFreezeCols = st.wbFreezeCols === 1 ? 0 : 1; }, getSheetStyle(sec).wbFreezeCols === 1 ? "First column unfrozen" : "❄️ First Column frozen"));
+    const vFzH2 = document.getElementById("viewFreezeHeader2ColsBtn");
+    if (vFzH2) vFzH2.addEventListener("click", () => updateSheetViewSetting(sec, (st) => { st.wbFreezeRows = 1; st.wbFreezeCols = 2; }, "❄️ Top Row + 2 Columns frozen"));
+    const vUnfz = document.getElementById("viewUnfreezeAllBtn");
+    if (vUnfz) vUnfz.addEventListener("click", () => updateSheetViewSetting(sec, (st) => { st.wbFreezeRows = 0; st.wbFreezeCols = 0; st.freezeHeader = false; st.freezeCols = 0; }, "🔓 All panes unfrozen"));
+    const vFocusTog = document.getElementById("viewFocusCellToggleBtn");
+    if (vFocusTog) vFocusTog.addEventListener("click", () => {
+      const next = !getSheetStyle(sec).focusCell;
+      updateSheetViewSetting(sec, (st) => { st.focusCell = next; }, next ? "╋ Focus Cell ON" : "Focus Cell OFF");
+    });
+    const vFocusDrop = document.getElementById("viewFocusCellDropBtn");
+    if (vFocusDrop) {
+      vFocusDrop.addEventListener("mousedown", (e) => e.preventDefault());
+      vFocusDrop.addEventListener("click", (e) => { e.stopPropagation(); openO365FocusCellMenu(vFocusDrop, sec); });
+    }
+    const vZoomOut = document.getElementById("viewZoomOutBtn");
+    if (vZoomOut) vZoomOut.addEventListener("click", () => updateSheetViewSetting(sec, (st) => { st.zoom = Math.max(50, (Number(st.zoom) || 100) - 10); }));
+    const vZoomReset = document.getElementById("viewZoomResetBtn");
+    if (vZoomReset) vZoomReset.addEventListener("click", () => updateSheetViewSetting(sec, (st) => { st.zoom = 100; }));
+    const vZoomIn = document.getElementById("viewZoomInBtn");
+    if (vZoomIn) vZoomIn.addEventListener("click", () => updateSheetViewSetting(sec, (st) => { st.zoom = Math.min(200, (Number(st.zoom) || 100) + 10); }));
     const vFs = document.getElementById("viewFullScreenBtn"); if (vFs) vFs.addEventListener("click", () => { state.fullScreenSheet = !state.fullScreenSheet; renderPreservingTableScroll(null); });
     const tFs = document.getElementById("ribbonTabFullScreenBtn"); if (tFs) tFs.addEventListener("click", () => { state.fullScreenSheet = !state.fullScreenSheet; renderPreservingTableScroll(null); });
     const vNorm = document.getElementById("viewNormalBtn"); if (vNorm) vNorm.addEventListener("click", () => { state.fullScreenSheet = false; updateSheetViewSetting(sec, (st) => { st.pageLayoutView = false; }); });
@@ -8984,6 +10005,27 @@
         render();
       });
     });
+
+    // Bottom Tab Scroll & All-Sheets List + Workbook Statistics Status Bar Controls
+    const tabScrollStrip = document.getElementById("wbTabsScrollStrip");
+    const tScrollL = document.getElementById("wbTabScrollLeft");
+    if (tScrollL && tabScrollStrip) tScrollL.addEventListener("click", () => { tabScrollStrip.scrollLeft -= 140; });
+    const tScrollR = document.getElementById("wbTabScrollRight");
+    if (tScrollR && tabScrollStrip) tScrollR.addEventListener("click", () => { tabScrollStrip.scrollLeft += 140; });
+    const allTabsBtn = document.getElementById("wbAllTabsBtn");
+    if (allTabsBtn) allTabsBtn.addEventListener("click", (e) => { e.stopPropagation(); openWbAllTabsPopover(allTabsBtn, sec); });
+    const statsBarBtn = document.getElementById("wbStatsBarBtn");
+    if (statsBarBtn) statsBarBtn.addEventListener("click", () => openWbStatsModal(sec));
+    const kbBtn = document.getElementById("wbShortcutsBtn");
+    if (kbBtn) kbBtn.addEventListener("click", () => showToast("Shortcuts: Double-click cell to edit • Arrows navigate • Delete clear • Ctrl+C/X/V • Esc exit fullscreen"));
+    const helpStatusB = document.getElementById("wbHelpStatusBtn");
+    if (helpStatusB) helpStatusB.addEventListener("click", () => showToast(`ZF Employee Accounting v${CURRENT_APP_VERSION}`));
+    const expStatusB = document.getElementById("wbExportStatusBtn");
+    if (expStatusB) expStatusB.addEventListener("click", () => exportWbSheetCSV(sec));
+    const zoomPresetB = document.getElementById("wbZoomPresetBtn");
+    if (zoomPresetB) zoomPresetB.addEventListener("click", (e) => { e.stopPropagation(); openWbZoomPresetMenu(zoomPresetB, sec); });
+    const fsStatusB = document.getElementById("wbFullScreenStatusBtn");
+    if (fsStatusB) fsStatusB.addEventListener("click", () => { state.fullScreenSheet = !state.fullScreenSheet; renderPreservingTableScroll(null); });
 
     // Zoom Controls (bottom-right)
     const setZoom = (z) => updateSheetViewSetting(sec, (st) => { st.zoom = Math.min(200, Math.max(50, Math.round(Number(z) || 100))); });
@@ -12135,7 +13177,7 @@
   const installAppBtn = document.getElementById("installAppBtn");
 
   if ("serviceWorker" in navigator && window.location.protocol.startsWith("http")) {
-    navigator.serviceWorker.register("./sw.js?v=42").catch(() => {});
+    navigator.serviceWorker.register("./sw.js?v=43").catch(() => {});
   }
 
   window.addEventListener("beforeinstallprompt", (e) => {
