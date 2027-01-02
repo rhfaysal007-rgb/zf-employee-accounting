@@ -38,6 +38,16 @@ rules_version = '2';
 //   - extra: map (optional, max 60 keys) - dynamic custom column values per record
 //   - updatedAt: timestamp (required)
 //
+// Collection: /users/{userId}/workbooks/{docId}
+// Document ID: docId (must match the document's `id` field)
+// Fields (no extraneous fields allowed):
+//   - id: string (required, immutable on update, == docId, 1..160 chars)
+//   - wbId: string (required, immutable on update, 1..120 chars)
+//   - chunkIndex: int (required, 0..100, < totalChunks)
+//   - totalChunks: int (required, 1..100)
+//   - payload: string (required, 1..450000 chars; chunked JSON string safely under 1 MiB limit)
+//   - updatedAt: timestamp (required)
+//
 // ===============================================================
 
 service cloud.firestore {
@@ -165,6 +175,37 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidWorkbookChunk(data, docId) {
+      return hasOnlyAllowedFields(data, [
+          'id',
+          'wbId',
+          'chunkIndex',
+          'totalChunks',
+          'payload',
+          'updatedAt'
+        ])
+        && hasRequiredFields(data, [
+          'id',
+          'wbId',
+          'chunkIndex',
+          'totalChunks',
+          'payload',
+          'updatedAt'
+        ])
+        && isStringInRange(data.id, 1, 160)
+        && data.id == docId
+        && isStringInRange(data.wbId, 1, 120)
+        && data.chunkIndex is int
+        && data.chunkIndex >= 0
+        && data.chunkIndex <= 100
+        && data.totalChunks is int
+        && data.totalChunks >= 1
+        && data.totalChunks <= 100
+        && data.chunkIndex < data.totalChunks
+        && isStringInRange(data.payload, 1, 450000)
+        && data.updatedAt is timestamp;
+    }
+
     // ===============================================================
     // Collection Rules
     // ===============================================================
@@ -188,6 +229,16 @@ service cloud.firestore {
           && isValidRecord(request.resource.data, recordId)
           && request.resource.data.id == resource.data.id;
         allow delete: if isOwner(userId);
+      }
+
+      // Per-user chunked Excel workbook cloud storage
+      match /workbooks/{docId} {
+        allow read, delete: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidWorkbookChunk(request.resource.data, docId);
+        allow update: if isOwner(userId)
+          && isValidWorkbookChunk(request.resource.data, docId)
+          && request.resource.data.id == resource.data.id
+          && request.resource.data.wbId == resource.data.wbId;
       }
     }
 

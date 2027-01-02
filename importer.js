@@ -1046,7 +1046,7 @@
       if (!ws) return;
       const refStr = ws["!ref"] || "A1:N28";
       const range = XLSX.utils.decode_range(refStr);
-      const rawMaxR = Math.min(349, Math.max(27, range.e.r + 3));
+      const rawMaxR = Math.min(2599, Math.max(27, range.e.r + 2));
       const rawMaxC = Math.min(59, Math.max(14, range.e.c + 1));
 
       const cells = {};
@@ -1058,7 +1058,9 @@
           const obj = {};
           if (cell.f) obj.f = "=" + String(cell.f).replace(/^=/, "");
           if (cell.v instanceof Date && !isNaN(cell.v.getTime())) {
-            obj.v = cell.w ? String(cell.w) : parseDateValue(cell.v, false);
+            const isoDate = parseDateValue(cell.v, false);
+            obj.v = cell.w ? String(cell.w) : isoDate;
+            if (cell.w && isoDate && cell.w !== isoDate) obj.dt = isoDate;
           } else if (cell.t === "b") {
             obj.v = cell.v ? "TRUE" : "FALSE";
           } else if (typeof cell.v === "number" && Number.isFinite(cell.v)) {
@@ -1110,7 +1112,9 @@
             if (bl) obj.bl = bl;
           }
 
-          if (Object.keys(obj).length > 0) {
+          // Skip pure empty non-visible cells (no value/formula/fill/border) so 2,000+ row sheets stay fast & compact
+          const hasVisible = obj.v !== undefined || obj.f || obj.bg || obj.bt || obj.br || obj.bb || obj.bl;
+          if (hasVisible) {
             cells[`${r},${c}`] = obj;
           }
         }

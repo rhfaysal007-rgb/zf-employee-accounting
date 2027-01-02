@@ -24,6 +24,8 @@ import {
   deleteDoc,
   writeBatch,
   onSnapshot,
+  query,
+  where,
   serverTimestamp,
 } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
 
@@ -125,6 +127,44 @@ function recordsColRef(uid) {
 
 function recordDocRef(uid, recordId) {
   return doc(db, "users", uid, "records", String(recordId).replace(/\//g, "-").slice(0, 120));
+}
+
+function workbooksColRef(uid) {
+  return collection(db, "users", uid, "workbooks");
+}
+
+function workbookChunkDocRef(uid, chunkDocId) {
+  return doc(db, "users", uid, "workbooks", String(chunkDocId).replace(/\//g, "-").slice(0, 160));
+}
+
+function splitUtf8SafeChunks(str, maxBytes) {
+  const s = String(str || "");
+  if (!s.length) return [];
+  const encoder = typeof TextEncoder !== "undefined" ? new TextEncoder() : null;
+  const chunks = [];
+  let start = 0;
+  // Conservative char step guarantees UTF-8 byte count stays safely below maxBytes even with Arabic/Bengali text
+  const step = Math.max(10000, Math.floor(maxBytes / 3));
+  while (start < s.length) {
+    let end = Math.min(s.length, start + maxBytes);
+    if (encoder) {
+      let slice = s.slice(start, end);
+      while (encoder.encode(slice).length > maxBytes && end > start + step) {
+        end = start + Math.floor((end - start) * 0.72);
+        slice = s.slice(start, end);
+      }
+      if (encoder.encode(slice).length > maxBytes) {
+        end = Math.min(s.length, start + step);
+        slice = s.slice(start, end);
+      }
+      chunks.push(slice);
+    } else {
+      end = Math.min(s.length, start + step);
+      chunks.push(s.slice(start, end));
+    }
+    start = end;
+  }
+  return chunks;
 }
 
 async function commitBatchedOps(ops) {
@@ -246,6 +286,68 @@ const ZFCloud = {
     if (!uid || !Array.isArray(ids) || !ids.length) return;
     const ops = ids.map((id) => ({ type: "delete", ref: recordDocRef(uid, id) }));
     await commitBatchedOps(ops);
+  },
+
+  async saveWorkbookCloud(uid, wbId, jsonPayload) {
+    if (!uid || !wbId || typeof jsonPayload !== "string" || !jsonPayload.length) return { chunks: 0 };
+    const safeWbId = String(wbId).replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 120);
+    const chunks = splitUtf8SafeChunks(jsonPayload, 380000);
+    if (!chunks.length || chunks.length > 100) {
+      throw new Error("Workbook too large for cloud chunk limit (" + chunks.length + " chunks).");
+    }
+    const totalChunks = chunks.length;
+    const ops = [];
+    const keepIds = new Set();
+    for (let i = 0; i < totalChunks; i++) {
+      const docId = `${safeWbId}__c${String(i).padStart(3, "0")}`;
+      keepIds.add(docId);
+      ops.push({
+        type: "set",
+        ref: workbookChunkDocRef(uid, docId),
+        data: {
+          id: docId,
+          wbId: safeWbId,
+          chunkIndex: i,
+          totalChunks,
+          payload: chunks[i],
+          updatedAt: serverTimestamp(),
+        },
+      });
+    }
+    try {
+      const prevSnap = await getDocs(query(workbooksColRef(uid), where("wbId", "==", safeWbId)));
+      prevSnap.forEach((d) => {
+        if (!keepIds.has(d.id)) ops.push({ type: "delete", ref: d.ref });
+      });
+    } catch (_) {}
+    await commitBatchedOps(ops);
+    return { chunks: totalChunks, wbId: safeWbId };
+  },
+
+  async loadWorkbookCloud(uid, wbId) {
+    if (!uid || !wbId) return null;
+    const safeWbId = String(wbId).replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 120);
+    const snap = await getDocs(query(workbooksColRef(uid), where("wbId", "==", safeWbId)));
+    if (snap.empty) return null;
+    const parts = [];
+    snap.forEach((d) => {
+      const data = d.data();
+      if (data && typeof data.payload === "string") {
+        parts.push({ idx: Number(data.chunkIndex) || 0, payload: data.payload });
+      }
+    });
+    if (!parts.length) return null;
+    parts.sort((a, b) => a.idx - b.idx);
+    return parts.map((p) => p.payload).join("");
+  },
+
+  async deleteWorkbookCloud(uid, wbId) {
+    if (!uid || !wbId) return;
+    const safeWbId = String(wbId).replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 120);
+    const snap = await getDocs(query(workbooksColRef(uid), where("wbId", "==", safeWbId)));
+    const ops = [];
+    snap.forEach((d) => ops.push({ type: "delete", ref: d.ref }));
+    if (ops.length) await commitBatchedOps(ops);
   },
 
   async replaceAllRecords(uid, newRecords) {

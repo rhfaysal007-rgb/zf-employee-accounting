@@ -1,6 +1,6 @@
 {
-  "version": "4.2.2",
+  "version": "4.3.0",
   "releasedAt": "2027-01-02",
-  "title": "Exact Chrome ZF Monogram on White 3D Badge Logo",
-  "notes": "Updated the Fluent 3D ZF Excel app logo to feature the exact glossy black/silver-chrome diagonal-swoosh ZF monogram centered inside a crisp white 3D rounded-square badge across all icons, sidebar, login screen, and Excel ribbon topbar."
+  "title": "Exact Large Excel Files (2,500+ Rows), Live Date Formulas & Cloud Sync",
+  "notes": "Raised exact Excel import capacity to 2,600 rows x 60 cols with style-palette compression, IndexedDB cache, and chunked Firestore cloud sync across devices. Added Excel date-serial arithmetic (=O5-TODAY() with clean blank handling), merge-safe row pagination (250 rows/page + Jump + Search All + Show All), dark-fill contrast auto-fix, one-click 'Open Exact Excel (.xlsx)' on the Home Page, and '+ Create New Sidebar Page' inside the Import modal."
 }

@@ -7318,3 +7318,57 @@ html[data-app-theme="ios-dark"] .o365-cf-row:hover {
   background: #24324c;
 }
 
+/* v4.3.0: Large Excel Workbook Merge-Safe Row Pager */
+.wb-pager-strip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: #eef6f1;
+  border: 1px solid #b7dcc5;
+  font-size: 11px;
+  color: #065f46;
+}
+.wb-pager-lbl {
+  font-weight: 600;
+  padding: 0 4px;
+  white-space: nowrap;
+}
+.wb-pager-btn {
+  border: 1px solid transparent;
+  background: #ffffff;
+  color: #0f172a;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  padding: 3px 6px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.wb-pager-btn:hover:not(:disabled) {
+  background: #dcfce7;
+  border-color: #86efac;
+}
+.wb-pager-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.wb-pager-btn.active {
+  background: #107c41;
+  color: #ffffff;
+}
+html[data-app-theme="ios-dark"] .wb-pager-strip {
+  background: #162a24;
+  border-color: #2f5b47;
+  color: #a7f3d0;
+}
+html[data-app-theme="ios-dark"] .wb-pager-btn {
+  background: #1e293b;
+  color: #e2e8f0;
+}
+html[data-app-theme="ios-dark"] .wb-pager-btn.active {
+  background: #107c41;
+  color: #ffffff;
+}
+

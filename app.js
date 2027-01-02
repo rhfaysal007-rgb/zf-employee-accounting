@@ -5,12 +5,12 @@
   // Self-heal if CDN/browser served a stale cached index.html alongside the updated app.js
   if (!document.getElementById("sectionForm") || !document.getElementById("sidebarNav") || !document.getElementById("shareModal") || !document.getElementById("notifBtn") || !document.getElementById("authOverlay") || !document.getElementById("importModal") || !document.getElementById("addColModal")) {
     if (window.location.protocol.startsWith("http") && !window.location.search.includes("v=46")) {
-      window.location.replace(window.location.pathname + "?v=46" + window.location.hash);
+      window.location.replace(window.location.pathname + "?v=47" + window.location.hash);
     }
     return;
   }
 
-  const CURRENT_APP_VERSION  = "4.2.2";
+  const CURRENT_APP_VERSION  = "4.3.0";
   const STORAGE_KEY_RECORDS  = "zf_employee_accounting_v1";
   const STORAGE_KEY_SECTIONS = "zf_employee_accounting_sections_v2";
   const STORAGE_KEY_CONFIG   = "zf_employee_accounting_config_v2";
@@ -377,10 +377,304 @@
     return def;
   }
 
+  // ==================== LARGE WORKBOOK IDB + STYLE-PALETTE STORAGE ====================
+  const WB_IDB_NAME = "zf_emp_workbooks_idb_v1";
+  const WB_IDB_STORE = "workbooks";
+  const WB_INLINE_LIMIT_BYTES = 110000;
+  const WB_STYLE_KEYS = ["bg", "color", "ff", "b", "i", "u", "str", "sz", "al", "va", "wr", "dir", "bt", "br", "bb", "bl", "brd"];
+  const wbHydratingIds = new Set();
+  const wbRamCache = new Map();
+  let wbCloudUploadTimer = null;
+  const wbDirtyCloudIds = new Set();
+
+  function openWbIdb() {
+    return new Promise((resolve, reject) => {
+      if (typeof indexedDB === "undefined") return reject(new Error("IndexedDB unavailable"));
+      const req = indexedDB.open(WB_IDB_NAME, 1);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains(WB_IDB_STORE)) db.createObjectStore(WB_IDB_STORE);
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error || new Error("IndexedDB open failed"));
+    });
+  }
+
+  async function wbIdbPut(wbId, packedJson) {
+    try {
+      const db = await openWbIdb();
+      await new Promise((resolve, reject) => {
+        const tx = db.transaction(WB_IDB_STORE, "readwrite");
+        tx.objectStore(WB_IDB_STORE).put(packedJson, wbId);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      });
+    } catch (_) {}
+  }
+
+  async function wbIdbGet(wbId) {
+    try {
+      const db = await openWbIdb();
+      return await new Promise((resolve, reject) => {
+        const tx = db.transaction(WB_IDB_STORE, "readonly");
+        const req = tx.objectStore(WB_IDB_STORE).get(wbId);
+        req.onsuccess = () => resolve(req.result || null);
+        req.onerror = () => reject(req.error);
+      });
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function wbIdbDelete(wbId) {
+    openWbIdb().then((db) => {
+      const tx = db.transaction(WB_IDB_STORE, "readwrite");
+      tx.objectStore(WB_IDB_STORE).delete(wbId);
+    }).catch(() => {});
+  }
+
+  function packWorkbookForStorage(wb) {
+    if (!wb || !Array.isArray(wb.sheets)) return wb;
+    return {
+      ...wb,
+      _packed: 1,
+      sheets: wb.sheets.map((sh) => {
+        if (sh._packed) return sh;
+        const styles = [];
+        const styleIdxMap = new Map();
+        const packedCells = {};
+        const srcCells = sh.cells || {};
+        for (const [k, cell] of Object.entries(srcCells)) {
+          if (!cell || typeof cell !== "object") continue;
+          const out = {};
+          const stObj = {};
+          let hasStyle = false;
+          for (const [pk, pv] of Object.entries(cell)) {
+            if (pv === undefined || pv === "") continue;
+            if (WB_STYLE_KEYS.includes(pk)) {
+              stObj[pk] = pv;
+              hasStyle = true;
+            } else {
+              out[pk] = pv;
+            }
+          }
+          if (hasStyle) {
+            const sig = JSON.stringify(stObj);
+            let idx = styleIdxMap.get(sig);
+            if (idx === undefined) {
+              idx = styles.length;
+              styleIdxMap.set(sig, idx);
+              styles.push(stObj);
+            }
+            out.s = idx;
+          }
+          if (Object.keys(out).length > 0) packedCells[k] = out;
+        }
+        const outSheet = { ...sh, cells: packedCells };
+        if (styles.length) outSheet.styles = styles;
+        outSheet._packed = 1;
+        return outSheet;
+      }),
+    };
+  }
+
+  function unpackWorkbookFromStorage(packed) {
+    if (!packed || typeof packed !== "object" || !Array.isArray(packed.sheets)) return packed;
+    return {
+      ...packed,
+      _packed: undefined,
+      sheets: packed.sheets.map((sh) => {
+        if (!sh._packed || !Array.isArray(sh.styles)) {
+          const clean = { ...sh };
+          delete clean._packed;
+          return clean;
+        }
+        const styles = sh.styles;
+        const outCells = {};
+        for (const [k, cell] of Object.entries(sh.cells || {})) {
+          if (!cell || typeof cell !== "object") continue;
+          const expanded = (typeof cell.s === "number" && styles[cell.s]) ? { ...styles[cell.s], ...cell } : { ...cell };
+          delete expanded.s;
+          outCells[k] = expanded;
+        }
+        const clean = { ...sh, cells: outCells };
+        delete clean.styles;
+        delete clean._packed;
+        return clean;
+      }),
+    };
+  }
+
+  function makeWbRefStub(wb) {
+    return {
+      _wbRef: true,
+      wbId: wb._wbId,
+      fileName: wb.fileName || "Workbook.xlsx",
+      activeSheetId: wb.activeSheetId || (wb.sheets && wb.sheets[0] && wb.sheets[0].id) || "",
+      tabSummary: (wb.sheets || []).map((s) => ({
+        id: s.id,
+        name: s.name,
+        rowCount: Number(s.rowCount) || 30,
+        colCount: Number(s.colCount) || 15,
+      })),
+      savedAt: wb._wbSavedAt || Date.now(),
+    };
+  }
+
+  function ensureWbId(sec, wb) {
+    if (!wb._wbId) {
+      const base = String((sec && sec.key) || "wb").replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 40);
+      wb._wbId = `wb_${base}_${Date.now().toString(36)}`;
+    }
+    return wb._wbId;
+  }
+
+  function estimateWbCellCount(wb) {
+    if (!wb || !Array.isArray(wb.sheets)) return 0;
+    let total = 0;
+    for (const s of wb.sheets) total += Object.keys(s.cells || {}).length;
+    return total;
+  }
+
+  function buildSectionsForStorage(sections, persistLargeIdb) {
+    if (!Array.isArray(sections)) return sections;
+    return sections.map((sec) => {
+      if (!sec || typeof sec !== "object") return sec;
+      let outSec = sec;
+      const wb = sec.workbookData;
+      if (wb && typeof wb === "object" && !wb._wbRef && Array.isArray(wb.sheets)) {
+        const cellCount = estimateWbCellCount(wb);
+        let shouldStub = Boolean(wb._wbExternal || cellCount > 1200);
+        let packedJson = null;
+        if (!shouldStub) {
+          try {
+            packedJson = JSON.stringify(packWorkbookForStorage(wb));
+            if (packedJson.length > WB_INLINE_LIMIT_BYTES) shouldStub = true;
+          } catch (_) {
+            shouldStub = true;
+          }
+        }
+        if (shouldStub) {
+          const wbId = ensureWbId(sec, wb);
+          wb._wbExternal = true;
+          wb._wbSavedAt = wb._wbSavedAt || Date.now();
+          wbRamCache.set(wbId, wb);
+          if (persistLargeIdb) {
+            if (!packedJson) {
+              try { packedJson = JSON.stringify(packWorkbookForStorage(wb)); } catch (_) {}
+            }
+            if (packedJson) wbIdbPut(wbId, packedJson);
+          }
+          const stub = makeWbRefStub(wb);
+          outSec = { ...sec, workbookData: stub };
+        }
+      }
+      if (Array.isArray(outSec.subSheets) && outSec.subSheets.length) {
+        outSec = {
+          ...outSec,
+          subSheets: outSec.subSheets.map((sub) => {
+            if (sub && sub.workbookData && typeof sub.workbookData === "object" && !sub.workbookData._wbRef && Array.isArray(sub.workbookData.sheets)) {
+              const subCells = estimateWbCellCount(sub.workbookData);
+              if (sub.workbookData._wbExternal || subCells > 1200) {
+                const subId = ensureWbId(sec, sub.workbookData);
+                sub.workbookData._wbExternal = true;
+                wbRamCache.set(subId, sub.workbookData);
+                return { ...sub, workbookData: makeWbRefStub(sub.workbookData) };
+              }
+            }
+            return sub;
+          }),
+        };
+      }
+      return outSec;
+    });
+  }
+
+  function markWorkbookDirtyForCloud(wb, immediate) {
+    if (!wb || wb._wbRef || !wb._wbExternal) return;
+    wb._wbSavedAt = Date.now();
+    const wbId = wb._wbId;
+    if (!wbId) return;
+    wbRamCache.set(wbId, wb);
+    try {
+      const packedJson = JSON.stringify(packWorkbookForStorage(wb));
+      wbIdbPut(wbId, packedJson);
+    } catch (_) {}
+    wbDirtyCloudIds.add(wbId);
+    if (wbCloudUploadTimer) clearTimeout(wbCloudUploadTimer);
+    if (immediate) {
+      flushDirtyWorkbooksToCloud();
+    } else {
+      wbCloudUploadTimer = setTimeout(flushDirtyWorkbooksToCloud, 900);
+    }
+  }
+
+  async function flushDirtyWorkbooksToCloud() {
+    if (!wbDirtyCloudIds.size || !state.cloudUser || !window.ZFCloud || !window.ZFCloud.saveWorkbookCloud) return;
+    const ids = [...wbDirtyCloudIds];
+    wbDirtyCloudIds.clear();
+    for (const wbId of ids) {
+      const wb = wbRamCache.get(wbId);
+      if (!wb || wb._wbRef) continue;
+      try {
+        const packedJson = JSON.stringify(packWorkbookForStorage(wb));
+        wbIdbPut(wbId, packedJson);
+        setCloudStatus("syncing", "Syncing Excel Sheet...");
+        const res = await window.ZFCloud.saveWorkbookCloud(state.cloudUser.uid, wbId, packedJson);
+        setCloudStatus("synced", "Cloud Synced");
+        if (res && res.chunks) {
+          console.log(`Uploaded workbook ${wbId} in ${res.chunks} cloud chunk(s).`);
+        }
+      } catch (err) {
+        console.error("Workbook cloud chunk upload error:", err);
+        setCloudStatus("error", "Excel Sync Retry Needed");
+        showToast("Excel sheet saved locally — cloud sync retry needed: " + (err && err.message ? err.message : "check connection"));
+      }
+    }
+  }
+
+  async function hydrateWorkbookIfNeeded(sec) {
+    if (!sec || !sec.workbookData || !sec.workbookData._wbRef || !sec.workbookData.wbId) return;
+    const wbId = sec.workbookData.wbId;
+    if (wbRamCache.has(wbId)) {
+      const cached = wbRamCache.get(wbId);
+      if (cached && !cached._wbRef) {
+        sec.workbookData = cached;
+        return;
+      }
+    }
+    if (wbHydratingIds.has(wbId)) return;
+    wbHydratingIds.add(wbId);
+    try {
+      let rawJson = await wbIdbGet(wbId);
+      if (!rawJson && state.cloudUser && window.ZFCloud && window.ZFCloud.loadWorkbookCloud) {
+        rawJson = await window.ZFCloud.loadWorkbookCloud(state.cloudUser.uid, wbId);
+        if (rawJson) await wbIdbPut(wbId, rawJson);
+      }
+      if (rawJson) {
+        const parsed = unpackWorkbookFromStorage(JSON.parse(rawJson));
+        if (parsed && Array.isArray(parsed.sheets) && parsed.sheets.length) {
+          parsed._wbId = wbId;
+          parsed._wbExternal = true;
+          wbRamCache.set(wbId, parsed);
+          sec.workbookData = parsed;
+          if (state.view === sec.key) render();
+        }
+      }
+    } catch (err) {
+      console.error("Workbook hydrate failed:", err);
+    } finally {
+      wbHydratingIds.delete(wbId);
+    }
+  }
+
   function saveJSON(key, value) {
     try {
-      localStorage.setItem(key, JSON.stringify(value));
-    } catch (_) {}
+      const toSave = key === STORAGE_KEY_SECTIONS ? buildSectionsForStorage(value, true) : value;
+      localStorage.setItem(key, JSON.stringify(toSave));
+    } catch (err) {
+      console.warn("localStorage save warning for " + key + ":", err && err.message);
+    }
   }
 
   // ==================== STATE ====================
@@ -467,10 +761,16 @@
       state.sections[0].appTheme = state.appTheme || "classic";
       state.sections.forEach((s) => commitActiveSubSheet(s));
     }
+    const safeSections = buildSectionsForStorage(state.sections, true);
+    state.sections.forEach((s) => {
+      if (s && s.workbookData && !s.workbookData._wbRef && s.workbookData._wbExternal) {
+        markWorkbookDirtyForCloud(s.workbookData, false);
+      }
+    });
     runCloudWrite((cloud, uid) =>
       cloud.saveWorkspaceMeta(uid, {
         config: state.config,
-        sections: state.sections,
+        sections: safeSections,
         viewers: state.viewers,
         adminPin: state.adminPin,
       })
@@ -543,10 +843,10 @@
         writer.close();
         const buf = await new Response(cs.readable).arrayBuffer();
         const token = bytesToBase64Url(new Uint8Array(buf));
-        return `${baseUrl}?v=46#vz=${token}`;
+        return `${baseUrl}?v=47#vz=${token}`;
       } catch (_) {}
     }
-    return `${baseUrl}?v=46#view=${bytesToBase64Url(jsonBytes)}`;
+    return `${baseUrl}?v=47#view=${bytesToBase64Url(jsonBytes)}`;
   }
 
   async function tryLoadSharedViewerHash() {
@@ -630,6 +930,16 @@
     try { return JSON.parse(JSON.stringify(val)); } catch (_) { return val; }
   }
 
+  function cloneWorkbookLite(wb) {
+    if (!wb || typeof wb !== "object") return null;
+    if (wb._wbRef) return { ...wb };
+    if (wb._wbExternal || estimateWbCellCount(wb) > 500) {
+      if (wb._wbId) wbRamCache.set(wb._wbId, wb);
+      return wb;
+    }
+    return clonePlainObj(wb);
+  }
+
   function captureSubSheetState(sec, id, name) {
     return {
       id: id || "sheet1",
@@ -642,7 +952,7 @@
       ivLabels: sec && sec.ivLabels && typeof sec.ivLabels === "object" ? clonePlainObj(sec.ivLabels) : {},
       sheetStyle: sec && sec.sheetStyle && typeof sec.sheetStyle === "object" ? clonePlainObj(sec.sheetStyle) : null,
       linkedExcel: sec && sec.linkedExcel && typeof sec.linkedExcel === "object" ? clonePlainObj(sec.linkedExcel) : null,
-      workbookData: sec && sec.workbookData && typeof sec.workbookData === "object" ? clonePlainObj(sec.workbookData) : null,
+      workbookData: sec && sec.workbookData && typeof sec.workbookData === "object" ? cloneWorkbookLite(sec.workbookData) : null,
       sheetDisplayMode: getSheetDisplayMode(sec),
     };
   }
@@ -660,7 +970,7 @@
     sec.ivLabels = sub.ivLabels && typeof sub.ivLabels === "object" ? clonePlainObj(sub.ivLabels) : {};
     sec.sheetStyle = sub.sheetStyle && typeof sub.sheetStyle === "object" ? clonePlainObj(sub.sheetStyle) : null;
     sec.linkedExcel = sub.linkedExcel && typeof sub.linkedExcel === "object" ? clonePlainObj(sub.linkedExcel) : null;
-    if (sub.workbookData && typeof sub.workbookData === "object") sec.workbookData = clonePlainObj(sub.workbookData);
+    if (sub.workbookData && typeof sub.workbookData === "object") sec.workbookData = cloneWorkbookLite(sub.workbookData);
     else delete sec.workbookData;
     sec.sheetDisplayMode = (sub.sheetDisplayMode === "excel-embed" || sub.sheetDisplayMode === "hidden" || sub.sheetDisplayMode === "deleted") ? sub.sheetDisplayMode : "builtin";
   }
@@ -1228,6 +1538,15 @@
         document.body.classList.remove("excel-fullscreen");
         container.innerHTML = renderLockedSheetCardHTML(sec);
         bindLockedSheetEvents(sec);
+      } else if (sec.sheetLayout === "excel-workbook" && sec.workbookData && sec.workbookData._wbRef) {
+        hydrateWorkbookIfNeeded(sec);
+        container.innerHTML = `
+          <section class="card" style="padding:38px 24px;text-align:center;">
+            <div style="font-size:32px;margin-bottom:10px;">📊</div>
+            <h2 style="margin:0 0 6px;font-size:16px;">Loading Exact Excel Workbook…</h2>
+            <p style="margin:0;color:var(--text-muted);font-size:13px;">${escapeHtml(sec.workbookData.fileName || sec.label)} — syncing all rows, merges, colors &amp; live formulas</p>
+          </section>
+        `;
       } else {
         if (isWorkbookSheet(sec)) {
           container.innerHTML = renderWorkbookSheetHTML(sec);
@@ -1442,7 +1761,12 @@
             <h2 class="card-title">Every Page Summary (${state.sections.length} Pages)</h2>
             <span class="card-hint">Click any page card to open • Shows Employees, Paid, Due, Pending, Expired &amp; Expiring Soon</span>
           </div>
-          ${isViewerMode() ? "" : `<button class="btn btn-secondary btn-sm" id="homeAddSectionBtn">+ Add Page</button>`}
+          ${isViewerMode() ? "" : `
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+              <button class="btn btn-primary btn-sm" id="homeOpenExactExcelBtn" title="Upload any .xlsx Excel file and open it exactly like Microsoft Excel">📂 Open Exact Excel (.xlsx)</button>
+              <button class="btn btn-secondary btn-sm" id="homeAddSectionBtn">+ Add Page</button>
+            </div>
+          `}
         </div>
         <div class="home-pages-grid">
           ${state.sections.map((sec) => {
@@ -1733,6 +2057,8 @@
     });
     const homeAddSec = document.getElementById("homeAddSectionBtn");
     if (homeAddSec) homeAddSec.addEventListener("click", () => openSectionModal(null));
+    const homeOpenExactExcel = document.getElementById("homeOpenExactExcelBtn");
+    if (homeOpenExactExcel) homeOpenExactExcel.addEventListener("click", () => openImportModal("__new_page__"));
     const homeSummaryAddSec = document.getElementById("homeSummaryAddSecBtn");
     if (homeSummaryAddSec) homeSummaryAddSec.addEventListener("click", () => openSectionModal(null));
     const homeFileBtn = document.getElementById("homeOpenFileMenuBtn");
@@ -2104,6 +2430,39 @@
     return idx - 1;
   }
 
+  function parseExcelDateSerial(val) {
+    if (val == null || val === "") return null;
+    if (typeof val === "number" && Number.isFinite(val)) {
+      if (val > 20000 && val < 90000) return Math.floor(val);
+      return null;
+    }
+    const s = String(val).trim();
+    if (!s) return null;
+    let m = s.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})$/);
+    if (m) {
+      const dt = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+      return Number.isFinite(dt) ? Math.floor(dt / 86400000) + 25569 : null;
+    }
+    m = s.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})$/);
+    if (m) {
+      const a = Number(m[1]), b = Number(m[2]), yr = Number(m[3]);
+      let mon = a, day = b;
+      if (a > 12 && b <= 12) { day = a; mon = b; }
+      else if (b > 12 && a <= 12) { mon = a; day = b; }
+      if (mon >= 1 && mon <= 12 && day >= 1 && day <= 31) {
+        const dt = Date.UTC(yr, mon - 1, day);
+        return Number.isFinite(dt) ? Math.floor(dt / 86400000) + 25569 : null;
+      }
+    }
+    return null;
+  }
+
+  function isDateStringVal(val) {
+    if (typeof val !== "string") return false;
+    const s = val.trim();
+    return /^\d{4}[-/.]\d{1,2}[-/.]\d{1,2}$/.test(s) || /^\d{1,2}[-/.]\d{1,2}[-/.]\d{4}$/.test(s);
+  }
+
   function evalExcelFormula(rawExpr, getCellValFn, visited) {
     const expr = String(rawExpr || "").trim();
     if (!expr.startsWith("=")) return rawExpr;
@@ -2165,7 +2524,31 @@
         if (ch === "+" || ch === "-") {
           pos++;
           const right = parseMulDiv();
-          left = ch === "+" ? toNum(left) + toNum(right) : toNum(left) - toNum(right);
+          const lIsDateStr = isDateStringVal(left);
+          const rIsDateStr = isDateStringVal(right);
+          const lBlank = left === "" || left == null;
+          const rBlank = right === "" || right == null;
+          if (ch === "-" && lBlank && rIsDateStr) {
+            left = "";
+          } else if (ch === "-" && rBlank && lIsDateStr) {
+            left = "";
+          } else if (lIsDateStr || rIsDateStr) {
+            const lSer = parseExcelDateSerial(left);
+            const rSer = parseExcelDateSerial(right);
+            if (lSer !== null && rSer !== null) {
+              left = ch === "+" ? lSer + rSer : lSer - rSer;
+            } else if (ch === "+" && lSer !== null && !rIsDateStr) {
+              const dt = new Date(Math.round((lSer + toNum(right) - 25569) * 86400 * 1000));
+              left = `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, "0")}-${String(dt.getUTCDate()).padStart(2, "0")}`;
+            } else if (ch === "-" && lSer !== null && !rIsDateStr) {
+              const dt = new Date(Math.round((lSer - toNum(right) - 25569) * 86400 * 1000));
+              left = `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, "0")}-${String(dt.getUTCDate()).padStart(2, "0")}`;
+            } else {
+              left = ch === "+" ? toNum(left) + toNum(right) : toNum(left) - toNum(right);
+            }
+          } else {
+            left = ch === "+" ? toNum(left) + toNum(right) : toNum(left) - toNum(right);
+          }
         } else if (ch === "&") {
           pos++;
           const right = parseMulDiv();
@@ -3532,7 +3915,8 @@
     const rules = [];
     if (baseHeight) rules.push(`height:${baseHeight}px`);
     const bg = (cfDec && cfDec.bg) || (cell && cell.bg) || "";
-    const color = (cfDec && cfDec.color) || (cell && cell.color) || "";
+    const rawColor = (cfDec && cfDec.color) || (cell && cell.color) || "";
+    const color = rawColor || (bg && isDarkHexColor(bg) ? "#ffffff" : "");
     if (bg) rules.push(`background:${bg} !important`);
     if (color) rules.push(`color:${color} !important`);
     if (cell) {
@@ -3568,6 +3952,33 @@
   }
 
   const wbSel = { r1: 0, c1: 0, r2: 0, c2: 0 };
+  const WB_PAGE_SIZE = 250;
+  const wbPageState = {}; // sheetId -> { startRow: 0, showAll: false }
+
+  function getWbPageWindow(sheet, merges) {
+    const rowCount = Math.max(10, Number(sheet.rowCount) || 30);
+    if (rowCount <= 350) return { start: 0, end: rowCount - 1, paginated: false, showAll: true, rowCount };
+    const st = wbPageState[sheet.id] || { startRow: 0, showAll: false };
+    wbPageState[sheet.id] = st;
+    if (st.showAll) return { start: 0, end: rowCount - 1, paginated: true, showAll: true, rowCount };
+    let start = Math.max(0, Math.min(rowCount - 1, Number(st.startRow) || 0));
+    let end = Math.min(rowCount - 1, start + WB_PAGE_SIZE - 1);
+    // Avoid splitting an active rowspan merge across page boundaries
+    if (Array.isArray(merges) && merges.length) {
+      for (const m of merges) {
+        if (!m || (m.rs || 1) <= 1) continue;
+        const mEnd = m.r + (m.rs || 1) - 1;
+        if (m.r <= end && mEnd > end) {
+          end = Math.min(rowCount - 1, mEnd);
+        }
+        if (m.r < start && mEnd >= start) {
+          start = Math.max(0, m.r);
+        }
+      }
+    }
+    return { start, end, paginated: true, showAll: false, rowCount };
+  }
+
   function wbNormalizedRange() {
     return {
       rs: Math.min(wbSel.r1, wbSel.r2),
@@ -3627,6 +4038,7 @@
     const colLeftOffset = [numColW];
     for (let c = 0; c < colCount; c++) colLeftOffset.push(colLeftOffset[c] + colWidthsScaled[c]);
 
+    const win = getWbPageWindow(sheet, merges);
     const fzRows = Math.max(0, Math.min(rowCount - 1, Number(st.wbFreezeRows) || 0));
     const fzCols = Math.max(0, Math.min(colCount - 1, Number(st.wbFreezeCols) || 0));
     const rowHeightsScaled = Array.from({ length: rowCount }, (_, r) => {
@@ -3656,8 +4068,48 @@
       return `<th class="excel-col-letter has-resizer${selCol ? " col-selected" : ""}${fzCls}" data-wb-colhdr="${c}"${hdrExtra}>${colIndexToLetter(c)}${ro ? "" : `<span class="col-resize-handle" data-wb-resize-col="${c}"></span>`}</th>`;
     }).join("");
 
+    // When searching inside a paginated sheet, collect matching rows across the ENTIRE workbook so nothing is hidden!
+    let renderRowIndices = null;
+    let searchMatchCount = 0;
+    if (win.paginated && !win.showAll && q) {
+      renderRowIndices = [];
+      for (let r = 0; r < Math.min(rowCount, 4); r++) renderRowIndices.push(r);
+      const addedSet = new Set(renderRowIndices);
+      for (let r = 4; r < rowCount; r++) {
+        let hitRow = false;
+        for (let c = 0; c < colCount; c++) {
+          const v = wbEvalCell(sheet, r, c);
+          if (v != null && v !== "" && String(v).toLowerCase().includes(q)) {
+            hitRow = true;
+            break;
+          }
+        }
+        if (hitRow) {
+          searchMatchCount++;
+          if (!addedSet.has(r)) { renderRowIndices.push(r); addedSet.add(r); }
+          // Include full merge block rows so merged company cells stay intact in search results
+          for (const m of merges) {
+            if (m && r >= m.r && r < m.r + (m.rs || 1)) {
+              for (let rr = m.r; rr < m.r + (m.rs || 1) && rr < rowCount; rr++) {
+                if (!addedSet.has(rr)) { renderRowIndices.push(rr); addedSet.add(rr); }
+              }
+            }
+          }
+        }
+      }
+      renderRowIndices.sort((a, b) => a - b);
+    }
+
+    const rowsToRender = [];
+    if (renderRowIndices) {
+      for (const r of renderRowIndices) rowsToRender.push(r);
+    } else {
+      for (let r = 0; r < Math.min(fzRows, win.start); r++) rowsToRender.push(r);
+      for (let r = win.start; r <= win.end; r++) rowsToRender.push(r);
+    }
+
     const rowsHTML = [];
-    for (let r = 0; r < rowCount; r++) {
+    for (const r of rowsToRender) {
       const rowH = rowHeightsScaled[r];
       const selRow = r >= range.rs && r <= range.re;
       const isFzR = r < fzRows;
@@ -3740,8 +4192,17 @@
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
               <input type="text" id="wbSearchInput" value="${escapeHtml(state.search)}" placeholder="Search cells or formulas in ${escapeHtml(sheet.name)}..." />
             </div>
-            <span class="hp-chip live" title="Live Excel Worksheet Grid with Formulas & Tabs">📊 Excel Worksheet</span>
+            <span class="hp-chip live" title="Live Excel Worksheet Grid with Formulas & Tabs">📊 ${rowCount.toLocaleString("en-US")} Rows × ${colCount} Cols</span>
             ${(fzRows || fzCols) ? `<span class="hp-chip" title="Frozen panes active">❄️ Frozen ${fzRows ? `R${fzRows}` : ""}${fzRows && fzCols ? " · " : ""}${fzCols ? `C${colIndexToLetter(fzCols - 1)}` : ""}</span>` : ""}
+            ${win.paginated ? `
+              <div class="wb-pager-strip" title="Navigate large Excel worksheet smoothly without lag">
+                <button type="button" class="wb-pager-btn" id="wbPagePrevBtn" ${win.showAll || win.start <= 0 ? "disabled" : ""} title="Previous 250 rows">‹</button>
+                <span class="wb-pager-lbl">${q ? `${searchMatchCount} match row(s)` : (win.showAll ? `All ${rowCount.toLocaleString("en-US")} rows` : `Rows ${win.start + 1}–${win.end + 1} of ${rowCount.toLocaleString("en-US")}`)}</span>
+                <button type="button" class="wb-pager-btn" id="wbPageNextBtn" ${win.showAll || win.end >= rowCount - 1 ? "disabled" : ""} title="Next 250 rows">›</button>
+                <button type="button" class="wb-pager-btn" id="wbPageJumpBtn" title="Jump to row number">Go</button>
+                <button type="button" class="wb-pager-btn${win.showAll ? " active" : ""}" id="wbPageToggleAllBtn" title="Toggle showing all rows at once">${win.showAll ? "Paged" : "All"}</button>
+              </div>
+            ` : ""}
           </div>
           <div class="toolbar-right">
             ${ro ? "" : `<button id="sheetImportBtn" class="btn btn-excel-replace btn-sm" title="Upload another Excel file">📥 Import .xlsx</button>`}
@@ -7680,7 +8141,7 @@
     sp.delete("error");
     sp.delete("error_description");
     const cleanSearch = sp.toString();
-    history.replaceState(null, "", window.location.pathname + (cleanSearch ? "?" + cleanSearch : "?v=46") + window.location.hash);
+    history.replaceState(null, "", window.location.pathname + (cleanSearch ? "?" + cleanSearch : "?v=47") + window.location.hash);
 
     if (errDesc || !code || !pending) {
       showToast("Microsoft sign-in cancelled: " + (errDesc || "unknown error"));
@@ -10147,6 +10608,42 @@
     if (zoomPresetB) zoomPresetB.addEventListener("click", (e) => { e.stopPropagation(); openWbZoomPresetMenu(zoomPresetB, sec); });
     const fsStatusB = document.getElementById("wbFullScreenStatusBtn");
     if (fsStatusB) fsStatusB.addEventListener("click", () => { state.fullScreenSheet = !state.fullScreenSheet; renderPreservingTableScroll(null); });
+
+    // Large Workbook Row Pagination Controls (>350 rows)
+    const pPrev = document.getElementById("wbPagePrevBtn");
+    if (pPrev) pPrev.addEventListener("click", () => {
+      const cur = wbPageState[sheet.id] || { startRow: 0, showAll: false };
+      wbPageState[sheet.id] = { startRow: Math.max(0, (cur.startRow || 0) - WB_PAGE_SIZE), showAll: false };
+      render();
+      const sc = document.getElementById("excelTableScroll"); if (sc) sc.scrollTop = 0;
+    });
+    const pNext = document.getElementById("wbPageNextBtn");
+    if (pNext) pNext.addEventListener("click", () => {
+      const cur = wbPageState[sheet.id] || { startRow: 0, showAll: false };
+      wbPageState[sheet.id] = { startRow: Math.min(Math.max(0, (sheet.rowCount || 30) - WB_PAGE_SIZE), (cur.startRow || 0) + WB_PAGE_SIZE), showAll: false };
+      render();
+      const sc = document.getElementById("excelTableScroll"); if (sc) sc.scrollTop = 0;
+    });
+    const pJump = document.getElementById("wbPageJumpBtn");
+    if (pJump) pJump.addEventListener("click", () => {
+      const ans = prompt(`Jump to row number (1–${sheet.rowCount || 30}):`, String((wbPageState[sheet.id] && wbPageState[sheet.id].startRow || 0) + 1));
+      if (!ans) return;
+      const rNum = Math.max(1, Math.min(Number(sheet.rowCount) || 30, Math.round(Number(ans) || 1)));
+      const targetStart = Math.floor((rNum - 1) / WB_PAGE_SIZE) * WB_PAGE_SIZE;
+      wbPageState[sheet.id] = { startRow: targetStart, showAll: false };
+      wbSel.r1 = wbSel.r2 = rNum - 1;
+      render();
+    });
+    const pAll = document.getElementById("wbPageToggleAllBtn");
+    if (pAll) pAll.addEventListener("click", () => {
+      const cur = wbPageState[sheet.id] || { startRow: 0, showAll: false };
+      const nextAll = !cur.showAll;
+      if (nextAll && (sheet.rowCount || 0) > 1000) {
+        if (!confirm(`Show all ${sheet.rowCount} rows at once? On Safari this may take 2–3 seconds to render.`)) return;
+      }
+      wbPageState[sheet.id] = { startRow: cur.startRow || 0, showAll: nextAll };
+      render();
+    });
 
     // Zoom Controls (bottom-right)
     const setZoom = (z) => updateSheetViewSetting(sec, (st) => { st.zoom = Math.min(200, Math.max(50, Math.round(Number(z) || 100))); });
@@ -12987,11 +13484,14 @@
     setImportStatus("", "");
     importFileInput.value = "";
 
-    const curViewSec = defaultSecKey && getSection(defaultSecKey)
-      ? defaultSecKey
-      : (state.view !== "home" && getSection(state.view) ? state.view : null);
+    const curViewSec = defaultSecKey === "__new_page__"
+      ? "__new_page__"
+      : (defaultSecKey && getSection(defaultSecKey)
+          ? defaultSecKey
+          : (state.view !== "home" && getSection(state.view) ? state.view : "__new_page__"));
 
     importTargetSection.innerHTML =
+      `<option value="__new_page__" ${curViewSec === "__new_page__" ? "selected" : ""}>✨ + Create New Sidebar Page (Exact File Name)</option>` +
       `<option value="auto" ${!curViewSec ? "selected" : ""}>Auto-Detect (by Sheet / PDF content)</option>` +
       state.sections
         .map((s) => `<option value="${escapeHtml(s.key)}" ${curViewSec === s.key ? "selected" : ""}>${escapeHtml(s.label)}</option>`)
@@ -13017,7 +13517,7 @@
       const ext = (firstFile && firstFile.name ? firstFile.name.split(".").pop().toLowerCase() : "");
       if (importMode === "workbook" && (ext === "xlsx" || ext === "xls" || ext === "csv")) {
         if (typeof window.ZFImporter.parseWorkbookExact !== "function") {
-          setImportStatus("Workbook engine not loaded — please hard-refresh (Cmd+Shift+R).", "error");
+          setImportStatus("Workbook engine not loaded — please hard-refresh (Option+Cmd+R on Safari).", "error");
           return;
         }
         const wbData = await window.ZFImporter.parseWorkbookExact(firstFile);
@@ -13027,7 +13527,9 @@
         }
         importWorkbookDraft = wbData;
         const fCount = wbData.sheets.reduce((sum, s) => sum + Object.values(s.cells || {}).filter((x) => x && x.f).length, 0);
-        setImportStatus(`Loaded "${wbData.fileName}" — ${wbData.sheets.length} tab(s), ${fCount} live formula(s) ready!`, "ok");
+        const rCount = wbData.sheets.reduce((sum, s) => sum + (Number(s.rowCount) || 0), 0);
+        const mCount = wbData.sheets.reduce((sum, s) => sum + (s.merges || []).length, 0);
+        setImportStatus(`Loaded "${wbData.fileName}" — ${wbData.sheets.length} tab(s), ${rCount.toLocaleString("en-US")} rows, ${mCount.toLocaleString("en-US")} merges, ${fCount.toLocaleString("en-US")} live formula(s) ready!`, "ok");
         renderImportPreview();
         return;
       }
@@ -13132,24 +13634,82 @@
         showToast("Please drop or choose an .xlsx / .xls / .csv file first");
         return;
       }
-      const chosenKey = (importTargetSection.value && importTargetSection.value !== "auto")
-        ? importTargetSection.value
-        : (state.view !== "home" && getSection(state.view) ? state.view : (state.sections[0] && state.sections[0].key));
-      const sec = getSection(chosenKey) || state.sections[0];
+      const chosenKey = importTargetSection.value;
+      let sec = null;
+      const loadedName = importWorkbookDraft.fileName || "Excel Sheet.xlsx";
+      const tabCnt = importWorkbookDraft.sheets.length;
+      if (chosenKey === "__new_page__" || (!chosenKey && state.view === "home")) {
+        const cleanTitle = loadedName
+          .replace(/\.(xlsx|xls|csv)$/i, "")
+          .replace(/[_-]+/g, " ")
+          .replace(/\s+/g, " ")
+          .trim()
+          .slice(0, 36) || "Excel Sheet";
+        let slug = cleanTitle.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 28) || "excel-sheet";
+        let uniqueKey = slug;
+        let n = 2;
+        while (state.sections.some((s) => s.key === uniqueKey)) uniqueKey = `${slug}-${n++}`;
+        sec = {
+          key: uniqueKey,
+          label: cleanTitle,
+          icon: "excel",
+          title: cleanTitle,
+          subtitle: `Exact Excel Workbook — ${loadedName}`,
+          kpiLabel: `Total ${cleanTitle}`,
+          trackerTitle: cleanTitle,
+          nameLabel: "Employee Name",
+          docLabel: "Iqama / ID No.",
+          typeLabel: "Category / Role",
+          costLabel: "Total Fee",
+          notesLabel: "Notes",
+          types: ["General", "Other"],
+          statuses: ["Completed", "Processing", "Pending", "Cancelled"],
+          sheetLayout: "excel-workbook",
+          sheetDisplayMode: "builtin",
+        };
+        state.sections.push(sec);
+        ensureSectionHasSubSheets(sec);
+      } else {
+        const fallbackKey = (chosenKey && chosenKey !== "auto")
+          ? chosenKey
+          : (state.view !== "home" && getSection(state.view) ? state.view : (state.sections[0] && state.sections[0].key));
+        sec = getSection(fallbackKey) || state.sections[0];
+      }
       if (!sec) return;
+      ensureWbId(sec, importWorkbookDraft);
+      const cellCnt = estimateWbCellCount(importWorkbookDraft);
+      if (cellCnt > 1200) {
+        importWorkbookDraft._wbExternal = true;
+      } else {
+        try {
+          if (JSON.stringify(packWorkbookForStorage(importWorkbookDraft)).length > WB_INLINE_LIMIT_BYTES) {
+            importWorkbookDraft._wbExternal = true;
+          }
+        } catch (_) {
+          importWorkbookDraft._wbExternal = true;
+        }
+      }
+      importWorkbookDraft._wbSavedAt = Date.now();
       sec.workbookData = importWorkbookDraft;
       sec.sheetLayout = "excel-workbook";
       sec.sheetDisplayMode = "builtin";
+      const firstSheet = importWorkbookDraft.sheets[0];
+      if (firstSheet && firstSheet.id) {
+        importWorkbookDraft.activeSheetId = firstSheet.id;
+        wbPageState[firstSheet.id] = { startRow: 0, showAll: false };
+      }
+      wbRamCache.set(importWorkbookDraft._wbId, importWorkbookDraft);
       commitActiveSubSheet(sec);
       saveJSON(STORAGE_KEY_SECTIONS, state.sections);
+      if (importWorkbookDraft._wbExternal) {
+        markWorkbookDirtyForCloud(importWorkbookDraft, true);
+      }
       syncWorkspaceToCloud();
       wbSel.r1 = wbSel.r2 = 0; wbSel.c1 = wbSel.c2 = 0;
-      const loadedName = importWorkbookDraft.fileName;
-      const tabCnt = importWorkbookDraft.sheets.length;
       importWorkbookDraft = null;
       closeImportModal();
       switchView(sec.key);
-      showToast(`✓ Loaded "${loadedName}" (${tabCnt} tab${tabCnt > 1 ? "s" : ""}) with formulas & merges!`);
+      showToast(`✓ Loaded "${loadedName}" (${tabCnt} tab${tabCnt > 1 ? "s" : ""}) with exact colors, merges & live formulas!`);
       return;
     }
     const chosen = importDraftRows.filter((r) => {
@@ -13308,7 +13868,7 @@
   const installAppBtn = document.getElementById("installAppBtn");
 
   if ("serviceWorker" in navigator && window.location.protocol.startsWith("http")) {
-    navigator.serviceWorker.register("./sw.js?v=46").catch(() => {});
+    navigator.serviceWorker.register("./sw.js?v=47").catch(() => {});
   }
 
   window.addEventListener("beforeinstallprompt", (e) => {
@@ -13473,7 +14033,24 @@
       saveJSON(STORAGE_KEY_CONFIG, state.config);
     }
     if (Array.isArray(ws.sections) && ws.sections.length) {
-      state.sections = ws.sections;
+      // Preserve already-hydrated large workbookData in RAM if wbId matches incoming stub
+      const prevWbByKey = new Map();
+      for (const s of (state.sections || [])) {
+        if (s && s.workbookData && !s.workbookData._wbRef && s.workbookData._wbId) {
+          prevWbByKey.set(s.workbookData._wbId, s.workbookData);
+        }
+      }
+      state.sections = ws.sections.map((s) => {
+        if (s && s.workbookData && s.workbookData._wbRef && s.workbookData.wbId) {
+          const id = s.workbookData.wbId;
+          const live = prevWbByKey.get(id) || wbRamCache.get(id);
+          if (live && !live._wbRef && (!s.workbookData.savedAt || (live._wbSavedAt || 0) >= s.workbookData.savedAt)) {
+            return { ...s, workbookData: live };
+          }
+          hydrateWorkbookIfNeeded(s);
+        }
+        return s;
+      });
       if (ws.sections[0] && typeof ws.sections[0].appTheme === "string" && APP_THEMES[ws.sections[0].appTheme]) {
         applyAppTheme(ws.sections[0].appTheme, false);
       }
@@ -13579,7 +14156,7 @@
       try {
         const res = await cloud.ensureInitialMigration(user.uid, {
           config: state.config,
-          sections: state.sections,
+          sections: buildSectionsForStorage(state.sections, true),
           records: state.records,
           viewers: state.viewers,
           adminPin: state.adminPin,
