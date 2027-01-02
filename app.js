@@ -4,13 +4,13 @@
 
   // Self-heal if CDN/browser served a stale cached index.html alongside the updated app.js
   if (!document.getElementById("sectionForm") || !document.getElementById("sidebarNav") || !document.getElementById("shareModal") || !document.getElementById("notifBtn") || !document.getElementById("authOverlay") || !document.getElementById("importModal") || !document.getElementById("addColModal")) {
-    if (window.location.protocol.startsWith("http") && !window.location.search.includes("v=43")) {
-      window.location.replace(window.location.pathname + "?v=43" + window.location.hash);
+    if (window.location.protocol.startsWith("http") && !window.location.search.includes("v=44")) {
+      window.location.replace(window.location.pathname + "?v=44" + window.location.hash);
     }
     return;
   }
 
-  const CURRENT_APP_VERSION  = "4.1.0";
+  const CURRENT_APP_VERSION  = "4.2.0";
   const STORAGE_KEY_RECORDS  = "zf_employee_accounting_v1";
   const STORAGE_KEY_SECTIONS = "zf_employee_accounting_sections_v2";
   const STORAGE_KEY_CONFIG   = "zf_employee_accounting_config_v2";
@@ -543,10 +543,10 @@
         writer.close();
         const buf = await new Response(cs.readable).arrayBuffer();
         const token = bytesToBase64Url(new Uint8Array(buf));
-        return `${baseUrl}?v=43#vz=${token}`;
+        return `${baseUrl}?v=44#vz=${token}`;
       } catch (_) {}
     }
-    return `${baseUrl}?v=43#view=${bytesToBase64Url(jsonBytes)}`;
+    return `${baseUrl}?v=44#view=${bytesToBase64Url(jsonBytes)}`;
   }
 
   async function tryLoadSharedViewerHash() {
@@ -1868,6 +1868,10 @@
       focusCell: false,
       focusColor: "#d9ead3",
       recentFocusColors: ["#d9ead3", "#fff200"],
+      lastFillColor: "#fff200",
+      lastTextColor: "#dc2626",
+      recentFillColors: ["#4f81bd", "#9bbb59"],
+      recentTextColors: ["#dc2626", "#1f497d"],
       wbFreezeRows: 0,
       wbFreezeCols: 0,
       showSlicer: false,
@@ -2527,21 +2531,14 @@
               <button type="button" class="excel-rib-btn excel-rib-sm o365-split-main" id="ribbonBorderCycleBtn" title="Cycle Borders">⊞</button>
               <button type="button" class="o365-split-arrow compact" id="o365BordersDropBtn" title="Borders Menu">▾</button>
             </div>
-            <label class="o365-color-btn compact" title="Fill Color">
-              <span class="o365-color-ico">🪣<i class="o365-color-bar" style="background:#fff200;"></i></span>
-              <input type="color" id="ribbonFillColor" class="excel-color-input" value="#fff200" />
-            </label>
-            <div class="o365-swatches" title="Quick fill colors">
-              <button type="button" class="excel-swatch" data-quick-fill="#fff200" style="background:#fff200;" title="Yellow Fill"></button>
-              <button type="button" class="excel-swatch" data-quick-fill="#00b050" style="background:#00b050;" title="Green Fill"></button>
-              <button type="button" class="excel-swatch" data-quick-fill="#bae6fd" style="background:#bae6fd;" title="Sky Blue Fill"></button>
-              <button type="button" class="excel-swatch" data-quick-fill="#fdba74" style="background:#fdba74;" title="Orange Fill"></button>
-              <button type="button" class="excel-swatch" data-quick-fill="" style="background:#ffffff;" title="Clear Fill">×</button>
+            <div class="o365-split">
+              <button type="button" class="excel-rib-btn excel-rib-sm o365-split-main" id="ribbonFillMainBtn" title="Fill Colour (click to apply last colour)"><span class="o365-color-ico">🪣<i class="o365-color-bar" style="background:${escapeHtml(st.lastFillColor || "#fff200")};"></i></span></button>
+              <button type="button" class="o365-split-arrow compact" id="o365FillDropBtn" title="Fill Colour Palette (Theme / Standard / Recent / No Fill / Highlight when...)">▾</button>
             </div>
-            <label class="o365-color-btn compact" title="Font Color">
-              <span class="o365-color-ico"><b>A</b><i class="o365-color-bar" style="background:#dc2626;"></i></span>
-              <input type="color" id="ribbonTextColor" class="excel-color-input" value="#0f172a" />
-            </label>
+            <div class="o365-split">
+              <button type="button" class="excel-rib-btn excel-rib-sm o365-split-main" id="ribbonTextMainBtn" title="Font Colour (click to apply last colour)"><span class="o365-color-ico"><b>A</b><i class="o365-color-bar" style="background:${escapeHtml(st.lastTextColor || "#dc2626")};"></i></span></button>
+              <button type="button" class="o365-split-arrow compact" id="o365TextDropBtn" title="Font Colour Palette (Theme / Standard / Recent / Automatic)">▾</button>
+            </div>
           </div>
         </div>
         <div class="excel-rib-group-label">Font</div>
@@ -3505,6 +3502,9 @@
       return `<a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer" class="excel-cell-link" data-excel-link="1">🔗 ${escapeHtml(lbl)}</a>`;
     }
     if (typeof evaluatedVal === "number" && Number.isFinite(evaluatedVal)) {
+      if (cell && !cell.f && cell.fmtTxt) {
+        return escapeHtml(cell.fmtTxt);
+      }
       const nf = String((cell && cell.nf) || "").toLowerCase();
       const dec = (cell && typeof cell.dec === "number") ? cell.dec : (nf.includes("0.00") || nf === "currency" ? 2 : 0);
       const cur = (sec && state.config.currency) || "SAR";
@@ -3539,11 +3539,19 @@
       if (cell.b) rules.push("font-weight:800 !important");
       if (cell.i) rules.push("font-style:italic !important");
       if (cell.u) rules.push("text-decoration:underline !important");
+      if (cell.str) rules.push("text-decoration:line-through !important");
+      if (cell.ff) rules.push(`font-family:'${String(cell.ff).replace(/['"]/g, "")}', Calibri, Arial, sans-serif !important`);
+      if (cell.dir === "rtl") rules.push("direction:rtl !important");
       if (cell.sz) rules.push(`font-size:${Number(cell.sz)}px !important`);
       if (cell.al) rules.push(`text-align:${cell.al} !important`);
       if (cell.va) rules.push(`vertical-align:${cell.va} !important`);
       if (cell.wr) rules.push("white-space:normal !important;word-break:break-word !important");
-      if (cell.brd === "thick") rules.push("border:2px solid #0f172a !important");
+      if (cell.bt || cell.br || cell.bb || cell.bl) {
+        if (cell.bt) rules.push(`border-top:${cell.bt} !important`);
+        if (cell.br) rules.push(`border-right:${cell.br} !important`);
+        if (cell.bb) rules.push(`border-bottom:${cell.bb} !important`);
+        if (cell.bl) rules.push(`border-left:${cell.bl} !important`);
+      } else if (cell.brd === "thick") rules.push("border:2px solid #0f172a !important");
       else if (cell.brd === "all") rules.push("border:1px solid #475569 !important");
       else if (cell.brd === "bottom") rules.push("border-bottom:2px solid #0f172a !important");
       else if (cell.brd === "double-bottom") rules.push("border-top:1px solid #4472c4 !important;border-bottom:3px double #4472c4 !important");
@@ -3602,25 +3610,30 @@
     const q = (state.search || "").trim().toLowerCase();
     const range = wbNormalizedRange();
     const themeClass = st.tableTheme && st.tableTheme !== "default" ? ` theme-${st.tableTheme}` : "";
-    const gridClass = st.showGridlines ? "" : " no-gridlines";
+    const gridClass = (st.showGridlines && !sheet.hideGridlines) ? "" : " no-gridlines";
     const wrapClass = st.wrapText ? " wrap-text-on" : "";
     const headClass = st.showHeadings ? "" : " no-headings";
+    const isSheetRtl = Boolean(st.rtl || sheet.rtl);
     const numColW = st.showHeadings ? Math.round(42 * scale) : 0;
     const colHdrH = st.showHeadings ? Math.round(24 * scale) : 0;
 
     // Precompute scaled column widths + cumulative left offsets for Freeze Panes
     const colWidthsScaled = Array.from({ length: colCount }, (_, c) => {
-      const baseW = (sheet.colWidths && sheet.colWidths[c]) || 100;
-      return Math.max(32, Math.round(baseW * scale));
+      const hasExplicit = sheet.colWidths && Object.prototype.hasOwnProperty.call(sheet.colWidths, c);
+      if (hasExplicit && Number(sheet.colWidths[c]) === 0) return 0;
+      const baseW = hasExplicit ? Number(sheet.colWidths[c]) : 100;
+      return Math.max(20, Math.round(baseW * scale));
     });
     const colLeftOffset = [numColW];
     for (let c = 0; c < colCount; c++) colLeftOffset.push(colLeftOffset[c] + colWidthsScaled[c]);
 
     const fzRows = Math.max(0, Math.min(rowCount - 1, Number(st.wbFreezeRows) || 0));
     const fzCols = Math.max(0, Math.min(colCount - 1, Number(st.wbFreezeCols) || 0));
-    const rowHeightsScaled = Array.from({ length: rowCount }, (_, r) =>
-      sheet.rowHeights && sheet.rowHeights[r] ? Math.round(sheet.rowHeights[r] * scale) : Math.round(25 * scale)
-    );
+    const rowHeightsScaled = Array.from({ length: rowCount }, (_, r) => {
+      const hasExplicit = sheet.rowHeights && Object.prototype.hasOwnProperty.call(sheet.rowHeights, r);
+      if (hasExplicit && Number(sheet.rowHeights[r]) === 0) return 0;
+      return hasExplicit ? Math.round(Number(sheet.rowHeights[r]) * scale) : Math.round(25 * scale);
+    });
     const rowTopOffset = [colHdrH];
     for (let r = 0; r < rowCount; r++) rowTopOffset.push(rowTopOffset[r] + rowHeightsScaled[r]);
 
@@ -3741,8 +3754,8 @@
 
         ${renderExcelRibbonAndFormulaHTML(sec, ro)}
 
-        <div class="table-scroll wb-scroll-pane${st.freezeHeader ? " freeze-header-on" : ""}${st.rtl ? " excel-rtl" : ""}${st.pageLayoutView ? " excel-page-layout-view" : ""}" id="excelTableScroll">
-          <table class="excel-table wb-grid-table excel-resizable${themeClass}${gridClass}${wrapClass}${headClass}" id="activeExcelTable" dir="${st.rtl ? "rtl" : "ltr"}"${combinedTblStyle}>
+        <div class="table-scroll wb-scroll-pane${st.freezeHeader ? " freeze-header-on" : ""}${isSheetRtl ? " excel-rtl" : ""}${st.pageLayoutView ? " excel-page-layout-view" : ""}" id="excelTableScroll">
+          <table class="excel-table wb-grid-table excel-resizable${themeClass}${gridClass}${wrapClass}${headClass}" id="activeExcelTable" dir="${isSheetRtl ? "rtl" : "ltr"}"${combinedTblStyle}>
             ${colGroupHTML}
             <thead>
               <tr class="excel-col-letters">
@@ -7382,19 +7395,36 @@
       });
     });
 
-    const fillPicker = document.getElementById("ribbonFillColor");
-    if (fillPicker) {
-      fillPicker.addEventListener("change", (e) => {
-        const color = e.target.value;
-        applyExcelFormatChange(sec, (prev) => ({ ...prev, bg: color }));
+    const fillMainBtn = document.getElementById("ribbonFillMainBtn");
+    if (fillMainBtn) {
+      fillMainBtn.addEventListener("mousedown", (e) => e.preventDefault());
+      fillMainBtn.addEventListener("click", () => {
+        const c = getSheetStyle(sec).lastFillColor || "#fff200";
+        applyExcelFormatChange(sec, (prev) => ({ ...prev, bg: c }));
       });
     }
-
-    const textPicker = document.getElementById("ribbonTextColor");
-    if (textPicker) {
-      textPicker.addEventListener("change", (e) => {
-        const color = e.target.value;
-        applyExcelFormatChange(sec, (prev) => ({ ...prev, color }));
+    const fillDropBtn = document.getElementById("o365FillDropBtn");
+    if (fillDropBtn) {
+      fillDropBtn.addEventListener("mousedown", (e) => e.preventDefault());
+      fillDropBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        openO365CellColorMenu(fillDropBtn, sec, "fill");
+      });
+    }
+    const textMainBtn = document.getElementById("ribbonTextMainBtn");
+    if (textMainBtn) {
+      textMainBtn.addEventListener("mousedown", (e) => e.preventDefault());
+      textMainBtn.addEventListener("click", () => {
+        const c = getSheetStyle(sec).lastTextColor || "#dc2626";
+        applyExcelFormatChange(sec, (prev) => ({ ...prev, color: c }));
+      });
+    }
+    const textDropBtn = document.getElementById("o365TextDropBtn");
+    if (textDropBtn) {
+      textDropBtn.addEventListener("mousedown", (e) => e.preventDefault());
+      textDropBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        openO365CellColorMenu(textDropBtn, sec, "text");
       });
     }
 
@@ -7643,14 +7673,14 @@
     let pending = null;
     try { pending = JSON.parse(pendingRaw); } catch (_) {}
 
-    // Clean OAuth params from URL bar while preserving v=43 and hash
+    // Clean OAuth params from URL bar while preserving v=44 and hash
     sp.delete("code");
     sp.delete("state");
     sp.delete("session_state");
     sp.delete("error");
     sp.delete("error_description");
     const cleanSearch = sp.toString();
-    history.replaceState(null, "", window.location.pathname + (cleanSearch ? "?" + cleanSearch : "?v=43") + window.location.hash);
+    history.replaceState(null, "", window.location.pathname + (cleanSearch ? "?" + cleanSearch : "?v=44") + window.location.hash);
 
     if (errDesc || !code || !pending) {
       showToast("Microsoft sign-in cancelled: " + (errDesc || "unknown error"));
@@ -9208,6 +9238,81 @@
     if (customInp) customInp.addEventListener("change", (e) => applyFocusHex(e.target.value));
   }
 
+  function openO365CellColorMenu(anchorEl, sec, mode) {
+    const isFill = mode === "fill";
+    const st = getSheetStyle(sec);
+    const curColor = isFill ? (st.lastFillColor || "#fff200") : (st.lastTextColor || "#000000");
+    const recList = isFill
+      ? (Array.isArray(st.recentFillColors) && st.recentFillColors.length ? st.recentFillColors : ["#4f81bd", "#9bbb59"])
+      : (Array.isArray(st.recentTextColors) && st.recentTextColors.length ? st.recentTextColors : ["#dc2626", "#1f497d"]);
+    const dots = (arr) => arr.map((hex) => `<button type="button" class="o365-color-dot${curColor.toLowerCase() === hex.toLowerCase() ? " active" : ""}" data-cell-hex="${hex}" style="background:${hex};" title="${hex}"></button>`).join("");
+    const pop = showO365Popover(
+      anchorEl,
+      `
+        <div class="o365-cp-label" style="margin-top:0;">Theme Colours</div>
+        <div class="o365-color-matrix">${O365_THEME_COLOR_MATRIX.flat().map((hex) => `<button type="button" class="o365-color-dot${curColor.toLowerCase() === hex.toLowerCase() ? " active" : ""}" data-cell-hex="${hex}" style="background:${hex};" title="${hex}"></button>`).join("")}</div>
+        <div class="o365-cp-label">Standard Colours</div>
+        <div class="o365-color-matrix">${dots(O365_STD_COLORS)}</div>
+        <div class="o365-cp-label">Recent Colours</div>
+        <div style="display:flex;align-items:center;gap:5px;padding:3px 2px 6px;">${dots(recList.slice(0, 8))}</div>
+        <div class="o365-cf-sep"></div>
+        <button type="button" class="o365-cf-row" id="cellColorClearBtn">
+          <span class="cf-ico" style="color:#dc2626;">⊘</span>
+          <span class="cf-lbl">${isFill ? "No Fill" : "Automatic"}</span>
+        </button>
+        ${isFill ? `
+          <div class="o365-cf-sep"></div>
+          <button type="button" class="o365-cf-row" id="cellColorHighlightWhenBtn">
+            <span class="cf-ico">📊</span>
+            <span class="cf-lbl">Highlight when...</span>
+          </button>
+        ` : ""}
+        <div class="o365-cf-sep"></div>
+        <label class="o365-cf-row" style="cursor:pointer;">
+          <span class="cf-ico">🎨</span>
+          <span class="cf-lbl">More Colours...</span>
+          <input type="color" id="cellColorMoreInput" value="${escapeHtml(curColor)}" style="width:22px;height:20px;border:none;padding:0;background:transparent;cursor:pointer;" />
+        </label>
+      `,
+      "o365-cf-pop"
+    );
+    if (!pop) return;
+
+    const applyHex = (hex) => {
+      closeO365Popover();
+      const s = getSheetStyle(sec);
+      if (isFill) {
+        s.lastFillColor = hex;
+        const prev = Array.isArray(s.recentFillColors) ? s.recentFillColors : [];
+        s.recentFillColors = [hex, ...prev.filter((x) => x.toLowerCase() !== hex.toLowerCase())].slice(0, 8);
+        applyExcelFormatChange(sec, (p) => ({ ...p, bg: hex }));
+      } else {
+        s.lastTextColor = hex;
+        const prev = Array.isArray(s.recentTextColors) ? s.recentTextColors : [];
+        s.recentTextColors = [hex, ...prev.filter((x) => x.toLowerCase() !== hex.toLowerCase())].slice(0, 8);
+        applyExcelFormatChange(sec, (p) => ({ ...p, color: hex }));
+      }
+    };
+
+    pop.querySelectorAll("[data-cell-hex]").forEach((b) => b.addEventListener("click", () => applyHex(b.dataset.cellHex)));
+    pop.querySelector("#cellColorClearBtn").addEventListener("click", () => {
+      closeO365Popover();
+      applyExcelFormatChange(sec, (p) => {
+        const next = { ...p };
+        if (isFill) delete next.bg; else delete next.color;
+        return next;
+      });
+    });
+    const hw = pop.querySelector("#cellColorHighlightWhenBtn");
+    if (hw) hw.addEventListener("click", () => {
+      closeO365Popover();
+      if (isWorkbookSheet(sec)) openCfRuleEditorModal(sec, getActiveWbSheet(sec), "gt");
+      else openO365ConditionalFormattingMenu(document.getElementById("ribbonCondFmtBtn") || anchorEl, sec);
+    });
+    const more = pop.querySelector("#cellColorMoreInput");
+    if (more) more.addEventListener("change", (e) => applyHex(e.target.value));
+  }
+
   // 5. All-Sheets List & Tab Color Popover + Workbook Statistics Modal + Zoom Preset Menu
   const WB_TAB_COLORS = ["#16a34a", "#f59e0b", "#ef4444", "#2563eb", "#7c3aed", "#0891b2", "#ec4899", "#fb923c", "#64748b", ""];
 
@@ -9776,10 +9881,26 @@
       btn.addEventListener("mousedown", (e) => e.preventDefault());
       btn.addEventListener("click", () => applyExcelFormatChange(sec, (p) => { const n = { ...p }; if (btn.dataset.quickFill) n.bg = btn.dataset.quickFill; else delete n.bg; return n; }));
     });
-    const fillP = document.getElementById("ribbonFillColor");
-    if (fillP && !ro) fillP.addEventListener("change", (e) => applyExcelFormatChange(sec, (p) => ({ ...p, bg: e.target.value })));
-    const textP = document.getElementById("ribbonTextColor");
-    if (textP && !ro) textP.addEventListener("change", (e) => applyExcelFormatChange(sec, (p) => ({ ...p, color: e.target.value })));
+    const fillMainB = document.getElementById("ribbonFillMainBtn");
+    if (fillMainB && !ro) {
+      fillMainB.addEventListener("mousedown", (e) => e.preventDefault());
+      fillMainB.addEventListener("click", () => applyExcelFormatChange(sec, (p) => ({ ...p, bg: getSheetStyle(sec).lastFillColor || "#fff200" })));
+    }
+    const fillDropB = document.getElementById("o365FillDropBtn");
+    if (fillDropB && !ro) {
+      fillDropB.addEventListener("mousedown", (e) => e.preventDefault());
+      fillDropB.addEventListener("click", (e) => { e.stopPropagation(); openO365CellColorMenu(fillDropB, sec, "fill"); });
+    }
+    const textMainB = document.getElementById("ribbonTextMainBtn");
+    if (textMainB && !ro) {
+      textMainB.addEventListener("mousedown", (e) => e.preventDefault());
+      textMainB.addEventListener("click", () => applyExcelFormatChange(sec, (p) => ({ ...p, color: getSheetStyle(sec).lastTextColor || "#dc2626" })));
+    }
+    const textDropB = document.getElementById("o365TextDropBtn");
+    if (textDropB && !ro) {
+      textDropB.addEventListener("mousedown", (e) => e.preventDefault());
+      textDropB.addEventListener("click", (e) => { e.stopPropagation(); openO365CellColorMenu(textDropB, sec, "text"); });
+    }
     document.querySelectorAll("[data-fmt-align]").forEach((btn) => {
       btn.addEventListener("mousedown", (e) => e.preventDefault());
       btn.addEventListener("click", () => applyExcelFormatChange(sec, (p) => ({ ...p, align: btn.dataset.fmtAlign })));
@@ -10425,6 +10546,7 @@
         <div class="sheet-deleted-actions">
           ${ro ? "" : `<button type="button" id="sheetAddNewBlankBtn" class="btn btn-primary btn-sm">📄 + New Blank Excel Sheet</button>`}
           ${ro ? "" : `<button type="button" id="sheetAddNewWbBtn" class="btn btn-sheet-quick btn-sm">📊 + Blank Excel Grid (Formulas)</button>`}
+          ${ro ? "" : `<button type="button" id="sheetOpenExactXlsxBtn" class="btn btn-excel-replace btn-sm">📂 Open .xlsx File Exactly</button>`}
           ${ro ? "" : `<button type="button" id="sheetAddNewExcelLinkBtn" class="btn btn-excel-replace btn-sm">📗 + Link OneDrive / Google Excel</button>`}
           ${ro ? "" : `<button type="button" id="sheetAddNewImportBtn" class="btn btn-secondary btn-sm">📥 + Upload .xlsx / CSV / PDF</button>`}
           ${ro ? "" : `<button type="button" class="btn btn-sheet-lock btn-sm${isSheetPasswordProtected(sec) ? " protected" : ""}" data-sheet-lock-btn="1">${isSheetPasswordProtected(sec) ? "🔒 Lock / Pass" : "🔒 Lock Sheet"}</button>`}
@@ -10998,6 +11120,15 @@
         sec.workbookData = createBlankWorkbookData(sec.label);
         sec.sheetLayout = "excel-workbook";
         setModeAndRender("builtin", `📊 Created Excel Worksheet with Formulas in ${sec.label}`);
+      });
+    }
+    const openExactXlsxBtn = document.getElementById("sheetOpenExactXlsxBtn");
+    if (openExactXlsxBtn) {
+      openExactXlsxBtn.addEventListener("click", () => {
+        sec.sheetDisplayMode = "builtin";
+        commitActiveSubSheet(sec);
+        saveJSON(STORAGE_KEY_SECTIONS, state.sections);
+        openImportModal(sec.key);
       });
     }
     document.querySelectorAll(".js-sheet-manage-menu-btn").forEach((btn) => {
@@ -13177,7 +13308,7 @@
   const installAppBtn = document.getElementById("installAppBtn");
 
   if ("serviceWorker" in navigator && window.location.protocol.startsWith("http")) {
-    navigator.serviceWorker.register("./sw.js?v=43").catch(() => {});
+    navigator.serviceWorker.register("./sw.js?v=44").catch(() => {});
   }
 
   window.addEventListener("beforeinstallprompt", (e) => {

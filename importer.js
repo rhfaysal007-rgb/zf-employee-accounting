@@ -2,7 +2,12 @@
 (function () {
   "use strict";
 
+  const XLSX_STYLED_CDNS = [
+    "https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js",
+    "https://unpkg.com/xlsx-js-style@1.2.0/dist/xlsx.bundle.js",
+  ];
   const XLSX_CDNS = [
+    ...XLSX_STYLED_CDNS,
     "https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js",
     "https://unpkg.com/xlsx@0.18.5/dist/xlsx.full.min.js",
   ];
@@ -961,6 +966,34 @@
     return "";
   }
 
+  async function ensureStyledXLSX() {
+    if (window.XLSX && window.__zfStyledXlsxReady) return window.XLSX;
+    for (const url of XLSX_STYLED_CDNS) {
+      try {
+        await loadScript(url);
+        if (window.XLSX) {
+          window.__zfStyledXlsxReady = true;
+          return window.XLSX;
+        }
+      } catch (_) {}
+    }
+    return ensureXLSX();
+  }
+
+  function mapXlsxBorderSide(sideObj) {
+    if (!sideObj || !sideObj.style || sideObj.style === "none") return "";
+    const st = String(sideObj.style).toLowerCase();
+    const col = resolveXlsxColor(sideObj.color) || "#000000";
+    if (st === "double") return `3px double ${col}`;
+    if (st === "thick") return `3px solid ${col}`;
+    if (st === "medium" || st === "mediumdashed" || st === "mediumdashdot") {
+      return `2px ${st.includes("dash") ? "dashed" : "solid"} ${col}`;
+    }
+    if (st === "dashed" || st === "dashdot" || st === "dashdotdot") return `1px dashed ${col}`;
+    if (st === "dotted" || st === "hair") return `1px dotted ${col}`;
+    return `1px solid ${col}`;
+  }
+
   async function parseWorkbookExact(file) {
     const ext = (file.name.split(".").pop() || "").toLowerCase();
     if (ext === "csv") {
@@ -994,7 +1027,7 @@
       };
     }
 
-    const XLSX = await ensureXLSX();
+    const XLSX = await ensureStyledXLSX();
     const buf = await file.arrayBuffer();
     const wb = XLSX.read(buf, {
       type: "array",
@@ -1002,6 +1035,7 @@
       cellStyles: true,
       cellNF: true,
       cellDates: true,
+      sheetStubs: false,
     });
 
     const wbSheetsMeta = (wb.Workbook && wb.Workbook.Sheets) || [];
@@ -1012,8 +1046,8 @@
       if (!ws) return;
       const refStr = ws["!ref"] || "A1:N28";
       const range = XLSX.utils.decode_range(refStr);
-      const rawMaxR = Math.min(249, Math.max(27, range.e.r + 4));
-      const rawMaxC = Math.min(39, Math.max(14, range.e.c + 2));
+      const rawMaxR = Math.min(349, Math.max(27, range.e.r + 3));
+      const rawMaxC = Math.min(59, Math.max(14, range.e.c + 1));
 
       const cells = {};
       for (let r = range.s.r; r <= Math.min(range.e.r, rawMaxR); r++) {
@@ -1024,11 +1058,14 @@
           const obj = {};
           if (cell.f) obj.f = "=" + String(cell.f).replace(/^=/, "");
           if (cell.v instanceof Date && !isNaN(cell.v.getTime())) {
-            obj.v = parseDateValue(cell.v, false);
+            obj.v = cell.w ? String(cell.w) : parseDateValue(cell.v, false);
           } else if (cell.t === "b") {
             obj.v = cell.v ? "TRUE" : "FALSE";
           } else if (typeof cell.v === "number" && Number.isFinite(cell.v)) {
             obj.v = cell.v;
+            if (cell.w && cell.z && cell.z !== "General") {
+              obj.fmtTxt = String(cell.w).slice(0, 60);
+            }
           } else if (cell.w != null && cell.w !== "") {
             obj.v = String(cell.w);
           } else if (cell.v != null && cell.v !== "") {
@@ -1037,34 +1074,40 @@
           if (cell.z && cell.z !== "General") obj.nf = String(cell.z).slice(0, 40);
 
           if (cell.s && typeof cell.s === "object") {
-            const fill = cell.s.fill || {};
-            if (fill.patternType !== "none") {
+            const fill = cell.s.fill || cell.s || {};
+            const pType = fill.patternType || (fill.fgColor ? "solid" : "none");
+            if (pType !== "none") {
               const bg = resolveXlsxColor(fill.fgColor || fill.bgColor);
-              if (bg && bg.toUpperCase() !== "#FFFFFF" && bg.toUpperCase() !== "#000000") {
-                obj.bg = bg;
-              } else if (bg && bg.toUpperCase() === "#000000" && fill.patternType === "solid") {
-                obj.bg = "#111827";
-              }
+              if (bg) obj.bg = bg;
             }
             const fnt = cell.s.font || {};
             const col = resolveXlsxColor(fnt.color);
-            if (col && col.toUpperCase() !== "#000000") obj.color = col;
+            if (col) obj.color = col;
+            if (fnt.name && String(fnt.name).trim()) obj.ff = String(fnt.name).trim().slice(0, 40);
             if (fnt.bold) obj.b = 1;
             if (fnt.italic) obj.i = 1;
             if (fnt.underline) obj.u = 1;
-            if (fnt.sz && fnt.sz >= 8 && fnt.sz <= 28 && Math.round(fnt.sz) !== 11) obj.sz = Math.round(fnt.sz);
+            if (fnt.strike) obj.str = 1;
+            if (fnt.sz && fnt.sz >= 6 && fnt.sz <= 48) {
+              const px = Math.round(fnt.sz * 1.25);
+              if (px !== 13) obj.sz = px;
+            }
             const al = cell.s.alignment || {};
-            if (al.horizontal && ["left", "center", "right"].includes(al.horizontal)) obj.al = al.horizontal;
+            if (al.horizontal && ["left", "center", "right", "justify"].includes(al.horizontal)) obj.al = al.horizontal;
             if (al.vertical && ["top", "middle", "center", "bottom"].includes(al.vertical)) {
               obj.va = al.vertical === "center" ? "middle" : al.vertical;
             }
             if (al.wrapText) obj.wr = 1;
+            if (al.readingOrder === 2) obj.dir = "rtl";
             const brd = cell.s.border || {};
-            if (brd.bottom && brd.bottom.style === "double") obj.brd = "double-bottom";
-            else if (brd.bottom && brd.bottom.style === "thick") obj.brd = "bottom";
-            else if (brd.top && brd.bottom && brd.left && brd.right) {
-              obj.brd = brd.top.style === "thick" ? "thick" : "all";
-            }
+            const bt = mapXlsxBorderSide(brd.top);
+            const br = mapXlsxBorderSide(brd.right);
+            const bb = mapXlsxBorderSide(brd.bottom);
+            const bl = mapXlsxBorderSide(brd.left);
+            if (bt) obj.bt = bt;
+            if (br) obj.br = br;
+            if (bb) obj.bb = bb;
+            if (bl) obj.bl = bl;
           }
 
           if (Object.keys(obj).length > 0) {
@@ -1091,8 +1134,12 @@
       if (Array.isArray(ws["!cols"])) {
         ws["!cols"].forEach((colObj, ci) => {
           if (ci <= rawMaxC && colObj) {
-            const px = colObj.wpx || (colObj.wch ? Math.round(colObj.wch * 8.2) : 0);
-            if (px >= 35) colWidths[ci] = Math.min(360, Math.max(48, px));
+            if (colObj.hidden) {
+              colWidths[ci] = 0;
+              return;
+            }
+            const px = colObj.wpx || (colObj.wch ? Math.round(colObj.wch * 7.6 + 6) : 0);
+            if (px >= 16) colWidths[ci] = Math.min(600, Math.max(20, px));
           }
         });
       }
@@ -1101,19 +1148,28 @@
       if (Array.isArray(ws["!rows"])) {
         ws["!rows"].forEach((rowObj, ri) => {
           if (ri <= rawMaxR && rowObj) {
-            const px = rowObj.hpx || (rowObj.hpt ? Math.round(rowObj.hpt * 1.35) : 0);
-            if (px >= 18) rowHeights[ri] = Math.min(180, Math.max(22, px));
+            if (rowObj.hidden) {
+              rowHeights[ri] = 0;
+              return;
+            }
+            const px = rowObj.hpx || (rowObj.hpt ? Math.round(rowObj.hpt * 1.333) : 0);
+            if (px >= 14) rowHeights[ri] = Math.min(260, Math.max(16, px));
           }
         });
       }
 
       const meta = wbSheetsMeta[sheetIdx] || {};
       const tabColor = meta.TabColor ? resolveXlsxColor(meta.TabColor) : "";
+      const view0 = (ws["!views"] && ws["!views"][0]) || {};
+      const isRtl = Boolean(view0.rightToLeft);
+      const showGrid = view0.showGridLines !== false;
 
       parsedSheets.push({
         id: `wb_${sheetIdx}_${Date.now().toString(36)}`,
         name: String(sname || `Sheet ${sheetIdx + 1}`).slice(0, 32),
         ...(tabColor ? { tabColor } : {}),
+        ...(isRtl ? { rtl: true } : {}),
+        ...(showGrid === false ? { hideGridlines: true } : {}),
         rowCount: rawMaxR + 1,
         colCount: rawMaxC + 1,
         cells,

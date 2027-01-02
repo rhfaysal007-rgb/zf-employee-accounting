@@ -1,6 +1,6 @@
 {
-  "version": "4.1.0",
+  "version": "4.2.0",
   "releasedAt": "2027-01-02",
-  "title": "Excel 365 Table Design Gallery, Conditional Formatting, Freeze Panes, Focus Cell & Tab Bar",
-  "notes": "Added full Light/Medium/Dark Format as Table gallery, Microsoft 365 Conditional Formatting (Highlight Rules, Top/Bottom, Data Bars, 12 Colour Scales, Icon Sets, Manage Rules), interactive Freeze Panes (Freeze at selection / Top Row / Up to Row N / First Column / Up to Column X), Focus Cell crosshair highlight with Theme & Standard colour matrix, colored bottom Sheet Tabs with list/nav/tab-color, and Workbook Statistics status bar with Zoom dropdown & Fullscreen."
+  "title": "Exact Microsoft 365 Fill/Font Colour Picker & 1-to-1 Styled .xlsx Import",
+  "notes": "Upgraded Excel import to xlsx-js-style preserving per-side borders + border colors, exact fonts, strikethrough, exact fills/text colors, pt-to-px row heights, column widths, formatted dates/numbers, RTL & tab colors. Added exact Microsoft 365 Fill Colour & Font Colour popovers (Theme Colours 6x10, Standard Colours, Recent Colours, No Fill / Automatic, Highlight when..., More Colours...)."
 }
